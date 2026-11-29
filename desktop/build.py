@@ -253,7 +253,10 @@ def windows_msix(work, exe, version):
     return target
 
 
-# Never change it: Windows Installer finds the installed copy to upgrade by this code.
+# Never change these: Windows Installer finds the installed copy, and its parts, by them. Files in a user's profile
+# need fixed component GUIDs (WiX can't make them automatically there).
+MSI_APP_COMPONENT = "49706703-242E-42FC-A934-0BD9B3C4C43F"
+MSI_SHORTCUT_COMPONENT = "FA527030-D3EE-447B-9879-14B19EEAAE0D"
 MSI_UPGRADE_CODE = "4F759CA8-17FF-4A1E-875C-5F0DFEF8654C"
 
 
@@ -274,13 +277,13 @@ def msi_source(exe, version):
         <Directory Id="INSTALLFOLDER" Name="{NAME}" />
       </Directory>
     </StandardDirectory>
-    <Component Id="App" Directory="INSTALLFOLDER">
+    <Component Id="App" Directory="INSTALLFOLDER" Guid="{MSI_APP_COMPONENT}">
       <File Id="AppExe" Source={quoteattr(str(exe))} Name="{NAME}.exe" KeyPath="no" />
       <RegistryValue Root="HKCU" Key="Software\\Lin8x\\{NAME}" Name="installed" Type="integer" Value="1" KeyPath="yes" />
       <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
     </Component>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Component Id="StartMenu">
+      <Component Id="StartMenu" Guid="{MSI_SHORTCUT_COMPONENT}">
         <Shortcut Id="StartMenuShortcut" Name="{NAME}" Target="[INSTALLFOLDER]{NAME}.exe" WorkingDirectory="INSTALLFOLDER" Icon="app.ico" />
         <RegistryValue Root="HKCU" Key="Software\\Lin8x\\{NAME}" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
