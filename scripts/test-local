@@ -5733,6 +5733,70 @@ def reachable_http(host, port):
         return False
 
 
+def desktop_window_test():
+    """The desktop app stops when its window closes (desktop_window.py, launcher.py), and a server never does."""
+    sys.path.insert(0, str(ROOT / "server"))
+    import desktop_window
+    now = [0.0]
+    watch = desktop_window.Watch(clock=lambda: now[0])
+    check(not watch.should_stop(), "The app stopped before its window opened")
+    now[0] = desktop_window.FIRST
+    check(watch.should_stop(), "An app whose window never opened kept running")
+    watch = desktop_window.Watch(clock=lambda: now[0])
+    watch.here("a" * 24)
+    watch.here("b" * 24)
+    watch.closed("a" * 24)
+    now[0] += desktop_window.AFTER_GOODBYE + 1
+    check(not watch.should_stop(), "Closing one of two windows stopped the app")
+    watch.closed("b" * 24)
+    now[0] += 1
+    watch.here("c" * 24)
+    now[0] += desktop_window.AFTER_GOODBYE + 1
+    check(not watch.should_stop(), "Reloading the page stopped the app")
+    watch.closed("c" * 24)
+    now[0] += desktop_window.AFTER_GOODBYE - 1
+    check(not watch.should_stop(), "The app stopped without waiting for a reload")
+    now[0] += 2
+    check(watch.should_stop(), "Closing the last window didn't stop the app")
+    watch = desktop_window.Watch(clock=lambda: now[0])
+    watch.here("d" * 24)
+    now[0] += desktop_window.QUIET + 1
+    check(watch.should_stop(), "The app kept running after its browser quit without saying goodbye")
+    script = (ROOT / "server/app.js").read_text()
+    check("/api/desktop/" in script and "pagehide" in script, "The page doesn't say when it closes")
+    launcher = (ROOT / "desktop/launcher.py").read_text()
+    check("tkinter" not in launcher and "FLUID_QUIT_WHEN_CLOSED" in launcher and "--user-data-dir=" in launcher,
+          "The desktop app still shows a running window, or doesn't stop with its window")
+
+    page = "0123456789abcdef01234567"
+
+    def say(origin, path, headers):
+        with build_opener(ProxyHandler({})).open(Request(origin + "/api/desktop/" + path, data=page.encode(),
+                                                         headers=headers), timeout=5) as response:
+            return response.status
+
+    port = free_port()
+    with companion(port, "w" * 40, extra_env={"FLUID_DESKTOP": "1", "FLUID_QUIT_WHEN_CLOSED": "1"}) as (origin, request, process):
+        own = {"X-Fluid-Request": "1", "Sec-Fetch-Site": "same-origin", "Content-Type": "text/plain"}
+        check(say(origin, "here", own) == 204, "The page couldn't say it's open")
+        check(say(origin, "closed", {**own, "Sec-Fetch-Site": "cross-site"}) == 204, "Another website's goodbye wasn't ignored quietly")
+        time.sleep(desktop_window.AFTER_GOODBYE + 1.5)
+        check(process.poll() is None, "Another website stopped the desktop app")
+        check(say(origin, "closed", own) == 204, "The page couldn't say goodbye")
+        for _ in range(100):
+            if process.poll() is not None:
+                break
+            time.sleep(0.1)
+        check(process.poll() == 0, "Closing the desktop app's window didn't stop it")
+    with companion(free_port(), "w" * 40, extra_env={"FLUID_DESKTOP": "1"}) as (origin, request, process):
+        own = {"X-Fluid-Request": "1", "Sec-Fetch-Site": "same-origin", "Content-Type": "text/plain"}
+        say(origin, "here", own)
+        say(origin, "closed", own)
+        time.sleep(desktop_window.AFTER_GOODBYE + 1.5)
+        check(process.poll() is None, "A server stopped when a page closed")
+    print("Desktop window: closing the app's window stops it; reloads, other windows, other websites and servers don't")
+
+
 def lan_pairing_test():
     """Find my computer: the mDNS answer (lan_announce.py), phones asking to connect and being approved
     (nearby_pair.py), the six digits matching the phone's (LanPairingTest), and the endpoints on a running desktop app."""
@@ -6443,6 +6507,7 @@ def main():
         phone_reach_and_access_test()
         companion_tls_test()
         lan_pairing_test()
+        desktop_window_test()
         tor_test()
         quick_setup_test()
         running_status_test()

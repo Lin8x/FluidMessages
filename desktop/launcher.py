@@ -2,8 +2,9 @@
 
 Starts FluidMessages Web on this computer and opens it in its own app window (a Chrome, Edge, or Brave app window
 when one is installed, otherwise your default browser). It listens only on this computer, which opens it without a
-password; the token in the window's address also signs in installs that already have a password. A small window
-shows that it's running, with Open and Quit. Your data stays in a private folder for your user account.
+password; the token in the window's address also signs in installs that already have a password. Closing the window
+stops it, like any app: there's nothing left running in the background. Your data stays in a private folder for
+your user account.
 """
 import os
 import platform
@@ -90,12 +91,24 @@ def browser():
     return next((str(path) for path in candidates if path.exists()), None)
 
 
-def open_window(url):
+def open_window(url, folder):
+    """Opens the app window. With Chrome, Edge, or Brave it's a browser of its own (its own profile in the data
+    folder), so it's returned, and closing the window ends it. Otherwise None: the page says when it closes."""
     app = browser()
     if app:
-        subprocess.Popen([app, "--app=" + url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        profile = folder / "window"
+        profile.mkdir(exist_ok=True)
+        return subprocess.Popen([app, "--app=" + url, "--user-data-dir=" + str(profile), "--no-first-run",
+                                 "--no-default-browser-check", "--class=" + APP],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # In the Flatpak and Snap, xdg-open hands the address to your browser outside the sandbox. Python's webbrowser
+    # looks for it only when there's a display, which those sandboxes don't need anymore.
+    opener = shutil.which("xdg-open") if platform.system() == "Linux" else None
+    if opener:
+        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         webbrowser.open(url)
+    return None
 
 
 def check():
@@ -131,13 +144,15 @@ def main():
     # The token goes in the address's # part, which never leaves the browser; the page signs in and removes it.
     url = f"http://localhost:{port}/#token={token}"
     if running:
-        open_window(url)
+        open_window(url, folder)
         return
     server = server_folder()
     # The page answers only this computer. Settings → Phone and other devices → "Let my phone connect" opens just the
-    # HTTPS port to the local network, for pairing a phone (FLUID_DESKTOP, server/main.py).
+    # HTTPS port to the local network, for pairing a phone (FLUID_DESKTOP, server/main.py). FLUID_QUIT_WHEN_CLOSED
+    # stops it when the page closes, for windows this can't watch (server/desktop_window.py).
     os.environ.update(FLUID_TOKEN=token, FLUID_DB=str(folder / "fluid.sqlite"), FLUID_BIND="127.0.0.1",
-                      FLUID_PORT=str(port), FLUID_FILES=str(folder / "protocol-files"), FLUID_DESKTOP="1")
+                      FLUID_PORT=str(port), FLUID_FILES=str(folder / "protocol-files"), FLUID_DESKTOP="1",
+                      FLUID_QUIT_WHEN_CLOSED="1")
     sys.path.insert(0, str(server))
     thread = threading.Thread(target=runpy.run_path, args=(str(server / "main.py"),), kwargs={"run_name": "__main__"},
                               daemon=True)
@@ -146,24 +161,19 @@ def main():
         if answering(port):
             break
         time.sleep(0.1)
-    open_window(url)
+    window = open_window(url, folder)
+    print(f"{APP} is open at http://localhost:{port}. Close its window, or press Ctrl+C here, to stop it.", flush=True)
     try:
-        import tkinter
-    except ImportError:
-        print(f"{APP} is running at http://localhost:{port}. Close this window or press Ctrl+C to stop.")
+        if window:
+            opened = time.monotonic()
+            window.wait()
+            # A window that ended at once handed itself to a copy already running: the page says when it closes.
+            if time.monotonic() - opened > 5:
+                os._exit(0)
         thread.join()
-        return
-    # A small window says it's running; closing it stops FluidMessages Web.
-    window = tkinter.Tk()
-    window.title(APP)
-    window.resizable(False, False)
-    tkinter.Label(window, text=f"{APP} is running on this computer.", padx=24, pady=(14)).pack()
-    tkinter.Label(window, text="Close this window to stop it.", fg="#666666", padx=24).pack()
-    buttons = tkinter.Frame(window, pady=14)
-    buttons.pack()
-    tkinter.Button(buttons, text="Open FluidMessages", command=lambda: open_window(url), padx=12).pack(side="left", padx=6)
-    tkinter.Button(buttons, text="Quit", command=window.destroy, padx=12).pack(side="left", padx=6)
-    window.mainloop()
+    except KeyboardInterrupt:
+        pass
+    os._exit(0)
 
 
 if __name__ == "__main__":

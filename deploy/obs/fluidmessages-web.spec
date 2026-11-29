@@ -12,11 +12,6 @@ BuildArch:      noarch
 BuildRequires:  desktop-file-utils
 Requires:       python3
 Requires:       python3-aiohttp
-%if 0%{?suse_version}
-Requires:       python3-tk
-%else
-Requires:       python3-tkinter
-%endif
 Requires:       openssl
 Requires:       xdg-utils
 Recommends:     python3-slixmpp

@@ -29,8 +29,7 @@ apps:
     desktop: usr/share/applications/io.github.Lin8x.FluidMessages.desktop
     common-id: io.github.Lin8x.FluidMessages
     # network-bind: it serves the app to its own window and to your phone. desktop: opens your browser.
-    # x11 and wayland: the small "running" window.
-    plugs: [network, network-bind, desktop, x11, wayland]
+    plugs: [network, network-bind, desktop]
 
 parts:
   fluidmessages-web:

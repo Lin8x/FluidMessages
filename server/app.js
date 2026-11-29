@@ -1575,4 +1575,17 @@ if (window.visualViewport) {
 }
 
 applyAppearance(themeAppearance({theme: 'fluid', mode: 'system'}));
+/**
+ * The desktop app stops when its window closes (server/desktop_window.py): this page says it's open every 20 seconds
+ * and says goodbye when it closes. A server ignores both. Only on this computer's own address.
+ */
+if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && location.protocol === 'http:') {
+  const page = Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('');
+  const say = (path) => fetch('/api/desktop/' + path, {method: 'POST', keepalive: true, headers: REQUEST_HEADERS, body: page}).catch(() => {});
+  say('here');
+  setInterval(() => say('here'), 20000);
+  addEventListener('pagehide', () => say('closed'));
+  // Back from the browser's back-forward cache, the page is open again.
+  addEventListener('pageshow', (event) => { if (event.persisted) say('here'); });
+}
 document.addEventListener("DOMContentLoaded", () => start().catch(() => showSignIn('login', 'FluidMessages Web can’t be reached right now. Check your connection and reload.')));

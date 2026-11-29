@@ -1,0 +1,1 @@
+- FluidMessages Web on your computer now closes like any app: close its window and it stops, with no "running" window left behind. Your phone syncs with it while it's open.

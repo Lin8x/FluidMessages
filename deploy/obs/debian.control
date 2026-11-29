@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: fluidmessages-web
 Architecture: all
-Depends: ${misc:Depends}, python3 (>= 3.10), python3-aiohttp, python3-tk, openssl, xdg-utils
+Depends: ${misc:Depends}, python3 (>= 3.10), python3-aiohttp, openssl, xdg-utils
 Recommends: python3-slixmpp
 Description: Your phone's texts, calls, and chats on your computer
  FluidMessages Web runs on your computer and shows your Android phone's texts,

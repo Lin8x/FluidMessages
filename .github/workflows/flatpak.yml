@@ -59,8 +59,6 @@ jobs:
       # Run from the installed bundle, the way people will.
       - name: The app starts and serves the web app
         run: flatpak run --user io.github.Lin8x.FluidMessages --check
-      - name: Tk works for the running window
-        run: flatpak run --user --command=python3 io.github.Lin8x.FluidMessages -c "import tkinter; print('Tk', tkinter.TkVersion)"
       - if: env.UPLOAD == 'true'
         run: |
           version="${TAG#v}"

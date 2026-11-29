@@ -23,6 +23,7 @@ import auth
 import chat_commands
 import cloud_backup
 import companion_tls
+import desktop_window
 import lan_announce
 import link_fetch
 import message_requests
@@ -902,6 +903,8 @@ TLS_LOCK = threading.Lock()
 # listens there, and the phones asking to connect (nearby_pair), approved in Connect your phone.
 ANNOUNCER = None
 PAIR_REQUESTS = nearby_pair.Requests()
+# The desktop app stops when its last window closes (desktop_window); servers stay on.
+WINDOW = desktop_window.Watch() if DESKTOP and os.environ.get("FLUID_QUIT_WHEN_CLOSED") == "1" else None
 
 
 def computer_name():
@@ -1633,7 +1636,19 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True
 
+    def window_here(self):
+        """The desktop app's page, saying it's open or that it closed (desktop_window). Only from this computer's
+        own page: not the phone's HTTPS port, and not another website."""
+        size = int(self.headers.get("Content-Length", "0") or 0)
+        page = self.rfile.read(size).decode("ascii", "replace").strip() if 0 < size <= 64 else ""
+        if WINDOW and not self.tls and self.same_origin() and re.fullmatch(r"[0-9a-f]{16,32}", page):
+            (WINDOW.here if self.path == "/api/desktop/here" else WINDOW.closed)(page)
+        self.reply(204, b"", body=False)
+
     def do_POST(self):
+        if self.path in ("/api/desktop/here", "/api/desktop/closed"):
+            self.window_here()
+            return
         if self.path in ("/api/pair/hello", "/api/pair/wait"):
             self.pair_open()
             return
@@ -2070,6 +2085,14 @@ def start_tls():
         return None
 
 
+def stop_desktop():
+    """The desktop app's window closed: say goodbye on the Wi-Fi and stop."""
+    print("FluidMessages Web: the window closed, so it stopped.", flush=True)
+    if ANNOUNCER:
+        ANNOUNCER.stop()
+    os._exit(0)
+
+
 def set_phone_access(on):
     """Turns the desktop app's "Let my phone connect" on or off, and moves the HTTPS port to match."""
     if not DESKTOP:
@@ -2137,4 +2160,6 @@ if __name__ == "__main__":
     server = ThreadingHTTPServer((os.environ.get("FLUID_BIND", "127.0.0.1"), int(os.environ.get("FLUID_PORT", 8080))), Handler)
     gateway.start()
     threading.Thread(target=start_tls, name="fluid-tls-start", daemon=True).start()
+    if WINDOW:
+        desktop_window.run(WINDOW, stop_desktop)
     server.serve_forever()
