@@ -6,6 +6,11 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.52.0 (2026-11-29)
+
+- FluidMessages Web for more computers: a Windows installer (.msi) and portable .zip, Scoop, an Intel Mac app, a Linux tarball, Nix, and Unraid, TrueNAS and CasaOS setups.
+- Every release lists its software (SBOM), the Docker image is signed, and the server answers health checks at /healthz and /readyz.
+
 ## 0.51.2 (2026-11-29)
 
 - Settings has icons beside each category, like FluidMessages Web.
