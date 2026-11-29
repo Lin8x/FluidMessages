@@ -5185,7 +5185,7 @@ def running_status_test():
     sys.path.insert(0, str(ROOT / "server"))
     import running_status
     sys.path.remove(str(ROOT / "server"))
-    facts = {"now": 1000, "threads": ["protocol-sender", "protocol-clients", "protocol-disappearing"], "tls": None, "waiting": 2,
+    facts = {"now": 1000, "threads": ["protocol-sender", "protocol-clients", "protocol-disappearing"], "disappearing": True, "tls": None, "waiting": 2,
              "accounts": [{"id": "irc:1", "protocol": "irc", "name": "kit@irc.example.org", "client": "connection", "every": None,
                            "state": "reconnecting", "manual": False, "retry_at": 5000},
                           {"id": "email:1", "protocol": "email", "name": "kit@example.org", "client": "poll", "every": 300,
@@ -5206,6 +5206,9 @@ def running_status_test():
     check(by_id["phone"]["group"] == "phone" and by_id["phone"]["at"] == 900 and "S3" in by_id["backups"]["state"],
           "The phone or cloud backup rows are wrong")
     check(page["count"] == 5 and page["summary"] == "5 things running", "Running count is wrong: " + page["summary"])
+    off = {row["id"]: row for group in running_status.rows({**facts, "disappearing": False})["groups"] for row in group["rows"]}
+    check(off["disappearing"]["group"] == "off" and off["disappearing"]["state"] == "Off",
+          "Disappearing messages shows as running with no timer on")
     quiet = running_status.rows({**facts, "threads": [], "accounts": [], "waiting": 0})
     check(quiet["count"] == 0 and quiet["summary"] == running_status.NOTHING, "Nothing running doesn't say so")
 
@@ -5223,7 +5226,11 @@ def running_status_test():
               "A running row is missing a field")
         check({"sender", "supervisor", "disappearing"} <= set(rows), "The server's own loops aren't listed: " + ", ".join(rows))
         check(rows["tor"]["group"] == "off" and rows["phone"]["state"] == "Not connected", "A new server shows Tor or a phone")
-        check(status["count"] == 3 and status["summary"] == "3 things running", "A new server's count is wrong: " + status["summary"])
+        check(rows["disappearing"]["group"] == "off", "A new server shows disappearing messages running, though they're off")
+        check(status["count"] == 2 and status["summary"] == "2 things running", "A new server's count is wrong: " + status["summary"])
+        request("/api/settings", {"disappearing": {"default": 3600, "chats": {}}})
+        rows = {row["id"]: row for group in request("/api/running")["groups"] for row in group["rows"]}
+        check(rows["disappearing"]["group"] == "schedule", "A disappearing timer doesn't show the check as running")
         page = request("/", authorized=False).decode()
         check('src="/running.js"' in page and "'/running.js'" in request("/sw.js", authorized=False).decode()
               and b"runningPage" in request("/running.js", authorized=False), "running.js isn't served or cached")

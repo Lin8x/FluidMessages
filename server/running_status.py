@@ -40,7 +40,8 @@ def facts(gateway, db, tls, tor_route, cloud_backup, now=None):
     texts = db.execute("SELECT COUNT(*), MIN(due) FROM jobs WHERE state='scheduled'").fetchone()
     chats_later = db.execute("SELECT COUNT(*), MIN(date) FROM protocol_jobs WHERE state='queued' AND date>?", (now,)).fetchone()
     waiting = db.execute("SELECT COUNT(*) FROM protocol_jobs WHERE state='queued' AND date<=?", (now,)).fetchone()[0]
-    return {"now": now, "accounts": accounts, "threads": threads,
+    disappearing = gateway.disappearing_in_use(db)
+    return {"now": now, "accounts": accounts, "threads": threads, "disappearing": disappearing,
             "tor": {"on": tor_on, "proxy": "%s:%d" % tor_route.proxy_address(), "reachable": tor_on and tor_route.ready(1)},
             "backups": sorted(cloud_backup.remotes()), "tls": tls["port"] if tls else None,
             "phone": {"paired": row is not None, "last_sync": row[0] if row else None},
@@ -108,9 +109,12 @@ def rows(f):
     if "protocol-clients" in threads:
         out.append(_row("schedule", "supervisor", "account", "Connection check", "Checks every 15 seconds",
                         "Starts, restarts, or stops each account’s connection to match your settings.", "accounts"))
-    if "protocol-disappearing" in threads:
+    if "protocol-disappearing" in threads and f.get("disappearing"):
         out.append(_row("schedule", "disappearing", "privacy", "Disappearing messages", "Checks every 20 seconds",
                         "Deletes messages from this server when their timer runs out.", "privacy"))
+    else:
+        out.append(_row("off", "disappearing", "privacy", "Disappearing messages", "Off",
+                        "No chat has a timer, so nothing is deleted on a schedule.", "privacy"))
     scheduled = f["scheduled"]
     if scheduled["chats"]:
         out.append(_row("schedule", "send-later", "messaging", "Scheduled messages", "%d scheduled" % scheduled["chats"],

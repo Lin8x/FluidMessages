@@ -708,11 +708,21 @@ class Gateway(ChatFeatures):
         now = now or self.time()
         return [m for m in messages if not self.hidden(settings, m) and not 0 < self.expiry(settings, m) <= now]
 
+    def disappearing_in_use(self, db, settings=None):
+        """Whether anything can disappear: a timer on for new chats or any chat, or a message (yours or one a contact
+        sent) with its own timer. Off by default, and then the sweep has nothing to do."""
+        timers = (settings or self.settings(db))["disappearing"]
+        if timers.get("default", 0) > 0 or any(seconds > 0 for seconds in timers.get("chats", {}).values()):
+            return True
+        return db.execute("""SELECT 1 FROM protocol_messages WHERE payload LIKE '%"expires": %' LIMIT 1""").fetchone() is not None
+
     def sweep_expired(self):
         """Deletes FluidMessages Web copies whose time is up, and takes back your own Matrix and XMPP messages."""
         now = self.time()
         with closing(self.connect()) as db, db:
             settings = self.settings(db)
+            if not self.disappearing_in_use(db, settings):
+                return 0
             gone = []
             for key, payload in db.execute("SELECT id, payload FROM protocol_messages").fetchall():
                 message = json.loads(payload)
