@@ -736,8 +736,7 @@ const FLUID_REPOSITORY = 'https://github.com/Lin8x/FluidMessages';
 function aboutPage() {
   const about = settingsCard('FluidMessages Web', 'Your chats in a browser, running on your own server. Matrix, XMPP, Email, and IRC work on their '
     + 'own; FluidMessages for Android adds your texts.');
-  const updates = settingsCard('Updates', 'The server updates itself only when you update it: pull the newest image and restart it '
-    + '(docker compose pull, then docker compose up -d). Your chats and settings stay.');
+  const updates = updatesCard();
   const links = settingsCard('Links');
   for (const [label, url] of [['GitHub', FLUID_REPOSITORY], ['Releases', FLUID_REPOSITORY + '/releases/latest'], ['Self-hosting guide', FLUID_REPOSITORY + '#lan-web-companion']]) {
     const link = element('a', label, 'settings-link');
@@ -747,6 +746,89 @@ function aboutPage() {
     links.append(link);
   }
   return [about, updates, links];
+}
+
+/**
+ * About and updates → Updates (server/updates.py): this copy's version, and Check for updates, which asks GitHub only
+ * when clicked. Copies that can replace themselves get Update now, then restart and reload this page; others get the
+ * one command or the installer that updates them. Your chats and settings stay either way.
+ */
+function updatesCard() {
+  const card = settingsCard('Updates', 'FluidMessages Web updates only when you choose to. Your chats and settings stay.');
+  const version = element('p', 'Version …', 'settings-version');
+  const result = element('div', '', 'stack');
+  result.setAttribute('role', 'status');
+  const check = element('button', 'Check for updates', 'primary');
+  check.type = 'button';
+  const row = element('div', '', 'button-row');
+  row.append(check);
+  card.append(version, row, result);
+  api('update').then((info) => { version.textContent = 'Version ' + info.current + ' · installed from ' + info.installed; })
+    .catch(() => { version.textContent = ''; });
+  const releaseLink = (label, url) => Object.assign(element('a', label, 'settings-link'), {href: url, target: '_blank', rel: 'noopener noreferrer'});
+  // After Update now: waits for the restarted server, then reloads onto the new version.
+  const waitForRestart = (status) => {
+    let tries = 0;
+    const id = setInterval(async () => {
+      tries += 1;
+      try {
+        const response = await fetch('/manifest.webmanifest', {cache: 'no-store'});
+        if (response.ok && tries > 2) { clearInterval(id); location.reload(); }
+      } catch (error) { /* still restarting */ }
+      if (tries > 90) { clearInterval(id); status.textContent = 'It’s taking a while to restart. Reload this page in a moment.'; }
+    }, 1000);
+  };
+  check.addEventListener('click', async () => {
+    check.disabled = true;
+    check.textContent = 'Checking…';
+    result.replaceChildren();
+    let plan;
+    try { plan = await api('update?check=1'); } catch (error) {
+      result.append(element('p', error.message, 'error'));
+      check.disabled = false;
+      check.textContent = 'Check for updates';
+      return;
+    }
+    check.disabled = false;
+    check.textContent = 'Check again';
+    version.textContent = 'Version ' + plan.current + ' · installed from ' + plan.installed;
+    if (!plan.available) {
+      result.append(element('p', 'You have the newest version' + (plan.latest ? ' (' + plan.latest + ')' : '') + '.', 'notice'));
+      return;
+    }
+    result.append(element('p', 'Version ' + plan.latest + ' is out.', 'notice'), releaseLink('What’s new in ' + plan.latest, plan.page));
+    if (plan.update === 'button') {
+      const status = element('p', '', 'hint');
+      const go = element('button', 'Update now', 'primary');
+      go.type = 'button';
+      go.addEventListener('click', async () => {
+        go.disabled = true;
+        check.disabled = true;
+        status.className = 'hint';
+        status.textContent = plan.kind === 'deb' || plan.kind === 'rpm'
+          ? 'Downloading… Your computer will ask for your password to install it.' : 'Downloading and checking the update…';
+        try {
+          await api('update', {});
+          status.textContent = 'Updated. Restarting on ' + plan.latest + '…';
+          waitForRestart(status);
+        } catch (error) {
+          status.className = 'error';
+          status.textContent = error.message;
+          go.disabled = false;
+          check.disabled = false;
+        }
+      });
+      result.append(go, status);
+    } else if (plan.update === 'command') {
+      result.append(element('p', 'Installed from ' + plan.installed + ', so it updates there. Run this on the computer it’s on:', 'hint'),
+        copyBlock('Command', plan.command, true));
+    } else if (plan.update === 'download') {
+      const get = releaseLink('Download ' + plan.latest, plan.download);
+      get.classList.add('primary');
+      result.append(get, element('p', 'Open it to install over this version.', 'hint'));
+    }
+  });
+  return card;
 }
 
 function resetPage(settings, context) {

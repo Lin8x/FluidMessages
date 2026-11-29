@@ -1656,7 +1656,11 @@ async function showSyncGuide({fromSettings = false, connectedStep = false} = {})
       body: (flow) => {
         // The QR code holds the pairing token, so it shows only while the token does (companion.js pairingQr).
         const qr = token && security.reach ? pairingQr(security.reach, token) : null;
-        const out = [qr || tokenIllustration()];
+        // No QR code: why, with the step that shows it (Let my phone connect, or a new token).
+        const missing = qr || !security.reach ? null : qrMissing(security.reach, token, {
+          reached: (reach) => { security = {...security, reach}; flow.redraw(); },
+          make: security.pairing.web && !token ? () => make(flow) : null});
+        const out = [qr || missing || tokenIllustration()];
         // Phones on the Wi-Fi asking to connect: Connect here, and straight on to waiting for its first sync.
         if (security.reach?.nearby) out.unshift(nearbyPhones(security.reach, (result) => {
           security = result;

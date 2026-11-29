@@ -876,6 +876,40 @@ function pairingQr(reach, token) {
 }
 
 /**
+ * In the QR code's place when there isn't one, saying why and offering the one step that shows it: turning on Let my
+ * phone connect (the desktop app with no https:// address yet), or making a new pairing token (the code holds the
+ * token, and an active one is never shown again). [reached] gets the new addresses; [make] makes the token.
+ */
+function qrMissing(reach, token, {reached, make}) {
+  const card = element('div', '', 'pair-qr pair-qr-missing');
+  const fits = (text) => { try { qrMatrix(text); return true; } catch (error) { return false; } };
+  const reachable = !!pairPayload(reach, token || 'x'.repeat(64), location.origin, typeof qrMatrix === 'function' ? fits : null);
+  if (!reachable && reach?.desktop && !reach.phone_access) {
+    card.append(element('p', 'No QR code yet: your phone can’t reach this computer. Let my phone connect opens its https port to your Wi-Fi.', 'hint'));
+    const problem = element('p', '', 'error');
+    problem.setAttribute('role', 'alert');
+    const button = element('button', 'Let my phone connect', 'primary');
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      button.disabled = true;
+      api('phone-access', {on: true}).then((result) => reached(result.reach)).catch((error) => {
+        button.disabled = false;
+        problem.textContent = error.message;
+      });
+    });
+    card.append(button, problem);
+  } else if (!reachable) {
+    card.append(element('p', 'No QR code: it needs an https:// address your phone can reach, and this server has none yet. Type the address and pairing token in instead, or use Find my computer.', 'hint'));
+  } else if (!token && make) {
+    card.append(element('p', 'The QR code holds the pairing token, which is shown only once. Make a new one to show the code; the phone using the old one disconnects.', 'hint'),
+      confirmButton('Show a QR code', 'Click again: the old token stops working', make, 'primary'));
+  } else {
+    return null;
+  }
+  return card;
+}
+
+/**
  * Connecting the phone, step by step: a password first (the phone reaches this server over the network, and
  * your other devices will sign in with it), then a pairing token to type into the Android app.
  */
@@ -909,7 +943,9 @@ function phoneConnect(state, changed) {
     if (shown) {
       box.append(steps);
       // The QR code holds the token, so it shows only while the token does: right after it's made.
-      const qr = value ? pairingQr(current.reach, value) : null;
+      const qr = (value ? pairingQr(current.reach, value) : null) || qrMissing(current.reach, value, {
+        reached: (reach) => draw({...current, reach}, value),
+        make: () => api('auth/pairing', {}).then((result) => draw(result, result.token)).catch(showError)});
       if (qr) box.append(qr);
       box.append(phoneAddressCard(current.reach, (reach) => draw({...current, reach}, value)));
     }

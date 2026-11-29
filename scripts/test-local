@@ -2987,7 +2987,7 @@ def local_access_test():
         check(purposes == {"any", "maskable"} and all((ROOT / "server" / icon["src"].lstrip("/")).is_file() for icon in manifest["icons"]),
               "The manifest's icons are missing or lack a maskable version")
     dockerfile = (ROOT / "server/Dockerfile").read_text()
-    check("COPY *.py *.html *.js *.css *.webp *.webmanifest ./" in dockerfile and "COPY icons/ ./icons/" in dockerfile,
+    check("COPY *.py *.html *.js *.css *.webp *.webmanifest version.txt ./" in dockerfile and "COPY icons/ ./icons/" in dockerfile,
           "The Dockerfile no longer copies every file the web app serves")
     print("PASS  this computer opens without a password; proxies, other hosts, other sites, and other devices sign in; FLUID_LOCAL_ONLY; icons")
 
@@ -5440,7 +5440,7 @@ def tor_intro_test():
     page = (ROOT / "app/src/main/kotlin/org/fluidmessages/TorSettingsPage.kt").read_text()
     check("TorIntro.due(prefs, true)" in page and "Intro.READING" in page, "The phone's Tor page doesn't show What is Tor? first, or link to it")
     activity = (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text()
-    check("action(TorIntro.TITLE" in activity.split("new SettingsSection(\"Help\"", 1)[1], "Settings → Help has no What is Tor? on the phone")
+    check("action(\"privacy\", TorIntro.TITLE" in activity.split("new SettingsSection(\"Help\"", 1)[1], "Settings → Help has no What is Tor? on the phone")
     check("if (value && torIntroDue(true))" in tor_js and "settingsLink('tor-intro'" in tor_js and "id: 'what-is-tor'" in tor_js,
           "The web's Tor page doesn't show What is Tor? first, link to it, or list it in Help")
     check("\"torIntroSeen\"" in (ROOT / "server/main.py").read_text(), "The web doesn't keep whether What is Tor? has shown")
@@ -5738,6 +5738,117 @@ def reachable_http(host, port):
             return True
     except OSError:
         return False
+
+
+def updates_test():
+    """Settings → About and updates (updates.py): how each copy updates, the checksum check, unpacking the server zip,
+    and the endpoints (signed-in browsers only, never the phone's token). No network: the release is made up."""
+    import hashlib as _hashlib
+    import io
+    import zipfile as _zipfile
+    sys.path.insert(0, str(ROOT / "server"))
+    import updates
+    check(updates.newer("0.52.0", "0.51.2") and not updates.newer("0.51.2", "0.51.2") and not updates.newer("0.9.9", "0.51.0")
+          and not updates.newer("", "0.51.0"), "Versions compare wrong")
+    check((ROOT / "server/version.txt").read_text().strip() == updates.current() != "unknown", "The server doesn't know its version")
+    gradle = re.search(r"versionName '([^']+)'", (ROOT / "app/build.gradle").read_text()).group(1)
+    check(updates.current() == gradle, "server/version.txt (%s) isn't the app's version (%s)" % (updates.current(), gradle))
+    linux = dict(system="Linux", frozen=False, docker=False)
+    check(updates.kind({}, Path("/app"), docker=True, system="Linux", frozen=False) == "docker", "Docker isn't recognized")
+    check(updates.kind({"FLATPAK_ID": "x"}, Path("/app/share/fluidmessages-web/server"), **linux) == "flatpak", "Flatpak isn't recognized")
+    check(updates.kind({"SNAP": "/snap/x"}, Path("/snap/x/server"), **linux) == "snap", "Snap isn't recognized")
+    check(updates.kind({"APPIMAGE": "/home/kit/FluidMessages.AppImage"}, Path("/tmp/.mount_x/server"), system="Linux", frozen=True,
+                       docker=False) == "appimage", "The AppImage isn't recognized")
+    check(updates.kind({}, ROOT / "server", **linux) == "source", "A git checkout isn't recognized")
+    check(updates.kind({}, Path("/srv/FluidMessages-Server/server"), **linux) == "zip", "The server zip isn't recognized")
+    check(updates.kind({}, Path("C:/x/server"), system="Windows", frozen=True, docker=False) == "windows", "Windows isn't recognized")
+    check(updates.kind({}, Path("/opt/homebrew/Cellar/fluidmessages-web/1/server"), system="Darwin", frozen=False, docker=False) == "homebrew",
+          "Homebrew isn't recognized")
+
+    base = "https://github.com/Lin8x/FluidMessages/releases/download/v9.0.0/"
+    bundle = io.BytesIO()
+    with _zipfile.ZipFile(bundle, "w") as archive:
+        archive.writestr("FluidMessages-Server/server/main.py", "# new main\n")
+        archive.writestr("FluidMessages-Server/server/shared/extra.js", "// new\n")
+        archive.writestr("FluidMessages-Server/compose.yaml", "services: {}\n")
+    files = {"FluidMessages-Server.zip": bundle.getvalue()}
+    files["SHA256SUMS.txt"] = "".join("%s  %s\n" % (_hashlib.sha256(data).hexdigest(), name) for name, data in files.items()).encode()
+    release = {"version": "9.0.0", "page": "https://github.com/Lin8x/FluidMessages/releases/tag/v9.0.0",
+               "assets": {name: base + name for name in [*files, "FluidMessages-Web-Windows.exe"]}}
+    get = lambda url, limit: files[url.rsplit("/", 1)[1]]
+    shown = updates.plan("zip", "0.51.2", release)
+    check(shown["available"] and shown["update"] == "button" and shown["latest"] == "9.0.0", "The server zip doesn't offer Update now")
+    check(updates.plan("docker", "0.51.2", release)["command"] == updates.COMMANDS["docker"], "Docker doesn't show its command")
+    check(updates.plan("windows", "0.51.2", release)["download"].endswith("Windows.exe"), "Windows doesn't offer its installer")
+    check(not updates.plan("zip", "9.0.0", release)["available"], "An up-to-date copy is offered an update")
+    check(updates.download(release, "FluidMessages-Server.zip", get) == files["FluidMessages-Server.zip"], "A good download was refused")
+    tampered = dict(files, **{"FluidMessages-Server.zip": files["FluidMessages-Server.zip"] + b"x"})
+    try:
+        updates.download(release, "FluidMessages-Server.zip", lambda url, limit: tampered[url.rsplit("/", 1)[1]])
+        raise RuntimeError("A download that didn't match its checksum was accepted")
+    except ValueError:
+        pass
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder)
+        (target / "main.py").write_text("# old\n")
+        (target / "keep.txt").write_text("mine\n")
+        updates.unpack_server(files["FluidMessages-Server.zip"], target)
+        check((target / "main.py").read_text() == "# new main\n" and (target / "shared/extra.js").exists()
+              and (target / "keep.txt").exists() and not (target / "compose.yaml").exists(), "The server zip didn't unpack into place")
+        evil = io.BytesIO()
+        with _zipfile.ZipFile(evil, "w") as archive:
+            archive.writestr("FluidMessages-Server/server/main.py", "x")
+            archive.writestr("FluidMessages-Server/server/../../escape.txt", "x")
+        try:
+            updates.unpack_server(evil.getvalue(), target / "inner")
+            raise RuntimeError("A zip with ../ in a name was unpacked")
+        except ValueError:
+            pass
+        check(not (target.parent / "escape.txt").exists(), "A zip wrote outside the server folder")
+
+    token = secrets.token_hex(32)
+    with companion(free_port(), token) as (origin, request, _):
+        try:
+            request("/api/update")
+            raise RuntimeError("The phone's token could see updates")
+        except HTTPError as error:
+            check(error.code == 403, "Updates with a bearer token: expected 403, got %d" % error.code)
+        opener = build_opener(ProxyHandler({}))
+        with opener.open(Request(origin + "/api/auth/local", data=b"{}", headers={"X-Fluid-Request": "1", "Content-Type": "application/json",
+                                                                                 "Origin": origin}), timeout=10) as response:
+            cookie = response.headers.get("Set-Cookie").split(";")[0]
+        page = {"Cookie": cookie, "X-Fluid-Request": "1", "Origin": origin, "Content-Type": "application/json"}
+        with opener.open(Request(origin + "/api/update", headers=page), timeout=10) as response:
+            info = json.loads(response.read())
+        check(info["current"] == updates.current() and info["kind"] == "source", "The page doesn't show this copy's version")
+        try:
+            opener.open(Request(origin + "/api/update", data=b"{}", headers=page), timeout=10)
+            raise RuntimeError("A git checkout updated itself from the page")
+        except HTTPError as error:
+            check(error.code == 400 and "copy of the code" in json.loads(error.read())["error"], "A checkout's Update now isn't refused plainly")
+    settings_js = (ROOT / "server/settings.js").read_text()
+    check("updatesCard()" in settings_js and "update?check=1" in settings_js, "About and updates has no Check for updates")
+    companion_js, welcome_js = (ROOT / "server/companion.js").read_text(), (ROOT / "server/welcome.js").read_text()
+    check("function qrMissing" in companion_js and "qrMissing(" in welcome_js and "qrMissing(current.reach" in companion_js,
+          "A missing QR code doesn't say why, with the step that shows it")
+    print("PASS  Updates: how each copy updates, checksums, the server zip, and the endpoints")
+
+
+def settings_icons_test():
+    """The phone's Settings categories have the web's icons (SettingsIcons.kt, settings.js SETTINGS_ICONS), path for path."""
+    web = dict(re.findall(r"^\s*(\w+): '([^']+)',", (ROOT / "server/settings.js").read_text(), re.M))
+    kotlin = (ROOT / "app/src/main/kotlin/org/fluidmessages/SettingsIcons.kt").read_text()
+    phone = dict(re.findall(r'^\s*"(\w+)" to "([^"]+)",', kotlin, re.M))
+    check(len(phone) >= 19, "The phone has too few Settings icons")
+    for name, path in phone.items():
+        if name in web:
+            check(web[name] == path, "The phone's %s icon differs from the web's" % name)
+    main = (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text()
+    page = main[main.index("    private void settings() {"):main.index("/** Settings → Status → Running now")]
+    names = re.findall(r'action\("(\w+)", ', page)
+    check(len(names) == page.count("action(") and all(name in phone for name in names),
+          "A row on the phone's Settings page has no icon, or one SettingsIcons doesn't have")
+    print("PASS  Settings icons: the phone's main Settings page has the web's icons")
 
 
 def desktop_window_test():
@@ -6515,6 +6626,8 @@ def main():
         companion_tls_test()
         lan_pairing_test()
         desktop_window_test()
+        settings_icons_test()
+        updates_test()
         tor_test()
         quick_setup_test()
         running_status_test()

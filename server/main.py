@@ -34,6 +34,7 @@ import quick_setup
 import running_status
 import sync_merge
 import tor_route
+import updates
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get("FLUID_DB", "data/fluid.sqlite"))
@@ -1487,6 +1488,21 @@ class Handler(BaseHTTPRequestHandler):
             with closing(connect()) as db:
                 self.reply(200, self.security_view(db))
             return
+        if path == "/api/update":
+            if self.kind != "session":
+                self.reply(403, {"error": "Update FluidMessages Web from a browser signed in to it."})
+                return
+            # Only "Check for updates" asks GitHub; opening the page just shows this copy's version.
+            if parse_qs(urlsplit(self.path).query).get("check") != ["1"]:
+                how = updates.kind()
+                self.reply(200, {"current": updates.current(), "kind": how, "installed": updates.NAMES.get(how, "its installer")})
+                return
+            try:
+                self.reply(200, updates.plan(updates.kind(), updates.current(), updates.latest()))
+            except (OSError, ValueError, link_fetch.Refused) as error:
+                self.reply(502, {"error": "Couldn’t check for updates right now. Check this computer’s internet connection.",
+                                 "current": updates.current()})
+            return
         if path == "/api/auth/pairing/nearby":
             if self.kind != "session":
                 self.reply(403, {"error": "Connect phones from FluidMessages Web in a browser."})
@@ -1636,6 +1652,30 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True
 
+    def update(self, kind):
+        """Update now (Settings → About and updates): downloads, checks, and installs the new version, then restarts."""
+        if kind != "session":
+            self.reply(403, {"error": "Update FluidMessages Web from a browser signed in to it."})
+            return
+        if not UPDATING.acquire(blocking=False):
+            self.reply(409, {"error": "Already updating."})
+            return
+        try:
+            how = updates.kind()
+            if how not in updates.AUTOMATIC:
+                raise ValueError("This copy is updated by " + updates.NAMES.get(how, "its installer") + ", not from here.")
+            release = updates.latest()
+            if not updates.newer(release["version"], updates.current()):
+                raise ValueError("FluidMessages Web is already up to date.")
+            argv = updates.install(how, release)
+        except (OSError, ValueError, link_fetch.Refused, subprocess.SubprocessError) as error:
+            UPDATING.release()
+            message = str(error) if isinstance(error, ValueError) else "Couldn’t download the update. Check this computer’s internet connection."
+            self.reply(400, {"error": message})
+            return
+        self.reply(200, {"restarting": True, "version": release["version"]})
+        threading.Thread(target=restart, args=(argv,), name="fluid-restart", daemon=True).start()
+
     def window_here(self):
         """The desktop app's page, saying it's open or that it closed (desktop_window). Only from this computer's
         own page: not the phone's HTTPS port, and not another website."""
@@ -1660,6 +1700,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/erase":
             self.erase(kind)
+            return
+        if self.path == "/api/update":
+            self.update(kind)
             return
         if self.path == "/api/protocols/upload":
             self.upload()
@@ -2083,6 +2126,26 @@ def start_tls():
         print("FluidMessages Web: phones pair over https on port %d%s. Certificate fingerprint (SHA-256): %s"
               % (port, " on your local network" if bind == "0.0.0.0" else "", TLS["fingerprint"]), flush=True)
         return None
+
+
+UPDATING = threading.Lock()
+
+
+def restart(argv):
+    """Starts the updated FluidMessages Web in this process's place, on the same port. The desktop app's open window
+    reloads onto it, so no new window opens (desktop/launcher.py FLUID_RESTARTED)."""
+    time.sleep(0.7)
+    print("FluidMessages Web: updated, restarting.", flush=True)
+    if ANNOUNCER:
+        ANNOUNCER.stop()
+    if DESKTOP:
+        os.environ.update(FLUID_RESTARTED="1", FLUID_RESTART_PORT=os.environ.get("FLUID_PORT", ""))
+    sys.stdout.flush()
+    try:
+        os.execv(argv[0], argv)
+    except OSError as error:
+        print("FluidMessages Web: couldn't restart (%s). Start it again to use the new version." % error, flush=True)
+        os._exit(1)
 
 
 def stop_desktop():

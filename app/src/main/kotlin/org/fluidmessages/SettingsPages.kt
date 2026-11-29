@@ -39,7 +39,9 @@ import java.util.function.Consumer
 data class SettingsAction @JvmOverloads constructor(val label: String, val detail: String, val action: Runnable,
                                                     val info: Boolean = false, val security: Encryption? = null,
                                                     /** On or off for a switch row; null for rows that open something. */
-                                                    val toggle: Boolean? = null)
+                                                    val toggle: Boolean? = null,
+                                                    /** A SettingsIcons name, shown beside the row like the web's categories. */
+                                                    val icon: String? = null)
 data class SettingsSection(val label: String, val entries: List<SettingsAction>)
 
 object SettingsPages {
@@ -305,7 +307,8 @@ private fun SettingsCards(sections: List<SettingsSection>, header: (@Composable 
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
                     .background(scheme.surfaceContainer)) {
                     section.entries.forEachIndexed { index, entry ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = scheme.outlineVariant)
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = if (entry.icon != null) 67.dp else 16.dp),
+                            color = scheme.outlineVariant)
                         if (entry.toggle != null) {
                             SettingsSwitch(entry.label, entry.detail, entry.toggle) { entry.action.run() }
                             return@forEachIndexed
@@ -314,6 +317,10 @@ private fun SettingsCards(sections: List<SettingsSection>, header: (@Composable 
                             .then(if (entry.info) Modifier else Modifier.clickable(role = Role.Button, onClick = entry.action::run))
                             .padding(horizontal = 15.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically) {
+                            if (entry.icon != null) {
+                                SettingsIcon(entry.icon, scheme.primary)
+                                Spacer(Modifier.width(14.dp))
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(entry.label, color = scheme.onSurface, style = MaterialTheme.typography.titleMedium)
                                 if (entry.detail.isNotEmpty()) Text(entry.detail, color = scheme.onSurfaceVariant,

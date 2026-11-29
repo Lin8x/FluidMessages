@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NAME = "FluidMessages Web"
 SERVER_MODULES = ["main", "auth", "accounts", "cloud_backup", "companion_tls", "link_fetch", "protocol_gateway", "irc_client", "matrix_e2ee", "xmpp_client",
-                  "xmpp_omemo", "omemo_legacy", "omemo_trust"]
+                  "xmpp_omemo", "omemo_legacy", "omemo_trust", "updates", "desktop_window", "lan_announce", "nearby_pair"]
 
 
 def icons(work):

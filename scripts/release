@@ -90,6 +90,10 @@ if ((DRY)); then echo "would run: scripts/sign-aab app/build/outputs/bundle/rele
   [[ "$BUNDLE_SIGNER" == "$OFFICIAL" ]] || fail "The app bundle's signing key ($BUNDLE_SIGNER) isn't the official one ($OFFICIAL)."
 fi
 
+# FluidMessages Web knows its own version (Settings → About and updates, server/updates.py). Every package is built
+# from this commit, so they all have it.
+if ((DRY)); then echo "would write $VERSION to server/version.txt"; else printf '%s\n' "$VERSION" > server/version.txt; fi
+
 # FluidMessages Web server: the server and its installable web app (PWA), for Docker or scripts/web-app.
 WEB="dist/FluidMessages-Server-$VERSION.zip"
 if ((DRY)); then echo "would run: package $WEB"; else

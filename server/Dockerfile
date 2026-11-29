@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends rclone ca-certi
        "omemo==2.1.0" "doubleratchet==1.3.0" "x3dh==1.3.0" "xeddsa==1.2.0" \
     && groupadd --system fluid && useradd --system --gid fluid fluid && mkdir /data && chown fluid:fluid /data
 # Every file the web app serves (main.py's FILES), copied by pattern so a new script or icon can't be left out.
-COPY *.py *.html *.js *.css *.webp *.webmanifest ./
+COPY *.py *.html *.js *.css *.webp *.webmanifest version.txt ./
 COPY shared/ ./shared/
 COPY icons/ ./icons/
 COPY samples/ ./samples/

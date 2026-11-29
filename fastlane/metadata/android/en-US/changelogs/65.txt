@@ -1,0 +1,2 @@
+- Settings has icons beside each category, like FluidMessages Web.
+- FluidMessages Web can update itself from Settings → About and updates, and explains a missing pairing QR code with the one step that shows it.

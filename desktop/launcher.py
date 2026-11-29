@@ -140,7 +140,10 @@ def main():
         check()
     folder = data_folder()
     token = token_for(folder)
-    port, running = choose_port()
+    # Restarting after Update now (server/updates.py): the same port, and the window that's open reloads onto it.
+    restarted = os.environ.pop("FLUID_RESTARTED", "") == "1"
+    again = os.environ.pop("FLUID_RESTART_PORT", "")
+    port, running = (int(again), False) if restarted and again.isdigit() else choose_port()
     # The token goes in the address's # part, which never leaves the browser; the page signs in and removes it.
     url = f"http://localhost:{port}/#token={token}"
     if running:
@@ -161,7 +164,7 @@ def main():
         if answering(port):
             break
         time.sleep(0.1)
-    window = open_window(url, folder)
+    window = None if restarted else open_window(url, folder)
     print(f"{APP} is open at http://localhost:{port}. Close its window, or press Ctrl+C here, to stop it.", flush=True)
     try:
         if window:

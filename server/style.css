@@ -544,6 +544,8 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 .pair-qr { display: grid; gap: .6rem; justify-items: center; text-align: center; }
 .pair-qr-code { width: min(240px, 72vw); border-radius: 14px; overflow: hidden; background: #ffffff; }
 .pair-qr-code .qr-code { display: block; width: 100%; height: auto; }
+.pair-qr-missing { padding: 1rem; border-radius: 14px; background: var(--surface); }
+.pair-qr-missing p { margin: 0; max-width: 34rem; }
 #jobs { max-height: none; }
 
 /* Money: two steps, like the phone. */

@@ -4688,6 +4688,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         return new SettingsAction(label, detail, run);
     }
 
+    /** A Settings category with its icon (SettingsIcons), like the web's. */
+    private SettingsAction action(String icon, String label, String detail, Runnable run) {
+        return new SettingsAction(label, detail, run, false, null, null, icon);
+    }
+
     private void settings() {
         if (textingGated()) return;
         render("settings");
@@ -4695,41 +4700,41 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         boolean locked = prefs.getBoolean("lock", false);
         SettingsPages.mount(root, prefs, List.of(
             new SettingsSection("Status", List.of(
-                action("Running now", RunningNowPage.summary(this), this::runningNow))),
+                action("running", "Running now", RunningNowPage.summary(this), this::runningNow))),
             new SettingsSection("Look and feel", List.of(
-                action("Themes and appearance", "Colors, wallpapers, bubbles, and motion", this::theme),
-                action("Messaging", "Timestamps, inbox filters, communities, and gestures", this::messagingSettings))),
+                action("palette", "Themes and appearance", "Colors, wallpapers, bubbles, and motion", this::theme),
+                action("messaging", "Messaging", "Timestamps, inbox filters, communities, and gestures", this::messagingSettings))),
             new SettingsSection("Sounds and notifications", List.of(
-                action("Sounds and notifications", soundsDetail(), this::soundsSettings))),
+                action("sounds", "Sounds and notifications", soundsDetail(), this::soundsSettings))),
             new SettingsSection("Accounts and calls", List.of(
-                action("Accounts", "Sign in to Matrix, XMPP, Email, or IRC to chat there too", this::accounts),
-                action("Chat services", MessageProtocol.anyEnabled(prefs) ? "Turn services on or off, and combine one person's chats"
+                action("account", "Accounts", "Sign in to Matrix, XMPP, Email, or IRC to chat there too", this::accounts),
+                action("ways", "Chat services", MessageProtocol.anyEnabled(prefs) ? "Turn services on or off, and combine one person's chats"
                     : "All off · read-only, nothing is sent", this::protocolSettings),
-                action("Calls", Calling.anyAllowed(prefs) ? "Recent calls and meeting links" : "All off · you can't place calls",
+                action("calls", "Calls", Calling.anyAllowed(prefs) ? "Recent calls and meeting links" : "All off · you can't place calls",
                     this::callsSettings))),
             new SettingsSection("In chats", List.of(
-                action("Media, GIFs, and fun", "GIFs, stickers, photo quality, links, effects, and games", this::gifSettings),
-                action("Payments", "Default: " + MoneyKt.defaultMoney(prefs).getName(), this::paymentSettings))),
+                action("media", "Media, GIFs, and fun", "GIFs, stickers, photo quality, links, effects, and games", this::gifSettings),
+                action("payments", "Payments", "Default: " + MoneyKt.defaultMoney(prefs).getName(), this::paymentSettings))),
             new SettingsSection("Privacy", List.of(
-                action("Privacy and security", (locked ? "App lock on" : "App lock off") + " · encryption, the private folder, locks",
+                action("privacy", "Privacy and security", (locked ? "App lock on" : "App lock off") + " · encryption, the private folder, locks",
                     this::privacySettings))),
             new SettingsSection("Storage and devices", List.of(
-                action("Backups", "Save and restore your messages and settings", this::backups),
-                action("FluidMessages Web", prefs.getBoolean(CompanionTls.CHANGED, false) ? "Its certificate changed · pair again"
+                action("backups", "Backups", "Save and restore your messages and settings", this::backups),
+                action("devices", "FluidMessages Web", prefs.getBoolean(CompanionTls.CHANGED, false) ? "Its certificate changed · pair again"
                     : CloudBackup.paired(this) ? "On · your messages in a browser" : "Off · your messages in a browser",
                     this::companion),
-                action("Battery and sync", BatteryPage.summary(prefs), this::batterySettings))),
+                action("battery", "Battery and sync", BatteryPage.summary(prefs), this::batterySettings))),
             new SettingsSection("Help", List.of(
-                action("Sample inbox", "Practice with made-up chats and calls. Nothing is sent.", this::sampleInbox),
-                action("Setup guide", "A quick tour of what FluidMessages can do", () -> onboarding(0)),
-                action("Communities", "Servers with their channels and rooms, beside your chats", this::communitiesIntro),
-                action(OfflineGuide.TITLE, "Texts, Nearby, and other ways to reach people when the internet is down",
+                action("sample", "Sample inbox", "Practice with made-up chats and calls. Nothing is sent.", this::sampleInbox),
+                action("guide", "Setup guide", "A quick tour of what FluidMessages can do", () -> onboarding(0)),
+                action("messaging", "Communities", "Servers with their channels and rooms, beside your chats", this::communitiesIntro),
+                action("offline", OfflineGuide.TITLE, "Texts, Nearby, and other ways to reach people when the internet is down",
                     () -> nearby("guide:settings")),
-                action(NearbyIntro.TITLE, "Message friends close by with no internet or cell signal",
+                action("nearby", NearbyIntro.TITLE, "Message friends close by with no internet or cell signal",
                     () -> nearby("intro:settings")),
-                action(TorIntro.TITLE, "How Tor hides where you connect from, and its downsides", this::torIntro),
-                action("About and updates", "Version and updates", this::about),
-                action("Reset or erase", "Start over with default settings, or remove everything", this::resetPage)))));
+                action("privacy", TorIntro.TITLE, "How Tor hides where you connect from, and its downsides", this::torIntro),
+                action("about", "About and updates", "Version and updates", this::about),
+                action("reset", "Reset or erase", "Start over with default settings, or remove everything", this::resetPage)))));
     }
 
     /** Settings → Status → Running now (RunningNowPage): what runs in the background; each row opens its setting. */
