@@ -1,4 +1,4 @@
-# Maintainer: Lin8x <Lin8x@users.noreply.github.com>
+# Maintainer: Lin8x <lin8x.github@gmail.com>
 # FluidMessages Web, the computer app, repackaged from the .deb attached to each GitHub release.
 # scripts/update-aur updates this file and .SRCINFO for every release and pushes them to the AUR.
 pkgname=fluidmessages-web-bin

@@ -1217,8 +1217,11 @@ class Handler(BaseHTTPRequestHandler):
                     value, persistent = authority.local_session(db, "This computer")
                 else:
                     authority.end_session(db, self.cookie())
-                    self.reply(200, {"signed_in": False}, headers=self.clear_cookies())
-                    return
+                    outcome = "signed_out"
+            if outcome == "signed_out":
+                # Answered only once the session is gone from the database, so the next request can't still use it.
+                self.reply(200, {"signed_in": False}, headers=self.clear_cookies())
+                return
             if outcome == "distress":
                 emergency_erase(value, persistent, label)
         except auth.Refused as error:

@@ -56,5 +56,5 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.Lin8x.Fluid
 %{_datadir}/icons/hicolor/512x512/apps/io.github.Lin8x.FluidMessages.png
 
 %changelog
-* Fri Nov 27 2026 Lin8x <Lin8x@users.noreply.github.com> - 0.49.1-0
+* Fri Nov 27 2026 Lin8x <lin8x.github@gmail.com> - 0.49.1-0
 - Package FluidMessages Web for OBS

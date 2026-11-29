@@ -563,7 +563,7 @@ More in [docs/building.md](docs/building.md) and [docs/development.md](docs/deve
 
 ## Verifying downloads
 
-Every release has `SHA256SUMS.txt` with the SHA-256 of every file, signed with minisign (`SHA256SUMS.txt.minisig`, public key `minisign.pub` in this repository), an SBOM, and a Docker image signed with cosign. On Android, **Settings → About and updates** shows whether your copy matches the official signing key. [How to check any download →](docs/verify.md)
+Every release has `SHA256SUMS.txt` with the SHA-256 of every file, signed with minisign and OpenPGP (`SHA256SUMS.txt.minisig` and `.asc`, public keys `minisign.pub` and `fluidmessages-release.asc` in this repository), an SBOM, and a Docker image signed with cosign. On Android, **Settings → About and updates** shows whether your copy matches the official signing key. [How to check any download →](docs/verify.md)
 
 ## Self-hosting
 

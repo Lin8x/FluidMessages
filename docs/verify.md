@@ -117,7 +117,15 @@ minisign -V -p minisign.pub -m SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
-Until the key is set up, the release says so and has no `.minisig` file; the SHA-256 sums above still work.
+Prefer OpenPGP? The same file is signed as `SHA256SUMS.txt.asc` by "Lin8x <lin8x.github@gmail.com>", with the public
+key in `fluidmessages-release.asc` at the top of this repository:
+
+```bash
+gpg --import fluidmessages-release.asc
+gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
+```
+
+Until the keys are set up, releases have no `.minisig` or `.asc` file; the SHA-256 sums above still work.
 
 ## What's inside: the SBOM
 

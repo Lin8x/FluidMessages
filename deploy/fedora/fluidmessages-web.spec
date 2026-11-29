@@ -53,5 +53,5 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.Lin8x.Fluid
 %{_datadir}/icons/hicolor/512x512/apps/io.github.Lin8x.FluidMessages.png
 
 %changelog
-* Thu Nov 26 2026 Lin8x <Lin8x@users.noreply.github.com> - 0.48.0-1
+* Thu Nov 26 2026 Lin8x <lin8x.github@gmail.com> - 0.48.0-1
 - Package FluidMessages Web for Fedora

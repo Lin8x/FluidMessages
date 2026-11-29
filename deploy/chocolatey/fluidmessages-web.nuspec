@@ -7,6 +7,7 @@
     <version>@VERSION@</version>
     <title>FluidMessages Web</title>
     <authors>Lin8x</authors>
+    <!-- Contact: lin8x.github@gmail.com -->
     <owners>Lin8x</owners>
     <projectUrl>https://github.com/Lin8x/FluidMessages</projectUrl>
     <iconUrl>https://raw.githubusercontent.com/Lin8x/FluidMessages/main/server/icons/icon-512.png</iconUrl>

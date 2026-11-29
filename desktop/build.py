@@ -115,7 +115,7 @@ def linux_deb(work, root, version):
     size = sum(f.stat().st_size for f in package.rglob("*") if f.is_file()) // 1024
     (package / "DEBIAN").mkdir()
     (package / "DEBIAN/control").write_text(
-        f"Package: fluidmessages-web\nVersion: {version}\nArchitecture: amd64\nMaintainer: Lin8x <Lin8x@users.noreply.github.com>\n"
+        f"Package: fluidmessages-web\nVersion: {version}\nArchitecture: amd64\nMaintainer: Lin8x <lin8x.github@gmail.com>\n"
         f"Installed-Size: {size}\nDepends: libc6 (>= 2.35)\nRecommends: openssl, xdg-utils\nSection: net\nPriority: optional\n"
         f"Homepage: https://github.com/Lin8x/FluidMessages\nDescription: {SUMMARY}\n"
         " FluidMessages Web runs on your computer and shows your Android phone's texts, calls, and chats in an app\n"

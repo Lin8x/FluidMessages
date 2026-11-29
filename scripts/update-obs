@@ -20,7 +20,7 @@ case "${1:-}" in
     sed -i "s/^Version:        .*/Version:        $VERSION/" "$DIR/fluidmessages-web.spec"
     sed -i "s/^Version: .*/Version: $VERSION-1/" "$DIR/fluidmessages-web.dsc"
     if ! head -1 "$DIR/debian.changelog" | grep -qF "($VERSION-1)"; then
-      { printf 'fluidmessages-web (%s-1) unstable; urgency=medium\n\n  * FluidMessages Web %s.\n\n -- Lin8x <Lin8x@users.noreply.github.com>  %s\n\n' \
+      { printf 'fluidmessages-web (%s-1) unstable; urgency=medium\n\n  * FluidMessages Web %s.\n\n -- Lin8x <lin8x.github@gmail.com>  %s\n\n' \
           "$VERSION" "$VERSION" "$(LC_ALL=C date -u -R)"; cat "$DIR/debian.changelog"; } > "$DIR/debian.changelog.new"
       mv "$DIR/debian.changelog.new" "$DIR/debian.changelog"
     fi

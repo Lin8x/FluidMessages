@@ -1,7 +1,8 @@
 name: Sign release
 # Run by scripts/release once every download is attached: adds an SBOM (the software inside, in SPDX JSON, made by
-# syft) and signs SHA256SUMS.txt with minisign, which covers every file in the release. The signing key lives only in
-# the MINISIGN_SECRET_KEY repository secret (scripts/make-signing-key); its public half is minisign.pub in the repo.
+# syft) and signs SHA256SUMS.txt, which covers every file in the release, with minisign (.minisig) and OpenPGP (.asc).
+# The keys live only in the MINISIGN_SECRET_KEY and GPG_PRIVATE_KEY repository secrets (scripts/make-signing-key);
+# their public halves are minisign.pub and fluidmessages-release.asc in the repo.
 on:
   workflow_dispatch:
     inputs:
@@ -46,3 +47,14 @@ jobs:
           rm -f "$RUNNER_TEMP/minisign.key"
           minisign -V -p minisign.pub -m SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt.minisig --clobber
+      - name: Sign SHA256SUMS.txt with OpenPGP
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then echo "GPG_PRIVATE_KEY isn't set, so there's no OpenPGP signature yet (scripts/make-signing-key)."; exit 0; fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 -p "$GNUPGHOME"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --yes --armor --detach-sign --output SHA256SUMS.txt.asc SHA256SUMS.txt
+          gpg --batch --verify SHA256SUMS.txt.asc SHA256SUMS.txt
+          rm -rf "$GNUPGHOME"
+          gh release upload "$TAG" SHA256SUMS.txt.asc --clobber

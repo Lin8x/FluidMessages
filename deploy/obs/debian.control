@@ -1,7 +1,7 @@
 Source: fluidmessages-web
 Section: net
 Priority: optional
-Maintainer: Lin8x <Lin8x@users.noreply.github.com>
+Maintainer: Lin8x <lin8x.github@gmail.com>
 Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.6.2
 Homepage: https://github.com/Lin8x/FluidMessages

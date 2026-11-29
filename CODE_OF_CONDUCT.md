@@ -23,7 +23,7 @@ Issues, pull requests, discussions, and anywhere you speak for the project.
 ## Reporting
 
 Report problems privately through GitHub's [private vulnerability reporting](https://github.com/Lin8x/FluidMessages/security/advisories/new)
-form (it reaches the maintainer only), or by opening an issue that asks for a private contact without including details.
+form (it reaches the maintainer only), or by email to **lin8x.github@gmail.com**.
 Reports are kept confidential. The maintainer may remove content, lock threads, or block people who break this code.
 
 This code is adapted in spirit from the [Contributor Covenant](https://www.contributor-covenant.org), version 2.1.

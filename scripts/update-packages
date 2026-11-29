@@ -52,7 +52,7 @@ if msi:
         "- Architecture: x64\n  InstallerUrl: %sFluidMessages-Web-%s-Windows.msi\n  InstallerSha256: %s\n"
         "ManifestType: installer\nManifestVersion: 1.6.0\n" % (base, version, msi.upper()))
     (folder / (ident + ".locale.en-US.yaml")).write_text(head % "defaultLocale" + common +
-        "PackageLocale: en-US\nPublisher: Lin8x\nPublisherUrl: https://github.com/Lin8x\nPackageName: FluidMessages Web\n"
+        "PackageLocale: en-US\nPublisher: Lin8x\nPublisherUrl: https://github.com/Lin8x\nPublisherSupportUrl: https://github.com/Lin8x/FluidMessages/issues\nAuthor: Lin8x <lin8x.github@gmail.com>\nPackageName: FluidMessages Web\n"
         "PackageUrl: https://github.com/Lin8x/FluidMessages\nLicense: Apache-2.0\n"
         "LicenseUrl: https://github.com/Lin8x/FluidMessages/blob/main/LICENSE\n"
         "ShortDescription: Your phone's texts, calls and chats on your computer\n"

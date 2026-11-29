@@ -36,6 +36,6 @@ cp "$DIR/PKGBUILD" "$DIR/.SRCINFO" "$WORK/aur/"
 cd "$WORK/aur"
 git add PKGBUILD .SRCINFO
 if git diff --cached --quiet; then echo "AUR: fluidmessages-web-bin is already at $VERSION."; exit 0; fi
-git -c user.name="Lin8x" -c user.email="Lin8x@users.noreply.github.com" commit -qm "Update to $VERSION"
+git -c user.name="Lin8x" -c user.email="lin8x.github@gmail.com" commit -qm "Update to $VERSION"
 git push -q origin HEAD:master
 echo "AUR: fluidmessages-web-bin now installs FluidMessages Web $VERSION."

@@ -8,7 +8,7 @@ If you find a security problem in FluidMessages, please **don't open a public is
 2. Say what you found, how to make it happen, and what someone could do with it.
 3. Choose **Submit report**.
 
-Only the maintainer can see the report. You'll get an answer as soon as possible, and credit in the release notes if you'd like it.
+If you can't use GitHub, email **lin8x.github@gmail.com** with "Security" in the subject instead. Only the maintainer can see the report. You'll get an answer as soon as possible, and credit in the release notes if you'd like it.
 
 Please use made-up names, numbers, and messages in your report. Never send real conversations, passwords, keys, or link codes.
 
