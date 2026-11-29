@@ -1,0 +1,155 @@
+# Changelog
+
+Every release of FluidMessages (the Android app) and FluidMessages Web, newest first. Versions follow
+[semantic versioning](https://semver.org); downloads are on each [release page](https://github.com/Lin8x/FluidMessages/releases).
+`scripts/release` adds each new version here from its release notes.
+
+## Unreleased
+
+## 0.51.2 (2026-11-29)
+
+- Settings has icons beside each category, like FluidMessages Web.
+- FluidMessages Web can update itself from Settings → About and updates, and explains a missing pairing QR code with the one step that shows it.
+
+## 0.51.1 (2026-11-29)
+
+- FluidMessages Web: Running on this server no longer lists Disappearing messages as running when no chat has a timer.
+
+## 0.51.0 (2026-11-29)
+
+- FluidMessages Web on your computer now closes like any app: close its window and it stops, with no "running" window left behind. Your phone syncs with it while it's open.
+
+## 0.50.0 (2026-11-27)
+
+- Find my computer: your phone finds FluidMessages Web on the same Wi-Fi, and the computer lists phones looking for it. Check that both show the same six digits, then click Connect on the computer.
+
+## 0.49.1 (2026-11-27)
+
+- The computer app can now pair with your phone: turn on Let my phone connect in Settings → Phone and other devices.
+
+## 0.49.0 (2026-11-26)
+
+- The computer app now comes as a .deb, .rpm, and Snap for Linux.
+- A clearer install section on the project page.
+
+## 0.48.0 (2026-11-26)
+
+- Installs from Obtainium, Galaxy Store, and AppGallery leave updates to them.
+- About and updates says when an app store signed your copy.
+- New app bundle for app stores.
+
+## 0.47.1 (2026-11-26)
+
+- FluidMessages Web answers sooner when it starts. No other changes.
+
+## 0.47.0 (2026-11-26)
+
+- Quick setup: pick Everything on, Standard, App lock + fewer leaks, Encrypted only, Encrypted + Tor, or Nearby only. Each says who it's for and what it doesn't protect.
+- Only send encrypted messages switch.
+- What is Nearby? and What is Tor? pages.
+- Nearby has its own turquoise color.
+- Add server explains Communities and each service first.
+- Battery and sync is clearer.
+
+## 0.46.2 (2026-11-26)
+
+- Builds with any JDK 17 or newer, so F-Droid's build server can build it.
+
+## 0.46.1 (2026-11-26)
+
+- Screenshots for the F-Droid listing.
+- Connections: each server's switch now reads "Connect to this server", so it no longer says Connected while a connection is down.
+
+## 0.46.0 (2026-11-26)
+
+- Nearby: see people close by and message them in one tap; first messages arrive as requests. Choose who can see you, and look for people on your Wi-Fi.
+- New guide: staying in touch without internet.
+- Tor per chat, with an onion mark on chats that go through Tor. This F-Droid build uses the Orbot app for Tor.
+- Settings: Running now shows what FluidMessages keeps going.
+- What is ...? guides in Accounts and Add server.
+
+## 0.45.0 (2026-11-25)
+
+- New release signing key; older installs update in place.
+- XMPP chats locked with OMEMO, compatible with Conversations.
+- Nearby: message people close by with no internet, over Wi-Fi or Bluetooth, plus community channels during a blackout.
+- Optional Tor through Orbot, off by default.
+- Scan a QR code to pair with FluidMessages Web.
+- Two-step sign-in for FluidMessages Web.
+- Private keyboard, on by default.
+
+## 0.44.0 (2026-11-25)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.44.0).
+
+## 0.43.0 (2026-11-25)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.43.0).
+
+## 0.42.0 (2026-11-25)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.42.0).
+
+## 0.41.0 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.41.0).
+
+## 0.40.1 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.40.1).
+
+## 0.40.0 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.40.0).
+
+## 0.39.0 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.39.0).
+
+## 0.38.0 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.38.0).
+
+## 0.37.1 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.37.1).
+
+## 0.37.0 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.37.0).
+
+## 0.36.2 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.36.2).
+
+## 0.36.1 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.36.1).
+
+## 0.36.0 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.36.0).
+
+## 0.35.0 (2026-11-24)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.35.0).
+
+## 0.34.1 (2026-11-23)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.34.1).
+
+## 0.34.0 (2026-11-23)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.34.0).
+
+## 0.33.1 (2026-11-23)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.33.1).
+
+## 0.33.0 (2026-11-23)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.33.0).
+
+## 0.32.0 (2026-11-23)
+
+- See the [release notes](https://github.com/Lin8x/FluidMessages/releases/tag/v0.32.0).

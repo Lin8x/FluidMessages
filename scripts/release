@@ -90,6 +90,23 @@ if ((DRY)); then echo "would run: scripts/sign-aab app/build/outputs/bundle/rele
   [[ "$BUNDLE_SIGNER" == "$OFFICIAL" ]] || fail "The app bundle's signing key ($BUNDLE_SIGNER) isn't the official one ($OFFICIAL)."
 fi
 
+# CHANGELOG.md: this version's notes (from the Android changelog for its versionCode), plus anything under Unreleased.
+if ((DRY)); then echo "would add $VERSION to CHANGELOG.md"; elif ! grep -q "^## $VERSION " CHANGELOG.md; then
+  python3 - "$VERSION" "$(date +%F)" <<'PY'
+import pathlib, re, sys
+version, day = sys.argv[1], sys.argv[2]
+code = re.search(r"versionCode (\d+)", pathlib.Path("app/build.gradle").read_text()).group(1)
+notes = pathlib.Path("fastlane/metadata/android/en-US/changelogs/%s.txt" % code)
+path = pathlib.Path("CHANGELOG.md")
+text = path.read_text()
+head, _, rest = text.partition("## Unreleased\n")
+pending, marker, older = rest.partition("\n## ")
+lines = [line for line in (pending.strip(), notes.read_text().strip() if notes.exists() else "") if line]
+body = "\n".join(lines) or "- See the release notes."
+path.write_text(head + "## Unreleased\n\n## %s (%s)\n\n%s\n" % (version, day, body) + (marker + older if marker else ""))
+PY
+fi
+
 # FluidMessages Web knows its own version (Settings → About and updates, server/updates.py). Every package is built
 # from this commit, so they all have it.
 if ((DRY)); then echo "would write $VERSION to server/version.txt"; else printf '%s\n' "$VERSION" > server/version.txt; fi
@@ -173,9 +190,12 @@ EXPECTED=("FluidMessages-$VERSION.apk" "FluidMessages-$VERSION.aab" "FluidMessag
   "FluidMessages-Web-$VERSION-Windows.exe" "FluidMessages-Web-$VERSION-Windows.msix"
   "FluidMessages-Web-$VERSION-macOS.dmg" "FluidMessages-Web-$VERSION-Linux-x86_64.AppImage"
   "FluidMessages-Web-$VERSION-Linux-amd64.deb" "FluidMessages-Web-$VERSION-Linux-x86_64.rpm"
+  "FluidMessages-Web-$VERSION-Windows.msi" "FluidMessages-Web-$VERSION-Windows-portable.zip"
+  "FluidMessages-Web-$VERSION-macOS-Intel.dmg" "FluidMessages-Web-$VERSION-Linux-x86_64.tar.gz"
   FluidMessages.apk FluidMessages-Server.zip FluidMessages-Web-Windows.exe FluidMessages-Web-Windows.msix
   FluidMessages-Web-macOS.dmg FluidMessages-Web-Linux-x86_64.AppImage FluidMessages-Web-Linux-amd64.deb
-  FluidMessages-Web-Linux-x86_64.rpm)
+  FluidMessages-Web-Linux-x86_64.rpm FluidMessages-Web-Windows.msi FluidMessages-Web-Windows-portable.zip
+  FluidMessages-Web-macOS-Intel.dmg FluidMessages-Web-Linux-x86_64.tar.gz)
 missing() {
   local have; have=$(gh release view "$TAG" --json assets -q '.assets[].name')
   for name in "${EXPECTED[@]}"; do grep -qxF "$name" <<<"$have" || echo "$name"; done
@@ -215,19 +235,35 @@ if [[ -n "$ADDED" ]]; then
   echo "$ADDED" >> "$SUMS"
   gh release upload "$TAG" "$SUMS" --clobber || echo "release: couldn't update SHA256SUMS.txt with the desktop apps." >&2
 fi
+# An SBOM, and a minisign signature over SHA256SUMS.txt once MINISIGN_SECRET_KEY is set (scripts/make-signing-key).
+SIGNED_BEFORE=$(gh run list --workflow sign-release.yml --limit 1 --json databaseId -q '.[0].databaseId // ""' 2>/dev/null || true)
+if gh workflow run sign-release.yml -f tag="$TAG" >/dev/null 2>&1; then
+  for _ in $(seq 24); do
+    SIGN_RUN=$(gh run list --workflow sign-release.yml --limit 1 --json databaseId -q '.[0].databaseId // ""')
+    [[ -n "$SIGN_RUN" && "$SIGN_RUN" != "$SIGNED_BEFORE" ]] && break
+    sleep 5
+  done
+  if [[ -n "${SIGN_RUN:-}" && "$SIGN_RUN" != "$SIGNED_BEFORE" ]] && gh run watch "$SIGN_RUN" --interval 15 --exit-status >/dev/null 2>&1; then
+    echo "Added the SBOM$(gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx SHA256SUMS.txt.minisig && echo " and signed SHA256SUMS.txt")."
+  else echo "release: the signing workflow didn't finish. Run it in GitHub → Actions → Sign release." >&2; fi
+else echo "release: couldn't start the signing workflow." >&2; fi
 # Point the Homebrew tap at the new Mac app, using the SHA-256 GitHub recorded for it.
 DMG_SUM=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"FluidMessages-Web-$VERSION-macOS.dmg\") | .digest // \"\"" | sed 's/^sha256://')
-if [[ -n "$DMG_SUM" ]]; then ./scripts/update-homebrew-tap "$VERSION" "$DMG_SUM" || echo "release: couldn't update the Homebrew tap. Run ./scripts/update-homebrew-tap $VERSION $DMG_SUM" >&2
+INTEL_SUM=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"FluidMessages-Web-$VERSION-macOS-Intel.dmg\") | .digest // \"\"" | sed 's/^sha256://')
+if [[ -n "$DMG_SUM" ]]; then ./scripts/update-homebrew-tap "$VERSION" "$DMG_SUM" "$INTEL_SUM" || echo "release: couldn't update the Homebrew tap. Run ./scripts/update-homebrew-tap $VERSION $DMG_SUM $INTEL_SUM" >&2
 else echo "release: GitHub didn't report the Mac app's SHA-256, so the Homebrew tap wasn't updated." >&2; fi
 # Point the AUR package at the new .deb (pushed only when an AUR SSH key is set up), and keep deploy/aur in step.
 DEB_SUM=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"FluidMessages-Web-$VERSION-Linux-amd64.deb\") | .digest // \"\"" | sed 's/^sha256://')
-if [[ -n "$DEB_SUM" ]] && ./scripts/update-aur "$VERSION" "$DEB_SUM"; then
-  if ! git diff --quiet -- deploy/aur; then
-    git commit -q -m "AUR: fluidmessages-web-bin $VERSION" -- deploy/aur && git push -q origin "$BRANCH" \
-      && { ((MAIN)) && [[ "$BRANCH" != "main" ]] && git push -q origin "$BRANCH:main" || true; } \
-      || echo "release: couldn't commit and push deploy/aur for $VERSION." >&2
-  fi
+if [[ -n "$DEB_SUM" ]] && ./scripts/update-aur "$VERSION" "$DEB_SUM"; then :
 else echo "release: the AUR package wasn't updated. Run ./scripts/update-aur $VERSION <sha256 of the .deb>" >&2; fi
+# Scoop (pushed to the bucket), Nix and winget, from SHA256SUMS.txt.
+./scripts/update-packages "$VERSION" || echo "release: couldn't update the package manifests. Run ./scripts/update-packages $VERSION" >&2
+git add deploy/aur deploy/scoop deploy/nix deploy/winget 2>/dev/null || true
+if ! git diff --cached --quiet -- deploy; then
+  git commit -q -m "Packages: FluidMessages Web $VERSION (AUR, Scoop, Nix, winget)" -- deploy && git push -q origin "$BRANCH" \
+    && { ((MAIN)) && [[ "$BRANCH" != "main" ]] && git push -q origin "$BRANCH:main" || true; } \
+    || echo "release: couldn't commit and push deploy/ for $VERSION." >&2
+fi
 # Ask the openSUSE Build Service to rebuild from main (only when an OBS token is set up).
 ./scripts/update-obs rebuild || echo "release: couldn't ask OBS to rebuild. Run ./scripts/update-obs rebuild" >&2
 echo "The Flatpak bundle is built by its own workflow and attached in about 15 minutes."

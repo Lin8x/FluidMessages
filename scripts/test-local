@@ -5740,6 +5740,64 @@ def reachable_http(host, port):
         return False
 
 
+def platforms_test():
+    """Every platform's packaging and the project files: health endpoints, Docker and NAS templates, package manifests,
+    supply-chain workflows, scripts, repo files, and that the README and docs link only to files that exist."""
+    import xml.dom.minidom
+    with companion(free_port(), secrets.token_hex(32)) as (origin, request, _):
+        check(request("/healthz", authorized=False) == {"status": "ok"}, "/healthz doesn't answer")
+        check(request("/readyz", authorized=False) == {"status": "ready"}, "/readyz doesn't answer")
+    dockerfile = (ROOT / "server/Dockerfile").read_text()
+    check("HEALTHCHECK" in dockerfile and "/readyz" in dockerfile, "The image has no health check")
+    xml.dom.minidom.parse(str(ROOT / "deploy/unraid/fluidmessages-web.xml"))
+    for path in ("deploy/truenas/compose.yaml", "deploy/casaos/docker-compose.yml"):
+        text = (ROOT / path).read_text()
+        check("ghcr.io/lin8x/fluidmessages-web" in text and "/data" in text and "FLUID_LOCAL_ONLY" not in text,
+              path + " isn't a NAS setup (image, data volume, no local-only)")
+    scoop = json.loads((ROOT / "deploy/scoop/fluidmessages-web.json").read_text())
+    check(scoop["autoupdate"]["architecture"]["64bit"]["url"].endswith("-Windows-portable.zip") and "checkver" in scoop,
+          "The Scoop manifest can't update itself")
+    check('version = "' in (ROOT / "deploy/nix/package.nix").read_text() and "package.nix" in (ROOT / "flake.nix").read_text(),
+          "The Nix package isn't wired into the flake")
+    cask = (ROOT / "deploy/homebrew/fluidmessages-web.rb").read_text()
+    check("on_intel" in cask and "macOS-Intel.dmg" in cask and "on_arm" in cask, "The Homebrew cask has no Intel build")
+    choco = (ROOT / "deploy/chocolatey/tools/chocolateyinstall.ps1").read_text()
+    check("checksum64" in choco and "Windows.msi" in choco, "Chocolatey doesn't check the .msi's SHA-256")
+    build = (ROOT / "desktop/build.py").read_text()
+    for piece in ("Windows-portable.zip", "Windows.msi", "macOS{'-Intel' if intel else ''}.dmg", "Linux-x86_64.tar.gz", 'Scope="perUser"'):
+        check(piece in build, "desktop/build.py doesn't make " + piece)
+    release = (ROOT / "scripts/release").read_text()
+    for name in ("Windows.msi", "Windows-portable.zip", "macOS-Intel.dmg", "Linux-x86_64.tar.gz", "sign-release.yml",
+                 "update-packages", "CHANGELOG.md"):
+        check(name in release, "scripts/release doesn't handle " + name)
+    workflows = ROOT / ".github/workflows"
+    check("cosign sign" in (workflows / "docker.yml").read_text() and "id-token: write" in (workflows / "docker.yml").read_text(),
+          "The Docker image isn't signed")
+    signing = (workflows / "sign-release.yml").read_text()
+    check("minisign -S" in signing and "spdx-json" in signing and "MINISIGN_SECRET_KEY" in signing, "Releases aren't signed or have no SBOM")
+    check("macos-15-intel" in (workflows / "desktop.yml").read_text() and "wix" in (workflows / "desktop.yml").read_text(),
+          "CI doesn't build the Intel Mac app or the .msi")
+    check("./scripts/lint.sh" in (workflows / "android.yml").read_text() and "pull_request" in (workflows / "android.yml").read_text(),
+          "Pull requests aren't linted and tested")
+    for name in ("setup.sh", "doctor.sh", "dev.sh", "lint.sh", "format.sh", "test.sh", "build.sh", "clean.sh", "release.sh",
+                 "update-packages", "make-signing-key"):
+        path = ROOT / "scripts" / name
+        check(path.is_file() and os.access(path, os.X_OK), "scripts/%s is missing or not executable" % name)
+    for name in ("LICENSE", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md",
+                 ".github/pull_request_template.md", ".github/dependabot.yml", "docs/installation.md", "docs/api.md",
+                 "docs/verify.md", "docs/privacy.md", "docs/building.md", "docs/self-hosting.md"):
+        check((ROOT / name).is_file(), name + " is missing")
+    readme = (ROOT / "README.md").read_text()
+    for heading in ("# Installation", "# Features", "## Building from source", "## Verifying downloads", "## Self-hosting",
+                    "## Documentation", "## Contributing", "## Security", "## License", 'id="get-it"'):
+        check(heading in readme, "The README has no " + heading)
+    for page in [ROOT / "README.md", *(ROOT / "docs").glob("*.md")]:
+        for target in re.findall(r"\]\((?!https?:|mailto:|#)([^)#\s]+)", page.read_text()):
+            check((page.parent / target).exists(), "%s links to %s, which doesn't exist" % (page.relative_to(ROOT), target))
+    check(subprocess.run([str(ROOT / "scripts/lint.sh")], capture_output=True).returncode == 0, "./scripts/lint.sh fails")
+    print("PASS  Platforms: health checks, NAS templates, package manifests, signing, scripts, repo files, and links")
+
+
 def updates_test():
     """Settings → About and updates (updates.py): how each copy updates, the checksum check, unpacking the server zip,
     and the endpoints (signed-in browsers only, never the phone's token). No network: the release is made up."""
@@ -6628,6 +6686,7 @@ def main():
         desktop_window_test()
         settings_icons_test()
         updates_test()
+        platforms_test()
         tor_test()
         quick_setup_test()
         running_status_test()

@@ -1,6 +1,7 @@
 name: FluidMessages Web desktop apps
-# For every published release, builds FluidMessages Web for Windows (.exe, and .msix for the Microsoft Store), macOS
-# (.dmg), and Linux (.AppImage, .deb, .rpm, and a Snap) on each system and attaches them to the release. The Snap also goes
+# For every published release, builds FluidMessages Web for Windows (.exe, a per-user .msi, a portable .zip, and .msix
+# for the Microsoft Store), macOS (.dmg for Apple silicon and for Intel), and Linux (.AppImage, .tar.gz, .deb, .rpm, and
+# a Snap) on each system and attaches them to the release. The Snap also goes
 # to the Snap Store once the SNAPCRAFT_STORE_CREDENTIALS repository secret is set. Run it by hand to rebuild a release's
 # apps, or to test the builds from a branch without uploading anything.
 on:
@@ -26,7 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        # macos-latest is Apple silicon; macos-15-intel builds the Intel .dmg.
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -49,6 +51,9 @@ jobs:
           sudo apt-get update && sudo apt-get install -y rpm
           curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool && echo "APPIMAGETOOL=$PWD/appimagetool" >> "$GITHUB_ENV"
+      # WiX builds the per-user .msi.
+      - if: runner.os == 'Windows'
+        run: dotnet tool install --global wix --version 5.0.2
       - run: python desktop/build.py --version "${TAG#v}"
         shell: bash
       # Also upload each app without the version in its name, so releases/latest/download/<name> links always work.
@@ -57,6 +62,20 @@ jobs:
           for file in dist/FluidMessages-Web-"${TAG#v}"-*; do cp "$file" "dist/FluidMessages-Web-${file##*-"${TAG#v}"-}"; done
           gh release upload "$TAG" dist/FluidMessages-Web-* --clobber
         shell: bash
+      # Chocolatey: packs the package around this release's .msi and pushes it (needs the CHOCOLATEY_API_KEY secret,
+      # from community.chocolatey.org → Account → API Keys).
+      - if: runner.os == 'Windows' && env.UPLOAD == 'true'
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$CHOCOLATEY_API_KEY" ]; then echo "CHOCOLATEY_API_KEY isn't set, so Chocolatey wasn't updated."; exit 0; fi
+          version="${TAG#v}"
+          sum=$(sha256sum "dist/FluidMessages-Web-$version-Windows.msi" | cut -d' ' -f1)
+          mkdir -p build/choco/tools
+          sed "s/@VERSION@/$version/g" deploy/chocolatey/fluidmessages-web.nuspec > build/choco/fluidmessages-web.nuspec
+          sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$sum/g" deploy/chocolatey/tools/chocolateyinstall.ps1 > build/choco/tools/chocolateyinstall.ps1
+          cd build/choco && choco pack fluidmessages-web.nuspec && choco push "fluidmessages-web.$version.nupkg" --source https://push.chocolatey.org/ --api-key "$CHOCOLATEY_API_KEY"
       # The Snap packs the same program, from the build/desktop/pkg-root that desktop/build.py laid out.
       - if: runner.os == 'Linux'
         run: |

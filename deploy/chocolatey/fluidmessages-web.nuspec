@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chocolatey package. The desktop workflow fills in the version and checksum and pushes it when the
+     CHOCOLATEY_API_KEY repository secret is set (scripts/update-packages makes the same files locally). -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>fluidmessages-web</id>
+    <version>@VERSION@</version>
+    <title>FluidMessages Web</title>
+    <authors>Lin8x</authors>
+    <owners>Lin8x</owners>
+    <projectUrl>https://github.com/Lin8x/FluidMessages</projectUrl>
+    <iconUrl>https://raw.githubusercontent.com/Lin8x/FluidMessages/main/server/icons/icon-512.png</iconUrl>
+    <licenseUrl>https://github.com/Lin8x/FluidMessages/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/Lin8x/FluidMessages</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/Lin8x/FluidMessages/issues</bugTrackerUrl>
+    <releaseNotes>https://github.com/Lin8x/FluidMessages/releases/tag/v@VERSION@</releaseNotes>
+    <tags>sms messages chat matrix xmpp irc email self-hosted</tags>
+    <summary>Your phone's texts, calls and chats on your computer</summary>
+    <description>FluidMessages Web runs on your computer and shows your Android phone's texts, calls and chats in an app window, plus Matrix, XMPP, Email and IRC. Your phone pairs with it over your own network; nothing goes through a cloud service.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

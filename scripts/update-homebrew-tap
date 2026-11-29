@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Points the Homebrew tap (github.com/Lin8x/homebrew-tap) at a released Mac app. scripts/release runs it.
 #
-#   ./scripts/update-homebrew-tap 0.48.0 <sha256 of FluidMessages-Web-0.48.0-macOS.dmg>
+#   ./scripts/update-homebrew-tap 0.48.0 <sha256 of FluidMessages-Web-0.48.0-macOS.dmg> [<sha256 of the -macOS-Intel.dmg>]
+#
+# Without the Intel SHA-256, the cask installs on Apple silicon only.
 #
 # Needs the GitHub CLI signed in with push access to the tap.
 set -euo pipefail
@@ -12,7 +14,13 @@ TAP="${FLUID_HOMEBREW_TAP:-Lin8x/homebrew-tap}"
 FILE="Casks/fluidmessages-web.rb"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$SUM" =~ ^[0-9a-f]{64}$ ]] || { echo "update-homebrew-tap: bad version or SHA-256" >&2; exit 2; }
 
-CASK=$(sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SUM/" deploy/homebrew/fluidmessages-web.rb)
+INTEL="${3:-}"
+if [[ "$INTEL" =~ ^[0-9a-f]{64}$ ]]; then
+  CASK=$(sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SUM/" -e "s/@SHA256_INTEL@/$INTEL/" deploy/homebrew/fluidmessages-web.rb)
+else
+  # No Intel build for this version: Apple silicon only.
+  CASK=$(sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SUM/" -e '/on_intel do/,/^  end/d' -e 's/^  on_arm do/  depends_on arch: :arm64\n\n  on_arm do/' deploy/homebrew/fluidmessages-web.rb)
+fi
 OLD=$(gh api "repos/$TAP/contents/$FILE" -q .sha 2>/dev/null || true)
 ARGS=(-X PUT "repos/$TAP/contents/$FILE" -f message="FluidMessages Web $VERSION" -f content="$(printf '%s\n' "$CASK" | base64 -w0)")
 [[ -n "$OLD" ]] && ARGS+=(-f sha="$OLD")

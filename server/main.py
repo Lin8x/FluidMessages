@@ -1474,10 +1474,25 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, {"error": "Unknown endpoint"}, body=False)
 
+    def health(self, path):
+        """/healthz: the server answers. /readyz: it can also read its database. No sign-in, and nothing about you."""
+        if path == "/healthz":
+            self.reply(200, {"status": "ok"})
+            return
+        try:
+            with closing(connect()) as db:
+                db.execute("SELECT 1").fetchone()
+            self.reply(200, {"status": "ready"})
+        except sqlite3.Error:
+            self.reply(503, {"status": "not ready"})
+
     def do_GET(self):
         path = urlsplit(self.path).path
         if path in FILES:
             self.static(path)
+            return
+        if path in ("/healthz", "/readyz"):
+            self.health(path)
             return
         if path == "/api/auth":
             self.auth_request(path)

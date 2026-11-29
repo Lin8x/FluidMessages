@@ -12,6 +12,8 @@ on:
 permissions:
   contents: read
   packages: write
+  # Keyless signing: cosign signs with a short-lived certificate tied to this workflow (Sigstore), so there's no key to keep.
+  id-token: write
 jobs:
   image:
     runs-on: ubuntu-latest
@@ -34,7 +36,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - uses: docker/build-push-action@v6
+        id: build
         with:
+          # An SBOM (the packages inside) and build provenance travel with the image as attestations.
+          sbom: true
+          provenance: mode=max
           context: ./server
           platforms: linux/amd64,linux/arm64
           push: true
@@ -46,3 +52,7 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.names.outputs.version }}
             org.opencontainers.image.licenses=Apache-2.0
+      # Verify with: cosign verify ghcr.io/lin8x/fluidmessages-web:latest
+      #   --certificate-identity-regexp 'https://github.com/Lin8x/FluidMessages/' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - uses: sigstore/cosign-installer@v3
+      - run: cosign sign --yes "${{ steps.names.outputs.image }}@${{ steps.build.outputs.digest }}"

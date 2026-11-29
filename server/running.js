@@ -81,4 +81,3 @@ async function runningPage() {
   }, 5000);
   return [intro, problem, holder];
 }
-

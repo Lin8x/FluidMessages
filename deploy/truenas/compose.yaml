@@ -1,0 +1,14 @@
+# FluidMessages Web for TrueNAS SCALE (24.10 or newer): Apps → Discover Apps → ⋮ → Install via YAML, and paste this.
+# Change /mnt/tank/apps/fluidmessages-web to a dataset of yours. Open http://<your NAS>:8080 and enter the one-time
+# setup code from the app's logs to choose a password. Phones pair over HTTPS on port 8081.
+services:
+  fluidmessages:
+    image: ghcr.io/lin8x/fluidmessages-web:latest
+    environment:
+      RCLONE_CONFIG: /data/rclone.conf
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    volumes:
+      - /mnt/tank/apps/fluidmessages-web:/data
+    restart: unless-stopped

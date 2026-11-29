@@ -108,6 +108,31 @@ This works the same for the Android app (`.apk`) and the server (`.zip`).
 
 The Windows and Mac apps aren't code-signed yet, so your computer may warn you the first time. A matching SHA-256 sum is how you know the file is the real one.
 
+## The sums file is signed (minisign)
+
+Releases from 0.52 on include `SHA256SUMS.txt.minisig`, a [minisign](https://jedisct1.github.io/minisign/) signature over `SHA256SUMS.txt`. Since that file lists the SHA-256 of every download (apps, server, SBOM), a good signature plus a matching sum proves a file is the real one. The public key is `minisign.pub` at the top of this repository.
+
+```bash
+minisign -V -p minisign.pub -m SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+Until the key is set up, the release says so and has no `.minisig` file; the SHA-256 sums above still work.
+
+## What's inside: the SBOM
+
+Every release has `FluidMessages-SBOM.spdx.json`, a list of the software FluidMessages is built from (an SPDX software bill of materials, made by syft).
+
+## The Docker image is signed (cosign)
+
+The image on GitHub's container registry is signed by the workflow that built it, with [Sigstore cosign](https://docs.sigstore.dev/) and no long-lived key, and carries its own SBOM and build provenance:
+
+```bash
+cosign verify ghcr.io/lin8x/fluidmessages-web:latest \
+  --certificate-identity-regexp '^https://github.com/Lin8x/FluidMessages/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Updates are protected too
 
 Android itself only installs an update if it's signed with the same key as the app you already have. If someone sends you a changed FluidMessages, Android refuses to install it over yours. FluidMessages' own update check makes the same check before it offers an update.

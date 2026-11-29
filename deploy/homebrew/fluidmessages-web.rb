@@ -2,9 +2,15 @@
 # scripts/update-homebrew-tap fills in the version and SHA-256 and pushes it there on every release.
 cask "fluidmessages-web" do
   version "@VERSION@"
-  sha256 "@SHA256@"
 
-  url "https://github.com/Lin8x/FluidMessages/releases/download/v#{version}/FluidMessages-Web-#{version}-macOS.dmg"
+  on_arm do
+    sha256 "@SHA256@"
+    url "https://github.com/Lin8x/FluidMessages/releases/download/v#{version}/FluidMessages-Web-#{version}-macOS.dmg"
+  end
+  on_intel do
+    sha256 "@SHA256_INTEL@"
+    url "https://github.com/Lin8x/FluidMessages/releases/download/v#{version}/FluidMessages-Web-#{version}-macOS-Intel.dmg"
+  end
   name "FluidMessages Web"
   desc "Your phone's texts, calls and chats on your computer"
   homepage "https://github.com/Lin8x/FluidMessages"
@@ -13,8 +19,6 @@ cask "fluidmessages-web" do
     url :url
     strategy :github_latest
   end
-
-  depends_on arch: :arm64
 
   app "FluidMessages Web.app"
 

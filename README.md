@@ -8,7 +8,7 @@
 
 A free messaging app with no ads, no tracking, and no big company in the middle.<br>Better texting on Android. Private chat on every device.
 
-<a href="https://github.com/Lin8x/FluidMessages/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Lin8x/FluidMessages?label=release&color=3bb85f&style=for-the-badge"></a> <a href="LICENSE"><img alt="Free and open source" src="https://img.shields.io/badge/free-open%20source-7b4fe0?style=for-the-badge"></a> <img alt="No ads, no tracking" src="https://img.shields.io/badge/no%20ads-no%20tracking-ff2d55?style=for-the-badge">
+<a href="https://github.com/Lin8x/FluidMessages/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Lin8x/FluidMessages?label=release&color=3bb85f&style=for-the-badge"></a> <a href="LICENSE"><img alt="Free and open source" src="https://img.shields.io/badge/free-open%20source-7b4fe0?style=for-the-badge"></a> <img alt="No ads, no tracking" src="https://img.shields.io/badge/no%20ads-no%20tracking-ff2d55?style=for-the-badge"><br><a href="https://github.com/Lin8x/FluidMessages/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Lin8x/FluidMessages/total?label=downloads&style=flat-square"></a> <a href="https://github.com/Lin8x/FluidMessages/actions/workflows/android.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Lin8x/FluidMessages/android.yml?label=tests&style=flat-square"></a> <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/github/license/Lin8x/FluidMessages?style=flat-square"></a>
 
 <br>
 
@@ -22,7 +22,7 @@ A free messaging app with no ads, no tracking, and no big company in the middle.
   <img src="docs/images/fm-devices.svg" width="600" alt="One FluidMessages inbox gathers texts (SMS) and open chat services: Matrix, XMPP, Email, and IRC. The same inbox shows on an Android phone and on a computer, with a lock on every chat. The Android phone sends your texts. A computer, iPhone, or iPad gets the chat services on its own, and texts too if you link your Android phone.">
 </p>
 
-**Jump to:** [What it is](#what-is-fluidmessages) · [The problem](#who-can-read-your-texts) · [For Android](#on-android-the-texting-app-you-should-have-had) · [No Android phone?](#no-android-phone-message-people-another-way) · [No internet?](#no-internet-use-nearby) · [Get it](#get-it)
+**Contents:** [Overview](#what-is-fluidmessages) · [Features](#features) · [Installation](#installation) ([Android](#android) · [Windows](#windows) · [Mac](#mac) · [Linux](#linux) · [iPhone and iPad](#iphone-and-ipad) · [Docker](#self-hosting)) · [Building from source](#building-from-source) · [Verifying downloads](#verifying-downloads) · [Self-hosting](#self-hosting) · [Documentation](#documentation) · [Contributing](#contributing) · [Security](#security) · [License](#license)
 
 <br>
 
@@ -391,7 +391,9 @@ Typing on a phone is slow. Link your Android phone to FluidMessages on your comp
 
 <br>
 
-# Get it
+<a id="get-it"></a>
+
+# Installation
 
 Free. No account. No ads. Pick your device to see the ways to install it.
 
@@ -430,6 +432,10 @@ For Windows 10 or 11. Pick one:
 </p>
 
 - **From GitHub:** download `FluidMessages-Web-Windows.exe` and open it. Windows may warn you the first time. [Here's what to do.](docs/self-hosting.md#desktop-apps)
+- **Installer (.msi):** [`FluidMessages-Web-Windows.msi`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Windows.msi) installs it for you only (no administrator), with a Start menu entry. Open a newer one to update; remove it in **Settings → Apps**.
+- **Portable:** [`FluidMessages-Web-Windows-portable.zip`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Windows-portable.zip). Unzip it anywhere, even a USB drive, and open **FluidMessages Web.exe**. Nothing is installed.
+- **With Scoop:** `scoop bucket add lin8x https://github.com/Lin8x/scoop-bucket`, then `scoop install fluidmessages-web`. Update with `scoop update fluidmessages-web`; remove with `scoop uninstall fluidmessages-web`.
+- **winget and Chocolatey:** coming soon (`winget install Lin8x.FluidMessagesWeb`, `choco install fluidmessages-web`).
 - <a id="windows-command"></a>**With one command:** open PowerShell and paste this. It checks the download first, puts FluidMessages Web in your Start menu, and needs no administrator. Run it again to update.
 
   ```powershell
@@ -441,7 +447,7 @@ For Windows 10 or 11. Pick one:
 
 ## Mac
 
-For Macs with Apple silicon (M1 or newer). Pick one:
+For Macs with Apple silicon (M1 or newer) or Intel. Pick one:
 
 <p align="center">
   <a href="https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-macOS.dmg"><img src="docs/images/get-github.svg" height="60" alt="Download the .dmg from GitHub"></a>
@@ -449,7 +455,7 @@ For Macs with Apple silicon (M1 or newer). Pick one:
   <a href="#mac-command"><img src="docs/images/get-command.svg" height="60" alt="Install with one command"></a>
 </p>
 
-- **From GitHub:** download `FluidMessages-Web-macOS.dmg`, open it, and drag **FluidMessages Web** to **Applications**. Your Mac may warn you the first time. [Here's what to do.](docs/self-hosting.md#desktop-apps)
+- **From GitHub:** download `FluidMessages-Web-macOS.dmg` (Apple silicon) or [`FluidMessages-Web-macOS-Intel.dmg`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-macOS-Intel.dmg) (Intel), open it, and drag **FluidMessages Web** to **Applications**. Your Mac may warn you the first time. [Here's what to do.](docs/self-hosting.md#desktop-apps)
 - <a id="homebrew"></a>**With Homebrew:** open Terminal and paste this:
 
   ```bash
@@ -491,6 +497,8 @@ For 64-bit PCs (x86_64). Pick one:
   - **Fedora or openSUSE:** [`FluidMessages-Web-Linux-x86_64.rpm`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-x86_64.rpm), then `sudo dnf install ./FluidMessages-Web-Linux-x86_64.rpm` (or `sudo zypper install` on openSUSE)
   - **Any other Linux:** [`FluidMessages-Web-Linux-x86_64.AppImage`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-x86_64.AppImage). Allow it to run (right-click → **Properties → Allow executing**, or `chmod +x` it), and open it.
   - **Snap:** [`FluidMessages-Web-Linux-amd64.snap`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-amd64.snap), then `sudo snap install --dangerous ./FluidMessages-Web-Linux-amd64.snap`. `--dangerous` is needed because the file doesn't come from the Snap Store, and it won't update itself; install the next version the same way.
+  - **Any Linux, no install:** [`FluidMessages-Web-Linux-x86_64.tar.gz`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-x86_64.tar.gz). Unpack it and run `./fluidmessages-web`.
+  - **Nix or NixOS:** `nix run github:Lin8x/FluidMessages`
   - **Flatpak:** [`FluidMessages-Web-Linux-x86_64.flatpak`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-x86_64.flatpak), then `flatpak install --user ./FluidMessages-Web-Linux-x86_64.flatpak`. Flatpak offers to add Flathub for the runtime it needs. It won't update itself until it's on Flathub; install the next version the same way.
 - <a id="linux-command"></a>**With one command:** paste this in a terminal. It checks the download first, adds FluidMessages Web to your app menu, and needs no sudo. Run it again to update.
 
@@ -505,11 +513,15 @@ On a computer, link your Android phone in **Settings → Phone and other devices
 
 ## iPhone and iPad
 
-Run FluidMessages on a computer at home, open its address in Safari, and tap **Share → Add to Home Screen**. Alerts only come while it is open.
+Apple doesn't let any iPhone app read or send texts (SMS), so on iPhone and iPad FluidMessages shows your chats and, through FluidMessages Web on a computer linked to your Android phone, your texts.
 
-## Check your download
+- **As a web app, no install:** run FluidMessages Web on a computer at home, open its address in Safari, and tap **Share → Add to Home Screen**. Alerts only come while it is open.
+- **A native app:** coming soon, as an `.ipa` for AltStore or SideStore and as an Xcode project you can build yourself. TestFlight and the App Store come later.
 
-Make sure your copy is the real one and nobody changed it. On Android, open **Settings → About and updates** and look for "Matches the official FluidMessages key". [How to check any download](docs/verify.md).
+## Updating and uninstalling
+
+- **Android:** **Settings → About and updates**, or Obtainium. Uninstall like any app; make a backup first if you want your texts.
+- **Computer:** FluidMessages Web checks for updates in **Settings → About and updates**, and updates itself with one click when it can (AppImage, .deb, .rpm, the server download). Otherwise it shows the one command for your package manager. Each section above says how to remove it. Your messages stay in your user folder when you uninstall.
 
 <br>
 
@@ -533,49 +545,62 @@ There are no ads here and nothing to buy. I just think your messages should belo
 
 <br>
 
-## For tech-savvy folks
+# Features
 
-<details>
-<summary><b>🏠 Run it yourself (self-hosting)</b></summary>
-<br>
+Texts (SMS and MMS) on Android, plus Matrix, XMPP, Email and IRC chats; FluidMessages Web on any computer; Nearby messages with no internet; end-to-end encryption you can see; backups you control; themes, effects and much more. [Every feature →](docs/features.md)
 
-Run FluidMessages Web on your own machine or home server and open it from any device's browser. It works on its own for Matrix, XMPP, Email, and IRC, and a linked Android phone adds your texts. It runs anywhere Docker does, even a Raspberry Pi.
+## Building from source
+
+```sh
+./scripts/setup.sh          # tools and libraries (Android SDK, JDK 17, Python 3.10+)
+./scripts/doctor.sh         # checks your setup and says how to fix anything missing
+./scripts/dev.sh            # FluidMessages Web at http://localhost:8080, restarting on changes
+./scripts/build.sh android  # or: server, docker, linux, macos, windows, ios, ios-xcode, all
+./scripts/test.sh           # all the tests
+```
+
+More in [docs/building.md](docs/building.md) and [docs/development.md](docs/development.md).
+
+## Verifying downloads
+
+Every release has `SHA256SUMS.txt` with the SHA-256 of every file, signed with minisign (`SHA256SUMS.txt.minisig`, public key `minisign.pub` in this repository), an SBOM, and a Docker image signed with cosign. On Android, **Settings → About and updates** shows whether your copy matches the official signing key. [How to check any download →](docs/verify.md)
+
+## Self-hosting
+
+Run FluidMessages Web on your own machine or home server and open it from any device's browser. It works on its own for Matrix, XMPP, Email, and IRC, and a linked Android phone adds your texts. It runs anywhere Docker does, even a Raspberry Pi (x86-64 and ARM64).
 
 ```sh
 docker compose up -d
 ```
 
-Open <http://localhost:8080>. On that computer it opens straight into a short welcome, with no password or code.
+Or without Compose:
 
-To use it from other devices or link your phone, open **Settings → Phone and other devices**. It walks you through setting a password and connecting your Android phone. Other devices need it served over HTTPS; the guide covers that.
+```sh
+docker run -d --name fluidmessages -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 \
+  -e FLUID_LOCAL_ONLY=1 -v fluid-data:/data --restart unless-stopped ghcr.io/lin8x/fluidmessages-web:latest
+```
 
-Also available: the [server download](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Server.zip) and the Docker image `ghcr.io/lin8x/fluidmessages-web`.
+Open <http://localhost:8080>. On that computer it opens straight into a short welcome, with no password or code. To use it from other devices or link your phone, open **Settings → Phone and other devices**. Health checks: `/healthz` and `/readyz`.
 
-[Full self-hosting guide →](docs/self-hosting.md) (HTTPS, Portainer, linking your phone, and installing it as an app)
+Ready-made setups: [Portainer](deploy/portainer-stack.yml), [Unraid](deploy/unraid/fluidmessages-web.xml), [TrueNAS SCALE](deploy/truenas/compose.yaml), [CasaOS](deploy/casaos/docker-compose.yml), and the [server download](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Server.zip). [Full self-hosting guide →](docs/self-hosting.md) (HTTPS with Caddy, nginx or Traefik, linking your phone, and installing it as an app)
 
-</details>
-
-<details>
-<summary><b>📚 Docs</b></summary>
-<br>
+## Documentation
 
 | | |
 |---|---|
 | 📖 [Features](docs/features.md) | Everything the app can do. |
+| 📦 [Installation](docs/installation.md) | Every way to install, update and remove it. |
 | 🏠 [Self-hosting](docs/self-hosting.md) | Docker, Portainer, HTTPS, and desktop apps. |
-| 🧱 [Build from source](docs/building.md) | Command-line build steps for the app and FluidMessages Web. |
+| 🧱 [Build from source](docs/building.md) | Build steps for the app and FluidMessages Web. |
 | 🛠️ [Development](docs/development.md) | Testing and releasing. |
-| 🤝 [Contributing](CONTRIBUTING.md) | How to help. |
+| 🔌 [REST API](docs/api.md) | Script against FluidMessages Web. |
+| ✅ [Verifying downloads](docs/verify.md) | Checksums, signatures and the SBOM. |
 | 🛡️ [Privacy policy](docs/privacy.md) | What the app sends, and where. |
-| 🔐 [Security](SECURITY.md) | Report a problem privately. |
+| 📝 [Changelog](CHANGELOG.md) | What changed in each version. |
 
 Built with <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white"> <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white"> <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white"> <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white"> <img alt="Matrix" src="https://img.shields.io/badge/Matrix-000000?logo=matrix&logoColor=white"> <img alt="XMPP" src="https://img.shields.io/badge/XMPP-002B5C?logo=xmpp&logoColor=white">
 
-</details>
-
-<details>
-<summary><b>🤝 Contributing</b></summary>
-<br>
+## Contributing
 
 Everyone is welcome, and you don't have to write code to help.
 
@@ -586,18 +611,11 @@ Everyone is welcome, and you don't have to write code to help.
 | 📱 **Test on your phone** | Try new releases and tell us what works on your phone and carrier. |
 | 🧑‍💻 **Write code** | Fix a bug or build a feature, then open a pull request. |
 
-**Code in four steps:**
+Fork the repo, run `./scripts/setup.sh`, make your change, run `./scripts/test.sh`, and open a pull request (add a screenshot for screen changes). Please use made-up names and messages in screenshots and tests. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
 
-1. Fork the repo and clone it.
-2. Build the app: `./gradlew assembleDebug` (needs JDK 17 and Android SDK 35).
-3. Run the checks: `./scripts/test-local`.
-4. Open a pull request. For screen changes, add a screenshot.
+## Security
 
-Please use made-up names and messages in screenshots and tests. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide.
-
-</details>
-
-<br>
+Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md). FluidMessages has no telemetry and no crash reporting.
 
 ## License
 

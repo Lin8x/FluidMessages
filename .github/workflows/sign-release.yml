@@ -1,0 +1,48 @@
+name: Sign release
+# Run by scripts/release once every download is attached: adds an SBOM (the software inside, in SPDX JSON, made by
+# syft) and signs SHA256SUMS.txt with minisign, which covers every file in the release. The signing key lives only in
+# the MINISIGN_SECRET_KEY repository secret (scripts/make-signing-key); its public half is minisign.pub in the repo.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to sign, like v0.52.0
+        required: true
+permissions:
+  contents: write
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: FluidMessages-SBOM.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Add the SBOM to SHA256SUMS.txt
+        run: |
+          gh release download "$TAG" -p SHA256SUMS.txt --clobber
+          grep -v '  FluidMessages-SBOM.spdx.json$' SHA256SUMS.txt > sums.txt || true
+          sha256sum FluidMessages-SBOM.spdx.json >> sums.txt
+          mv sums.txt SHA256SUMS.txt
+          gh release upload "$TAG" FluidMessages-SBOM.spdx.json SHA256SUMS.txt --clobber
+      - name: Sign SHA256SUMS.txt
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          if [ -z "$MINISIGN_SECRET_KEY" ]; then echo "MINISIGN_SECRET_KEY isn't set, so the release isn't signed yet (scripts/make-signing-key)."; exit 0; fi
+          sudo apt-get install -y minisign >/dev/null
+          umask 077
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/minisign.key"
+          minisign -S -s "$RUNNER_TEMP/minisign.key" -m SHA256SUMS.txt -t "FluidMessages $TAG"
+          rm -f "$RUNNER_TEMP/minisign.key"
+          minisign -V -p minisign.pub -m SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt.minisig --clobber

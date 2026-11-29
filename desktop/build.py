@@ -2,10 +2,11 @@
 
     python desktop/build.py --version 0.33.0
 
-Windows makes FluidMessages-Web-<version>-Windows.exe and, for the Microsoft Store, FluidMessages-Web-<version>-Windows.msix
-(unsigned: the Store signs it), macOS makes FluidMessages-Web-<version>-macOS.dmg, and Linux
-makes FluidMessages-Web-<version>-Linux-x86_64.AppImage (or a .tar.gz when appimagetool isn't available), plus a .deb
-and an .rpm when dpkg-deb and rpmbuild are installed. Needs
+Windows makes FluidMessages-Web-<version>-Windows.exe, a per-user .msi installer (when WiX is installed), a portable
+-Windows-portable.zip, and, for the Microsoft Store, an .msix (unsigned: the Store signs it). macOS makes
+FluidMessages-Web-<version>-macOS.dmg on Apple silicon and -macOS-Intel.dmg on Intel. Linux makes the
+-Linux-x86_64.AppImage (when appimagetool is available), a -Linux-x86_64.tar.gz, and a .deb and an .rpm when dpkg-deb and
+rpmbuild are installed. Needs
 PyInstaller and Pillow: pip install pyinstaller pillow. GitHub Actions runs this on each system for every release.
 """
 import argparse
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,16 +70,18 @@ def linux(work, version):
     run.chmod(0o755)
     tool = shutil.which("appimagetool") or os.environ.get("APPIMAGETOOL")
     out = ROOT / "dist"
+    # The tarball: the program, its menu entry and icon, for any Linux, unpacked anywhere (no root needed).
+    tarball = out / f"FluidMessages-Web-{version}-Linux-x86_64.tar.gz"
+    with tarfile.open(tarball, "w:gz", compresslevel=9) as archive:
+        archive.add(binary, f"FluidMessages-Web-{version}/fluidmessages-web")
+        archive.add(app / "fluidmessages-web.desktop", f"FluidMessages-Web-{version}/fluidmessages-web.desktop")
+        archive.add(work / "icon.png", f"FluidMessages-Web-{version}/fluidmessages-web.png")
+    print("Built", tarball)
     if tool:
         target = out / f"FluidMessages-Web-{version}-Linux-x86_64.AppImage"
         subprocess.run([tool, "--appimage-extract-and-run", str(app), str(target)], check=True, env={**os.environ, "ARCH": "x86_64"})
         return target
-    target = out / f"FluidMessages-Web-{version}-Linux-x86_64.tar.gz"
-    with tarfile.open(target, "w:gz") as archive:
-        archive.add(binary, f"FluidMessages-Web-{version}/fluidmessages-web")
-        archive.add(app / "fluidmessages-web.desktop", f"FluidMessages-Web-{version}/fluidmessages-web.desktop")
-        archive.add(work / "icon.png", f"FluidMessages-Web-{version}/fluidmessages-web.png")
-    return target
+    return tarball
 
 
 LINUX_ID = "io.github.Lin8x.FluidMessages"
@@ -249,6 +253,70 @@ def windows_msix(work, exe, version):
     return target
 
 
+# Never change it: Windows Installer finds the installed copy to upgrade by this code.
+MSI_UPGRADE_CODE = "4F759CA8-17FF-4A1E-875C-5F0DFEF8654C"
+
+
+def msi_source(exe, version):
+    """WiX source for a per-user .msi: no administrator, installed under %LOCALAPPDATA%\\Programs, with a Start
+    menu entry. A newer .msi replaces an older one; Settings → Apps removes it. Your messages stay either way."""
+    from xml.sax.saxutils import quoteattr
+    numeric = ".".join((version.split("-")[0].split(".") + ["0", "0"])[:3])
+    return f"""<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="{NAME}" Manufacturer="Lin8x" Version="{numeric}" UpgradeCode="{MSI_UPGRADE_CODE}" Scope="perUser" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of {NAME} is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="app.ico" SourceFile={quoteattr(str(exe.with_name("icon.ico")))} />
+    <Property Id="ARPPRODUCTICON" Value="app.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Lin8x/FluidMessages" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="{NAME}" />
+      </Directory>
+    </StandardDirectory>
+    <Component Id="App" Directory="INSTALLFOLDER">
+      <File Id="AppExe" Source={quoteattr(str(exe))} Name="{NAME}.exe" KeyPath="no" />
+      <RegistryValue Root="HKCU" Key="Software\\Lin8x\\{NAME}" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+    </Component>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu">
+        <Shortcut Id="StartMenuShortcut" Name="{NAME}" Target="[INSTALLFOLDER]{NAME}.exe" WorkingDirectory="INSTALLFOLDER" Icon="app.ico" />
+        <RegistryValue Root="HKCU" Key="Software\\Lin8x\\{NAME}" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Package>
+</Wix>
+"""
+
+
+def windows_msi(work, exe, version):
+    """A per-user .msi, built with WiX (dotnet tool install --global wix). None when WiX isn't installed."""
+    wix = shutil.which("wix")
+    if not wix:
+        print("Skipped the .msi: WiX isn't installed (dotnet tool install --global wix).")
+        return None
+    staged = work / "msi" / "app.exe"
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(exe, staged)
+    shutil.copy2(work / "icon.ico", staged.with_name("icon.ico"))
+    source = work / "msi" / "FluidMessagesWeb.wxs"
+    source.write_text(msi_source(staged, version), encoding="utf-8")
+    target = ROOT / "dist" / f"FluidMessages-Web-{version}-Windows.msi"
+    subprocess.run([wix, "build", str(source), "-arch", "x64", "-o", str(target)], check=True)
+    return target
+
+
+def windows_portable(exe, version):
+    """The app in a .zip, to run from any folder or USB drive without installing."""
+    target = ROOT / "dist" / f"FluidMessages-Web-{version}-Windows-portable.zip"
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        archive.write(exe, f"{NAME}.exe")
+        archive.writestr("README.txt", "Open FluidMessages Web.exe to start it. Nothing is installed; your messages are kept in "
+                         "%LOCALAPPDATA%\\FluidMessages Web. Close its window to stop it.\r\n")
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", required=True)
@@ -265,8 +333,14 @@ def main():
         shutil.copy2(work / "dist" / f"{NAME}.exe", target)
         check = [str(target), "--check"]
         print("Built", windows_msix(work, target, version))
+        print("Built", windows_portable(target, version))
+        msi = windows_msi(work, target, version)
+        if msi:
+            print("Built", msi)
     elif system == "Darwin":
-        target = ROOT / "dist" / f"FluidMessages-Web-{version}-macOS.dmg"
+        # Apple silicon keeps the plain name (older links and the Homebrew cask use it); Intel Macs get -macOS-Intel.
+        intel = platform.machine() == "x86_64"
+        target = ROOT / "dist" / f"FluidMessages-Web-{version}-macOS{'-Intel' if intel else ''}.dmg"
         bundle = work / "dist" / f"{NAME}.app"
         subprocess.run(["hdiutil", "create", "-volname", NAME, "-srcfolder", str(bundle), "-ov", "-format", "UDZO", str(target)], check=True)
         check = [str(bundle / "Contents/MacOS" / NAME), "--check"]

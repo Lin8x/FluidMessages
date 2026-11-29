@@ -16,4 +16,7 @@ USER fluid
 ENV FLUID_BIND=0.0.0.0 FLUID_DB=/data/fluid.sqlite
 # 8080 is the web app; 8081 is HTTPS for phones, with the certificate made on first start (FLUID_TLS_PORT).
 EXPOSE 8080 8081
+# Docker, Portainer, Unraid and TrueNAS show it as healthy once it answers /readyz (it can read its database).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=4)"]
 CMD ["python", "main.py"]

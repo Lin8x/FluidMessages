@@ -1,0 +1,54 @@
+# FluidMessages Web for CasaOS (and ZimaOS): App Store → Custom Install → Import, and paste this.
+# Open the app and enter the one-time setup code from its logs to choose a password. Phones pair over HTTPS on 8081.
+name: fluidmessages-web
+services:
+  fluidmessages:
+    image: ghcr.io/lin8x/fluidmessages-web:latest
+    container_name: fluidmessages-web
+    environment:
+      RCLONE_CONFIG: /data/rclone.conf
+    ports:
+      - target: 8080
+        published: "8080"
+        protocol: tcp
+      - target: 8081
+        published: "8081"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/fluidmessages-web
+        target: /data
+    restart: unless-stopped
+    x-casaos:
+      envs:
+        - container: RCLONE_CONFIG
+          description:
+            en_us: Where rclone's cloud backup destinations are kept
+      ports:
+        - container: "8080"
+          description:
+            en_us: Web app
+        - container: "8081"
+          description:
+            en_us: HTTPS for phones
+      volumes:
+        - container: /data
+          description:
+            en_us: Messages, settings and keys
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: fluidmessages
+  author: Lin8x
+  developer: Lin8x
+  category: Chat
+  title:
+    en_us: FluidMessages Web
+  tagline:
+    en_us: Your phone's texts and your chats in a browser
+  description:
+    en_us: Your Android phone's texts, plus Matrix, XMPP, Email and IRC chats, in your browser. Self-hosted, no cloud service.
+  icon: https://raw.githubusercontent.com/Lin8x/FluidMessages/main/server/icons/icon-512.png
+  index: /
+  port_map: "8080"

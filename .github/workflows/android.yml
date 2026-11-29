@@ -1,4 +1,6 @@
 name: Android APK
+# On every push and pull request: lint, the Android unit tests, the debug APK, and scripts/test-local (the server,
+# web app, sync and packaging checks, against real servers). Gradle's cache keeps runs fast (setup-gradle).
 on: [push, pull_request, workflow_dispatch]
 jobs:
   apk:
@@ -15,7 +17,12 @@ jobs:
           packages: platform-tools
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: ./scripts/lint.sh
+      - run: ./gradlew assembleDebug testDebugUnitTest
+      - run: ./scripts/test-local --apk app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: FluidMessages-debug

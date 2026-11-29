@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Points the package-manager files at a released version, using the release's SHA256SUMS.txt. scripts/release runs it.
+#
+#   ./scripts/update-packages 0.52.0
+#
+# Updates, in this checkout:
+#   deploy/scoop/fluidmessages-web.json   and pushes it to the Scoop bucket (github.com/Lin8x/scoop-bucket)
+#   deploy/nix/package.nix                the AppImage's version and hash (flake.nix uses it)
+#   deploy/winget/<version>/              the three winget manifests, to submit to microsoft/winget-pkgs
+# Chocolatey is packed and pushed by the desktop workflow, which runs on Windows (CHOCOLATEY_API_KEY secret).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+VERSION="${1:?usage: update-packages VERSION}"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "update-packages: bad version $VERSION" >&2; exit 2; }
+REPO="${FLUID_REPOSITORY:-Lin8x/FluidMessages}"
+BUCKET="${FLUID_SCOOP_BUCKET:-Lin8x/scoop-bucket}"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+gh release download "v$VERSION" -R "$REPO" -p SHA256SUMS.txt -D "$TMP" >/dev/null
+sum() { awk -v name="$1" '$2 == name || $2 == "*" name { print $1 }' "$TMP/SHA256SUMS.txt" | head -1; }
+
+PORTABLE=$(sum "FluidMessages-Web-$VERSION-Windows-portable.zip")
+MSI=$(sum "FluidMessages-Web-$VERSION-Windows.msi")
+APPIMAGE=$(sum "FluidMessages-Web-$VERSION-Linux-x86_64.AppImage")
+
+python3 - "$VERSION" "$PORTABLE" "$MSI" "$APPIMAGE" <<'PY'
+import base64, json, pathlib, re, sys
+version, portable, msi, appimage = sys.argv[1:5]
+base = "https://github.com/Lin8x/FluidMessages/releases/download/v%s/" % version
+if portable:
+    path = pathlib.Path("deploy/scoop/fluidmessages-web.json")
+    data = json.loads(path.read_text())
+    data["version"] = version
+    data["architecture"]["64bit"] = {"url": base + "FluidMessages-Web-%s-Windows-portable.zip" % version, "hash": portable}
+    path.write_text(json.dumps(data, indent=4) + "\n")
+    print("Scoop manifest: %s" % version)
+if appimage:
+    path = pathlib.Path("deploy/nix/package.nix")
+    text = path.read_text()
+    text = re.sub(r'version = "[^"]*";', 'version = "%s";' % version, text, count=1)
+    text = re.sub(r'hash = "sha256-[^"]*";', 'hash = "sha256-%s";' % base64.b64encode(bytes.fromhex(appimage)).decode(), text, count=1)
+    path.write_text(text)
+    print("Nix package: %s" % version)
+if msi:
+    folder = pathlib.Path("deploy/winget") / version
+    folder.mkdir(parents=True, exist_ok=True)
+    ident = "Lin8x.FluidMessagesWeb"
+    head = "# yaml-language-server: $schema=https://aka.ms/winget-manifest.%s.1.6.0.schema.json\n"
+    common = "PackageIdentifier: %s\nPackageVersion: %s\n" % (ident, version)
+    (folder / (ident + ".yaml")).write_text(head % "version" + common + "DefaultLocale: en-US\nManifestType: version\nManifestVersion: 1.6.0\n")
+    (folder / (ident + ".installer.yaml")).write_text(head % "installer" + common +
+        "InstallerType: wix\nScope: user\nInstallModes:\n- interactive\n- silent\nUpgradeBehavior: install\nInstallers:\n"
+        "- Architecture: x64\n  InstallerUrl: %sFluidMessages-Web-%s-Windows.msi\n  InstallerSha256: %s\n"
+        "ManifestType: installer\nManifestVersion: 1.6.0\n" % (base, version, msi.upper()))
+    (folder / (ident + ".locale.en-US.yaml")).write_text(head % "defaultLocale" + common +
+        "PackageLocale: en-US\nPublisher: Lin8x\nPublisherUrl: https://github.com/Lin8x\nPackageName: FluidMessages Web\n"
+        "PackageUrl: https://github.com/Lin8x/FluidMessages\nLicense: Apache-2.0\n"
+        "LicenseUrl: https://github.com/Lin8x/FluidMessages/blob/main/LICENSE\n"
+        "ShortDescription: Your phone's texts, calls and chats on your computer\n"
+        "Description: FluidMessages Web shows your Android phone's texts, calls and chats in an app window, plus Matrix, XMPP, Email and IRC. Nothing goes through a cloud service.\n"
+        "Tags:\n- sms\n- messages\n- chat\n- matrix\n- xmpp\n- self-hosted\n"
+        "ReleaseNotesUrl: https://github.com/Lin8x/FluidMessages/releases/tag/v%s\n"
+        "ManifestType: defaultLocale\nManifestVersion: 1.6.0\n" % version)
+    for old in pathlib.Path("deploy/winget").iterdir():
+        if old.is_dir() and old.name != version:
+            for item in old.iterdir():
+                item.unlink()
+            old.rmdir()
+    print("winget manifests: deploy/winget/%s (submit with: wingetcreate submit deploy/winget/%s)" % (version, version))
+PY
+
+# The Scoop bucket: `scoop bucket add lin8x https://github.com/Lin8x/scoop-bucket` then `scoop install fluidmessages-web`.
+if [[ -n "$PORTABLE" ]] && gh repo view "$BUCKET" >/dev/null 2>&1; then
+  FILE="bucket/fluidmessages-web.json"
+  OLD=$(gh api "repos/$BUCKET/contents/$FILE" -q .sha 2>/dev/null || true)
+  ARGS=(-X PUT "repos/$BUCKET/contents/$FILE" -f message="FluidMessages Web $VERSION" -f content="$(base64 -w0 < deploy/scoop/fluidmessages-web.json)")
+  [[ -n "$OLD" ]] && ARGS+=(-f sha="$OLD")
+  gh api "${ARGS[@]}" >/dev/null && echo "Scoop bucket $BUCKET now installs FluidMessages Web $VERSION."
+fi

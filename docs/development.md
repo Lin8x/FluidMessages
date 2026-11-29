@@ -2,7 +2,7 @@
 
 ## Local checks
 
-Run `./scripts/test-local` for automated checks, or `./scripts/test-local --demo` to open the companion with sample conversations. See [CONTRIBUTING.md](CONTRIBUTING.md) for Android build and install checks.
+Run `./scripts/test-local` for automated checks, or `./scripts/test-local --demo` to open the companion with sample conversations. See [CONTRIBUTING.md](../CONTRIBUTING.md) for Android build and install checks.
 
 ## Android emulator
 

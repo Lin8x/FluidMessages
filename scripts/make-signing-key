@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Makes the minisign key that signs every release's SHA256SUMS.txt, once. Run it yourself:
+#
+#   ./scripts/make-signing-key
+#
+# It needs minisign (apt/dnf/brew install minisign) and the GitHub CLI signed in to the repository. It:
+#   - makes the key pair in ~/.config/fluidmessages (or $FLUID_SIGNING_DIR), readable only by you, with no password
+#     (GitHub Actions signs unattended; the secret is what protects it)
+#   - stores the secret key as the MINISIGN_SECRET_KEY repository secret, the only place releases are signed from
+#   - writes the public key to minisign.pub in this checkout: commit it, so people can check downloads
+# BACK UP ~/.config/fluidmessages/minisign.key somewhere safe and offline, then you may delete it from this computer.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+command -v minisign >/dev/null || { echo "Install minisign first (apt install minisign, dnf install minisign, or brew install minisign)." >&2; exit 1; }
+DIR="${FLUID_SIGNING_DIR:-$HOME/.config/fluidmessages}"
+mkdir -p "$DIR" && chmod 700 "$DIR"
+[[ -e "$DIR/minisign.key" ]] && { echo "$DIR/minisign.key already exists. Move it away first to make a new one." >&2; exit 1; }
+minisign -G -W -p "$DIR/minisign.pub" -s "$DIR/minisign.key" -c "FluidMessages release signing key"
+chmod 600 "$DIR/minisign.key"
+gh secret set MINISIGN_SECRET_KEY < "$DIR/minisign.key"
+cp "$DIR/minisign.pub" minisign.pub
+echo "Done. Commit minisign.pub, and back up $DIR/minisign.key offline."

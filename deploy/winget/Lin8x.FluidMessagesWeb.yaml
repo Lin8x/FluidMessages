@@ -1,0 +1,3 @@
+# winget manifests for FluidMessages Web. scripts/update-packages writes the three files for each release into
+# deploy/winget/<version>/; submit them to github.com/microsoft/winget-pkgs (manifests/l/Lin8x/FluidMessagesWeb/<version>/),
+# for example with `wingetcreate submit deploy/winget/<version>`. This file is only the template's notes.

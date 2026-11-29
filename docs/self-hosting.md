@@ -185,6 +185,38 @@ messages.example.net {
 }
 ```
 
+The same with **nginx** (get the certificate with certbot):
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name messages.example.net;
+    ssl_certificate     /etc/letsencrypt/live/messages.example.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/messages.example.net/privkey.pem;
+    client_max_body_size 100m;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+And with **Traefik**, as labels on the FluidMessages service in `compose.yaml` (Traefik on the same Docker network, with a certificate resolver named `letsencrypt`; delete `FLUID_LOCAL_ONLY` and the `ports:` lines):
+
+```yaml
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.fluidmessages.rule=Host(`messages.example.net`)
+      - traefik.http.routers.fluidmessages.entrypoints=websecure
+      - traefik.http.routers.fluidmessages.tls.certresolver=letsencrypt
+      - traefik.http.services.fluidmessages.loadbalancer.server.port=8080
+```
+
 Caddy gets and renews the certificate by itself. On a home connection, your router must forward ports 80 and 443 to the computer running Caddy (see the risks below). Then use `https://messages.example.net` on your phone and in your browser.
 
 - **The proxy must send `X-Forwarded-For`** (Caddy and Traefik do; in nginx add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and `proxy_set_header X-Forwarded-Proto $scheme;`). That’s how FluidMessages knows a request came through the proxy rather than from this computer, and it also marks cookies `Secure` and keeps guessing limits per visitor.
