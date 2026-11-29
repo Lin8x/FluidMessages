@@ -307,6 +307,7 @@ def windows_msi(work, exe, version):
     source.write_text(msi_source(staged, version), encoding="utf-8")
     target = ROOT / "dist" / f"FluidMessages-Web-{version}-Windows.msi"
     subprocess.run([wix, "build", str(source), "-arch", "x64", "-o", str(target)], check=True)
+    target.with_suffix(".wixpdb").unlink(missing_ok=True)  # WiX's debug file, not a download
     return target
 
 
