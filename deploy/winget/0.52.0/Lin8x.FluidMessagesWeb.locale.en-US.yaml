@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: Lin8x.FluidMessagesWeb
+PackageVersion: 0.52.0
+PackageLocale: en-US
+Publisher: Lin8x
+PublisherUrl: https://github.com/Lin8x
+PublisherSupportUrl: https://github.com/Lin8x/FluidMessages/issues
+Author: Lin8x <lin8x.github@gmail.com>
+PackageName: FluidMessages Web
+PackageUrl: https://github.com/Lin8x/FluidMessages
+License: Apache-2.0
+LicenseUrl: https://github.com/Lin8x/FluidMessages/blob/main/LICENSE
+ShortDescription: Your phone's texts, calls and chats on your computer
+Description: FluidMessages Web shows your Android phone's texts, calls and chats in an app window, plus Matrix, XMPP, Email and IRC. Nothing goes through a cloud service.
+Tags:
+- sms
+- messages
+- chat
+- matrix
+- xmpp
+- self-hosted
+ReleaseNotesUrl: https://github.com/Lin8x/FluidMessages/releases/tag/v0.52.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
