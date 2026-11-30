@@ -71,6 +71,8 @@ jobs:
             sha256sum "$file" >> SHA256SUMS.txt
           done
           gh release upload "$TAG" SHA256SUMS.txt --clobber -R "$GITHUB_REPOSITORY"
+          # The install buttons at the top of the release notes now include the Flatpak.
+          ./scripts/release-buttons "$TAG" || true
       - if: env.UPLOAD != 'true'
         uses: actions/upload-artifact@v4
         with:

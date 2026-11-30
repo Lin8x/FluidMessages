@@ -407,6 +407,7 @@ Free. No account. No ads. Pick your device to see the ways to install it.
   <a href="#mac"><img src="docs/images/get-mac.svg" height="60" alt="Get it for Mac"></a>
   <a href="#linux"><img src="docs/images/get-linux.svg" height="60" alt="Get it for Linux"></a>
   <a href="#iphone-and-ipad"><img src="docs/images/get-iphone.svg" height="60" alt="Use it on iPhone or iPad"></a>
+  <a href="#self-hosting"><img src="docs/images/get-docker.svg" height="60" alt="Run it with Docker"></a>
 </p>
 
 ## Android

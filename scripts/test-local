@@ -6065,13 +6065,15 @@ def platforms_test():
     check("./scripts/lint.sh" in (workflows / "android.yml").read_text() and "pull_request" in (workflows / "android.yml").read_text(),
           "Pull requests aren't linted and tested")
     for name in ("setup.sh", "doctor.sh", "dev.sh", "lint.sh", "format.sh", "test.sh", "build.sh", "clean.sh", "release.sh",
-                 "update-packages", "make-signing-key", "release-finish"):
+                 "update-packages", "make-signing-key", "release-finish", "release-buttons"):
         path = ROOT / "scripts" / name
         check(path.is_file() and os.access(path, os.X_OK), "scripts/%s is missing or not executable" % name)
     for name in ("LICENSE", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md",
                  ".github/pull_request_template.md", ".github/dependabot.yml", "docs/installation.md", "docs/api.md",
                  "docs/verify.md", "docs/privacy.md", "docs/building.md", "docs/self-hosting.md"):
         check((ROOT / name).is_file(), name + " is missing")
+    check("./scripts/release-buttons" in (ROOT / "scripts/release-finish").read_text()
+          and (ROOT / "docs/images/get-docker.svg").is_file(), "Releases don't get install buttons")
     readme = (ROOT / "README.md").read_text()
     for heading in ("# Installation", "# Features", "## Building from source", "## Verifying downloads", "## Self-hosting",
                     "## Documentation", "## Contributing", "## Security", "## License", 'id="get-it"'):

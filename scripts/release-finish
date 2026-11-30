@@ -99,6 +99,8 @@ if ! git diff --cached --quiet -- deploy; then
 fi
 # Ask the openSUSE Build Service to rebuild from main (only when an OBS token is set up).
 ./scripts/update-obs rebuild || echo "release: couldn't ask OBS to rebuild. Run ./scripts/update-obs rebuild" >&2
+# Install buttons for each operating system at the top of the release notes.
+./scripts/release-buttons "$TAG" || echo "release: couldn't add the install buttons. Run ./scripts/release-buttons $TAG" >&2
 echo "The Flatpak bundle is built by its own workflow and attached in about 15 minutes."
 echo "$TAG is complete: Android app and bundle, server zip, and the Windows, macOS, and Linux apps are all attached."
 echo "The Docker image (ghcr.io/lin8x/fluidmessages-web) builds separately in GitHub Actions."

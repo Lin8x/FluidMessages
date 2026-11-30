@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Puts install buttons for each operating system at the top of a GitHub release's notes, linking to that release's
+# own files. Only files the release really has get a button. Run again any time: it replaces its earlier buttons.
+#
+#   ./scripts/release-buttons v0.56.0     one release
+#   ./scripts/release-buttons --all       every release
+#   ./scripts/release-buttons --print v0.56.0   show the notes without changing the release
+set -euo pipefail
+cd "$(dirname "$0")/.."
+REPO=Lin8x/FluidMessages
+PRINT=0
+if [[ "${1:-}" == "--print" ]]; then PRINT=1; shift; fi
+if [[ "${1:-}" == "--all" ]]; then
+  for tag in $(gh release list -R "$REPO" --limit 500 --json tagName -q '.[].tagName'); do "$0" "$tag"; done
+  exit 0
+fi
+TAG="${1:?usage: release-buttons <tag> | --all}"
+
+ASSETS=$(gh release view "$TAG" -R "$REPO" --json assets -q '.assets[].name')
+BODY=$(gh release view "$TAG" -R "$REPO" --json body -q .body)
+
+NOTES=$(TAG="$TAG" REPO="$REPO" ASSETS="$ASSETS" BODY="$BODY" python3 - <<'PY'
+import os, re
+tag, repo = os.environ["TAG"], os.environ["REPO"]
+have = set(os.environ["ASSETS"].split())
+body = os.environ["BODY"]
+start, end = "<!-- install-buttons -->", "<!-- /install-buttons -->"
+body = re.sub(re.escape(start) + r".*?" + re.escape(end) + r"\s*", "", body, flags=re.S).strip()
+
+img = f"https://raw.githubusercontent.com/{repo}/main/docs/images/"
+dl = f"https://github.com/{repo}/releases/download/{tag}/"
+readme = f"https://github.com/{repo}#"
+
+def first(*names):
+    return next((n for n in names if n in have), None)
+
+buttons = []
+def button(href, image, alt):
+    buttons.append(f'<a href="{href}"><img src="{img}{image}" height="56" alt="{alt}"></a>')
+
+apk = first("FluidMessages.apk")
+if apk: button(dl + apk, "get-android.svg", "Get it for Android")
+win = first("FluidMessages-Web-Windows.exe", "FluidMessages-Web-Windows.msi")
+if win: button(dl + win, "get-windows.svg", "Get it for Windows")
+mac = first("FluidMessages-Web-macOS.dmg")
+if mac: button(dl + mac, "get-mac.svg", "Get it for Mac")
+lin = first("FluidMessages-Web-Linux-x86_64.AppImage", "FluidMessages-Web-Linux-amd64.deb")
+if lin: button(readme + "linux", "get-linux.svg", "Get it for Linux")
+if apk or win or mac or lin:
+    button(readme + "iphone-and-ipad", "get-iphone.svg", "Use it on iPhone or iPad")
+button(readme + "self-hosting", "get-docker.svg", "Run it with Docker")
+
+rows = []
+def row(label, files):
+    links = [f"[{text}]({dl}{name})" for text, name in files if name in have]
+    if links: rows.append(f"| {label} | {' · '.join(links)} |")
+
+row("Android", [("Most phones", "FluidMessages.apk"), ("Older 32-bit phones", "FluidMessages-armeabi-v7a.apk"),
+                ("Emulators, Chromebooks", "FluidMessages-x86_64.apk")])
+row("Windows 10 and 11", [("App (.exe)", "FluidMessages-Web-Windows.exe"), ("Installer (.msi)", "FluidMessages-Web-Windows.msi"),
+                          ("Portable (.zip)", "FluidMessages-Web-Windows-portable.zip")])
+row("Mac", [("Apple silicon (.dmg)", "FluidMessages-Web-macOS.dmg"), ("Intel (.dmg)", "FluidMessages-Web-macOS-Intel.dmg")])
+row("Linux (x86-64)", [(".deb", "FluidMessages-Web-Linux-amd64.deb"), (".rpm", "FluidMessages-Web-Linux-x86_64.rpm"),
+                       ("AppImage", "FluidMessages-Web-Linux-x86_64.AppImage"), ("Flatpak", "FluidMessages-Web-Linux-x86_64.flatpak"),
+                       ("Snap", "FluidMessages-Web-Linux-amd64.snap"), (".tar.gz", "FluidMessages-Web-Linux-x86_64.tar.gz")])
+row("Server", [("Without Docker (.zip)", "FluidMessages-Server.zip")])
+
+out = [start, '<p align="center">', " ".join(buttons), "</p>", ""]
+if rows:
+    out += ["| Device | Download |", "| --- | --- |", *rows, ""]
+sums = first("SHA256SUMS.txt")
+if sums:
+    out.append(f"Check a download with [SHA256SUMS.txt]({dl}{sums}) ([how](https://github.com/{repo}/blob/main/docs/verify.md)). "
+               f"[Every way to install →](https://github.com/{repo}/blob/main/docs/installation.md)")
+    out.append("")
+out.append(end)
+print("\n".join(out) + ("\n\n" + body if body else ""))
+PY
+)
+if ((PRINT)); then printf '%s\n' "$NOTES"; exit 0; fi
+gh release edit "$TAG" -R "$REPO" --notes "$NOTES" >/dev/null
+echo "Added install buttons to $TAG."
