@@ -1,0 +1,38 @@
+name: TDLib for Android
+# Builds TDLib (Telegram's official client library, Boost Software License 1.0) for Android from source at a pinned
+# commit, with TDLib's own Docker build (example/android), and publishes it as a release named tdlib-android-<commit>
+# that's never "latest", so releases/latest/download links still point at FluidMessages. The app's build fetches it
+# with scripts/fetch-tdlib, which checks the SHA-256 in app/tdlib.properties. Run it by hand to move to a newer TDLib:
+# Telegram retires old client versions, so this needs updating every few months.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: TDLib commit (full SHA) from github.com/tdlib/td
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      COMMIT: ${{ inputs.commit }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Get TDLib's Android build at that commit
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Give the full 40-character commit SHA."; exit 1; }
+          git init td && cd td && git remote add origin https://github.com/tdlib/td.git
+          git fetch --depth 1 origin "$COMMIT" && git checkout FETCH_HEAD
+      - name: Build (Java interface; arm64-v8a, armeabi-v7a, x86_64, x86)
+        working-directory: td/example/android
+        run: docker build --build-arg COMMIT_HASH="$COMMIT" --build-arg TDLIB_INTERFACE=Java --output out .
+      - name: Publish
+        run: |
+          short="${COMMIT:0:12}"
+          cp td/example/android/out/tdlib.zip "tdlib-android-$short.zip"
+          sha256sum "tdlib-android-$short.zip" | tee "tdlib-android-$short.zip.sha256"
+          gh release create "tdlib-android-$short" "tdlib-android-$short.zip" "tdlib-android-$short.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "TDLib for Android ($short)" \
+            --notes "TDLib built from https://github.com/tdlib/td/commit/$COMMIT for FluidMessages' Telegram support. Not an app release."
