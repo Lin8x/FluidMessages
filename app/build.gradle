@@ -10,8 +10,8 @@ android {
         applicationId 'org.fluidmessages'
         minSdk 33
         targetSdk 35
-        versionCode 69
-        versionName '0.55.0'
+        versionCode 70
+        versionName '0.56.0'
         // F-Droid builds (./gradlew assembleRelease -Pfdroid=true) leave updates to F-Droid: no update checks or downloads.
         buildConfigField 'boolean', 'FDROID', String.valueOf(project.findProperty('fdroid') == 'true')
         // App store builds (./gradlew bundleRelease -Pstore=true, and F-Droid's) leave updates to the store too.
@@ -21,8 +21,14 @@ android {
     // The dependency list AGP adds to the signing block is encrypted for Google Play only; F-Droid rejects it.
     dependenciesInfo { includeInApk = false; includeInBundle = false }
     // The call screen runs the same WebRTC code as the browser companion.
+    // Telegram from the phone (DirectTelegram) uses TDLib, unpacked by scripts/fetch-tdlib (the fetchTdlib task below)
+    // into app/build/tdlib: its Java interface and libtdjni.so for each processor type. Never committed.
     sourceSets {
-        main { assets.srcDirs += ['../server/shared'] }
+        main {
+            assets.srcDirs += ['../server/shared']
+            java.srcDirs += ["$buildDir/tdlib/java"]
+            jniLibs.srcDirs += ["$buildDir/tdlib/jniLibs"]
+        }
         // Store builds can't install updates themselves (Google Play forbids it), so they drop that permission.
         if (project.findProperty('store') == 'true' || project.findProperty('fdroid') == 'true') release { manifest.srcFile 'src/store/AndroidManifest.xml' }
     }
@@ -36,6 +42,20 @@ android {
             excludes += ['lib/x86/libtor.so']
         }
     }
+    // One release APK per processor type, so each phone downloads only its own Tor and TDLib (about 12 MB each
+    // compressed): arm64-v8a (almost every phone), armeabi-v7a (older 32-bit phones), and x86_64 (emulators and a few
+    // Chromebooks). Every split has the same versionCode: each phone installs only its own, and the updater picks it by
+    // Build.SUPPORTED_ABIS (ReleaseUpdates.assetNames). The debug APK stays universal (all three), so tests and
+    // emulators use one file: app-universal-debug.apk. The app bundle (.aab) is always universal; stores split it.
+    // F-Droid builds keep one APK, as F-Droid's metadata expects.
+    splits {
+        abi {
+            enable project.findProperty('fdroid') != 'true'
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            universalApk true
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -45,6 +65,28 @@ android {
 // Java 17 bytecode, built with whichever JDK runs Gradle (17 or newer). No toolchain is required, so builders with
 // only a newer JDK, like F-Droid's build server, work too.
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+// Debug builds make only the universal APK; release builds only the three per-processor ones.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.each { output ->
+            def abi = output.filters.find { it.filterType.name() == 'ABI' }?.identifier
+            if (variant.buildType == 'debug' && abi != null) output.enabled.set(false)
+            if (variant.buildType == 'release' && abi == null && project.findProperty('fdroid') != 'true') output.enabled.set(false)
+        }
+    }
+}
+
+// TDLib: scripts/fetch-tdlib downloads the release named in tdlib.properties, checks its SHA-256, and unpacks it.
+def fetchTdlib = tasks.register('fetchTdlib', Exec) {
+    description = 'Downloads and checks TDLib for Android (scripts/fetch-tdlib)'
+    inputs.file('tdlib.properties')
+    inputs.file("$rootDir/scripts/fetch-tdlib")
+    outputs.dir("$buildDir/tdlib")
+    commandLine 'bash', "$rootDir/scripts/fetch-tdlib"
+    doFirst { if (!file("$rootDir/scripts/fetch-tdlib").isFile()) throw new GradleException('scripts/fetch-tdlib is missing. Run ./scripts/fetch-tdlib') }
+}
+tasks.named('preBuild') { dependsOn fetchTdlib }
 
 // Android ships its own XmlPullParser, which Smack uses; the desktop copies would clash.
 configurations.configureEach { exclude group: 'xpp3' }
@@ -89,5 +131,11 @@ dependencies {
     } else {
         implementation('info.guardianproject:tor-android:0.4.8.22') { exclude group: 'org.jetbrains.kotlin' }
     }
+    // Telegram notifications without Google (TelegramPush): the UnifiedPush connector (Apache-2.0), used only when a
+    // UnifiedPush app (a distributor) is installed. 2.5.0 needs nothing but the Kotlin standard library; 3.x brings
+    // Google's Tink and protobuf for Web Push encryption, which Telegram's simple push doesn't use.
+    implementation 'org.unifiedpush.android:connector:2.5.0'
     testImplementation 'junit:junit:4.13.2'
+    // The real org.json for JVM tests that read stored messages and links (Android's own copy only runs on a phone).
+    testImplementation 'org.json:json:20240303'
 }

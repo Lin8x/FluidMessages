@@ -6,6 +6,12 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.56.0 (2026-11-29)
+
+- Telegram on your phone, no computer needed: choose This phone when you add Telegram. New one-to-one chats start as Secret Chats (end-to-end encrypted, on this phone only), which you can turn off.
+- Telegram notifications without Google: with Stay connected, or through a UnifiedPush app if you have one.
+- Smaller downloads per phone: FluidMessages.apk is for most phones (64-bit); older 32-bit phones use FluidMessages-armeabi-v7a.apk.
+
 ## 0.55.0 (2026-11-29)
 
 - Backups are smaller and harder to crack: the new .fmb format packs with xz and locks with Argon2id and AES-256-GCM. Every older backup still restores.
