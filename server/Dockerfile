@@ -12,6 +12,7 @@ COPY *.py *.html *.js *.css *.webp *.webmanifest version.txt ./
 COPY shared/ ./shared/
 COPY icons/ ./icons/
 COPY samples/ ./samples/
+COPY vendor/ ./vendor/
 USER fluid
 ENV FLUID_BIND=0.0.0.0 FLUID_DB=/data/fluid.sqlite
 # 8080 is the web app; 8081 is HTTPS for phones, with the certificate made on first start (FLUID_TLS_PORT).

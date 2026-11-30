@@ -13,9 +13,29 @@ services:
       FLUID_TOKEN: ${FLUID_TOKEN:-}
       # Optional: your public address, like https://messages.example.org, for older browsers behind a proxy that rewrites Host.
       FLUID_ORIGINS: ${FLUID_ORIGINS:-}
+      # Optional cloud backup destinations for the phone (docs/self-hosting.md → Cloud backup destinations). Each is an
+      # rclone remote and folder, like dropbox:FluidMessages, made with `docker compose exec fluidmessages rclone config`.
       FLUID_BACKUP_ONEDRIVE: ${FLUID_BACKUP_ONEDRIVE:-}
       FLUID_BACKUP_DRIVE: ${FLUID_BACKUP_DRIVE:-}
       FLUID_BACKUP_S3: ${FLUID_BACKUP_S3:-}
+      FLUID_BACKUP_DROPBOX: ${FLUID_BACKUP_DROPBOX:-}
+      FLUID_BACKUP_WEBDAV: ${FLUID_BACKUP_WEBDAV:-}
+      FLUID_BACKUP_SFTP: ${FLUID_BACKUP_SFTP:-}
+      FLUID_BACKUP_SMB: ${FLUID_BACKUP_SMB:-}
+      FLUID_BACKUP_FTP: ${FLUID_BACKUP_FTP:-}
+      FLUID_BACKUP_B2: ${FLUID_BACKUP_B2:-}
+      FLUID_BACKUP_R2: ${FLUID_BACKUP_R2:-}
+      FLUID_BACKUP_WASABI: ${FLUID_BACKUP_WASABI:-}
+      FLUID_BACKUP_MINIO: ${FLUID_BACKUP_MINIO:-}
+      FLUID_BACKUP_S3COMPATIBLE: ${FLUID_BACKUP_S3COMPATIBLE:-}
+      # Or an address that takes each backup by HTTP(S) PUT or POST, without rclone. {name} in the URL is the file name.
+      FLUID_BACKUP_HTTP_URL: ${FLUID_BACKUP_HTTP_URL:-}
+      FLUID_BACKUP_HTTP_METHOD: ${FLUID_BACKUP_HTTP_METHOD:-}
+      # Like "Authorization: Bearer …"; several headers go on separate lines or as a JSON object.
+      FLUID_BACKUP_HTTP_HEADERS: ${FLUID_BACKUP_HTTP_HEADERS:-}
+      FLUID_BACKUP_HTTP_LATEST_URL: ${FLUID_BACKUP_HTTP_LATEST_URL:-}
+      # Dated backups kept at each rclone destination after an upload (default 10; 0 keeps all).
+      FLUID_BACKUP_KEEP: ${FLUID_BACKUP_KEEP:-}
       RCLONE_CONFIG: /data/rclone.conf
       FLUID_PROTOCOL_CONFIG: ${FLUID_PROTOCOL_CONFIG:-}
       # Optional internet protocol accounts. Accounts set here are read-only in the phone app.

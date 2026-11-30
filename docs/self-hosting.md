@@ -37,6 +37,53 @@ Optional accounts and backup destinations can be set in `.env`. See the variable
 
 For an email account, `FLUID_EMAIL_IMAP_PORT` and `FLUID_EMAIL_SMTP_PORT` are optional and default to 993 and 465. Both use TLS from the start on those ports. IMAP on 143 and SMTP on any other port (such as 587) upgrade with STARTTLS, and the connection stops if the server doesn't offer it. FluidMessages never sends mail or passwords in plain text. Ports must be from 1 to 65535. The same **IMAP port** and **SMTP port** fields are in the email account form on the phone and on FluidMessages Web.
 
+### Cloud backup destinations
+
+The phone can send its encrypted backups (`.fmb`) through FluidMessages Web to any destination set here. The phone lists whatever this server offers in **Settings → Backups**: OneDrive, Google Drive, and S3 have their own pages, and every other destination appears under **More through FluidMessages Web**. Settings → Backups on the web lists the same destinations, each with a **Test connection** button.
+
+Most destinations are rclone remotes. Make a remote with `docker compose exec fluidmessages rclone config` (the configuration is kept in the data volume at `/data/rclone.conf`), then name it and a folder in `.env`:
+
+```dotenv
+FLUID_BACKUP_ONEDRIVE=onedrive:FluidMessages
+FLUID_BACKUP_DRIVE=drive:FluidMessages
+FLUID_BACKUP_S3=s3:your-bucket/FluidMessages
+FLUID_BACKUP_DROPBOX=dropbox:FluidMessages
+# WebDAV: Nextcloud (vendor nextcloud, url https://cloud.example.com/remote.php/dav/files/you), ownCloud, or a NAS
+FLUID_BACKUP_WEBDAV=nextcloud:FluidMessages
+FLUID_BACKUP_SFTP=nas:backups/FluidMessages
+# SMB: a Windows or NAS share; the path starts with the share name
+FLUID_BACKUP_SMB=homeshare:Backups/FluidMessages
+FLUID_BACKUP_FTP=ftpbox:FluidMessages
+# S3-compatible storage: an rclone "s3" remote with the provider and endpoint each service gives you
+FLUID_BACKUP_B2=b2:your-bucket/FluidMessages
+FLUID_BACKUP_R2=r2:your-bucket/FluidMessages
+FLUID_BACKUP_WASABI=wasabi:your-bucket/FluidMessages
+FLUID_BACKUP_MINIO=minio:your-bucket/FluidMessages
+FLUID_BACKUP_S3COMPATIBLE=storage:your-bucket/FluidMessages
+```
+
+rclone's guides cover each one: [OneDrive](https://rclone.org/onedrive/), [Google Drive](https://rclone.org/drive/), [Dropbox](https://rclone.org/dropbox/), [WebDAV](https://rclone.org/webdav/), [SFTP](https://rclone.org/sftp/), [SMB](https://rclone.org/smb/), [FTP](https://rclone.org/ftp/), [Backblaze B2](https://rclone.org/b2/), and [S3 and S3-compatible storage](https://rclone.org/s3/) (Cloudflare R2, Wasabi, MinIO, or any S3 endpoint). Run `docker compose up -d` after changing `.env`.
+
+**An HTTP(S) address** works without rclone: FluidMessages Web sends each backup there with `PUT` (or `POST`) and the headers you set, such as a token.
+
+```dotenv
+FLUID_BACKUP_HTTP_URL=https://files.example.com/fluidmessages/{name}
+FLUID_BACKUP_HTTP_METHOD=PUT
+FLUID_BACKUP_HTTP_HEADERS=Authorization: Bearer your-token
+# Optional: where the newest backup can be downloaded, to restore from this destination
+FLUID_BACKUP_HTTP_LATEST_URL=https://files.example.com/fluidmessages/latest.fmb
+```
+
+`{name}` becomes the backup's file name; without it, an address ending in `/` gets the name added, and any other address is used as is (the name is also in the `X-Fluid-Backup-Name` header). Several headers go on separate lines (`\n`) or as a JSON object. Redirects aren't followed, so the headers never go to another address. Without `FLUID_BACKUP_HTTP_LATEST_URL` this destination only receives backups.
+
+**Keep the last N.** After each successful upload, dated backups beyond the newest `FLUID_BACKUP_KEEP` (default `10`; `0` keeps all) are deleted at that rclone destination. Only files named the way FluidMessages dates them (`FluidMessages_2026-11-29_08-00-00_…fmb`) are ever deleted; a fixed backup file name is a single file that's replaced, and other files are never touched. Nothing is deleted at an HTTP address.
+
+**Test connection** (on the web, and on each destination's page on the phone) lists the destination's folder, or asks an HTTP address with `HEAD`, without writing anything, and says in plain words what's wrong: no rclone remote by that name, a refused sign-in, an address it can't reach, or a missing bucket.
+
+**Before a restore**, FluidMessages Web checks the newest backup's header (an `FMB1` or `FMB2` backup with values this version understands, within 64 MiB) and skips a damaged file for the next newest; the phone checks it again before opening it.
+
+Passwords, keys, and tokens in rclone remotes, addresses, and headers never appear in answers, error messages, or logs. If you use a reverse proxy, allow about 65 MiB request bodies and 200-second upstream reads for backup transfers.
+
 ## Portainer
 
 1. In Portainer, open **Stacks → Add stack**.

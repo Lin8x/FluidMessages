@@ -26,7 +26,6 @@ import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import org.apache.commons.net.ftp.FTP;
 import org.apache.commons.net.ftp.FTPClient;
-import org.apache.commons.net.ftp.FTPFile;
 import org.apache.commons.net.ftp.FTPReply;
 import org.apache.commons.net.ftp.FTPSClient;
 import org.json.JSONArray;
@@ -80,7 +79,7 @@ final class FileServers {
             if (existing.optString("host").equals(server.optString("host")) && existing.optInt("port") == server.optInt("port")) {
                 server.put("hostKey", existing.optString("hostKey"));
             }
-            for (String keep : new String[]{"secret", "minutes", "categories", "wifi", "last"}) {
+            for (String keep : new String[]{"secret", "minutes", "categories", "wifi", "last", "job", "keep"}) {
                 if (existing.has(keep) && !server.has(keep)) server.put(keep, existing.get(keep));
             }
         }
@@ -90,8 +89,9 @@ final class FileServers {
     }
 
     static void remove(Context context, String id) {
-        context.getSystemService(JobScheduler.class).cancel(jobId(id));
         var prefs = prefs(context);
+        var existing = find(prefs, id);
+        if (existing != null) context.getSystemService(JobScheduler.class).cancel(jobId(existing));
         var servers = list(prefs);
         servers.removeIf(server -> server.optString("id").equals(id));
         write(prefs, servers);
@@ -105,6 +105,9 @@ final class FileServers {
         String folder = server.optString("folder", "FluidMessages").trim();
         return folder.replaceAll("^/+|/+$", "");
     }
+
+    /** Keep the last N backups on this server (default 10, 0 = all). */
+    static int keep(JSONObject server) { return Math.max(0, server.optInt("keep", BackupNames.DEFAULT_KEEP)); }
 
     // Transfers
 
@@ -138,30 +141,63 @@ final class FileServers {
     /** Backup files in the server folder, oldest first. */
     static List<String> listBackups(Context context, JSONObject server) throws Exception {
         var names = new ArrayList<String>();
+        for (var entry : entries(context, server)) names.add(entry.name());
+        return names;
+    }
+
+    /** Backup files with their modification times, oldest first (by time, then name), so the last is the newest. */
+    static List<BackupNames.Stored> entries(Context context, JSONObject server) throws Exception {
+        var found = new ArrayList<BackupNames.Stored>();
         switch (server.optString("kind")) {
             case SFTP -> sftp(context, server, channel -> {
                 makeDirs(channel, folder(server));
                 var entries = channel.ls(folder(server).isEmpty() ? "." : folder(server));
-                var sorted = new ArrayList<ChannelSftp.LsEntry>();
-                for (Object entry : entries) if (entry instanceof ChannelSftp.LsEntry item && BACKUP.matcher(item.getFilename()).matches()) sorted.add(item);
-                sorted.sort((a, b) -> Integer.compare(a.getAttrs().getMTime(), b.getAttrs().getMTime()));
-                for (var item : sorted) names.add(item.getFilename());
+                for (Object entry : entries) if (entry instanceof ChannelSftp.LsEntry item && BACKUP.matcher(item.getFilename()).matches()) {
+                    found.add(new BackupNames.Stored(item.getFilename(), item.getAttrs().getMTime() * 1000L));
+                }
                 return null;
             });
-            case WEBDAV -> names.addAll(webdavList(server));
+            case WEBDAV -> found.addAll(webdavList(server));
             default -> ftp(server, client -> {
                 if (!folder(server).isEmpty() && !client.changeWorkingDirectory(folder(server))) return null;
-                var files = new ArrayList<FTPFile>();
-                for (var file : client.listFiles()) if (file.isFile() && BACKUP.matcher(file.getName()).matches()) files.add(file);
-                files.sort((a, b) -> a.getTimestamp() == null || b.getTimestamp() == null ? 0 : a.getTimestamp().compareTo(b.getTimestamp()));
-                for (var file : files) names.add(file.getName());
+                for (var file : client.listFiles()) if (file.isFile() && BACKUP.matcher(file.getName()).matches()) {
+                    found.add(new BackupNames.Stored(file.getName(), file.getTimestamp() == null ? 0 : file.getTimestamp().getTimeInMillis()));
+                }
                 return null;
             });
         }
-        return names;
+        found.sort(java.util.Comparator.comparingLong(BackupNames.Stored::modified).thenComparing(BackupNames.Stored::name));
+        return found;
     }
 
-    /** Downloads the newest backup into target. */
+    /** Deletes dated backups beyond the newest [keep] (BackupNames.prune). Returns how many went. */
+    static int prune(Context context, JSONObject server, int keep) throws Exception {
+        if (keep <= 0) return 0;
+        var doomed = BackupNames.prune(entries(context, server), keep);
+        if (doomed.isEmpty()) return 0;
+        switch (server.optString("kind")) {
+            case SFTP -> sftp(context, server, channel -> {
+                for (String name : doomed) channel.rm(path(server, name));
+                return null;
+            });
+            case WEBDAV -> {
+                for (String name : doomed) {
+                    var connection = webdav(server, name, "DELETE");
+                    int code = connection.getResponseCode();
+                    connection.disconnect();
+                    if (code >= 300 && code != 404) throw new IOException("The server didn't delete an old backup (" + code + ")");
+                }
+            }
+            default -> ftp(server, client -> {
+                if (!folder(server).isEmpty()) client.changeWorkingDirectory(folder(server));
+                for (String name : doomed) client.deleteFile(name);
+                return null;
+            });
+        }
+        return doomed.size();
+    }
+
+    /** Downloads the newest backup into target, and checks its header before anything opens it. */
     static void newest(Context context, JSONObject server, File target) throws Exception {
         var names = listBackups(context, server);
         if (names.isEmpty()) throw new IOException("There are no FluidMessages backups in " + folder(server) + " yet");
@@ -185,6 +221,7 @@ final class FileServers {
                 return null;
             });
         }
+        BackupNames.check(target);
     }
 
     private static String path(JSONObject server, String name) {
@@ -369,23 +406,57 @@ final class FileServers {
         if (code < 200 || code >= 300) throw new IOException("The server returned " + code);
     }
 
-    private static List<String> webdavList(JSONObject server) throws IOException {
+    private static List<BackupNames.Stored> webdavList(JSONObject server) throws IOException {
         var reply = davRequest(dav(server, ""), "PROPFIND", "1",
             "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:getlastmodified/></d:prop></d:propfind>");
         int code = (int) reply[0];
         if (code == 404) return List.of();
         if (code == 401) throw new IOException("The username or password was wrong");
         if (code != 207 && code != 200) throw new IOException("The server returned " + code);
-        String body = (String) reply[1];
-        var names = new ArrayList<String>();
-        var matcher = Pattern.compile("<(?:[A-Za-z]+:)?href>([^<]+)</(?:[A-Za-z]+:)?href>").matcher(body);
-        while (matcher.find()) {
-            String href = Uri.decode(matcher.group(1));
-            String name = href.substring(href.replaceAll("/+$", "").lastIndexOf('/') + 1);
-            if (BACKUP.matcher(name).matches()) names.add(name);
+        return davListing((String) reply[1]);
+    }
+
+    private static final Pattern DAV_RESPONSE = Pattern.compile("<(?:[A-Za-z0-9]+:)?response[\\s>].*?</(?:[A-Za-z0-9]+:)?response>",
+        Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final Pattern DAV_HREF = Pattern.compile("<(?:[A-Za-z0-9]+:)?href[^>]*>\\s*([^<]+?)\\s*</(?:[A-Za-z0-9]+:)?href>",
+        Pattern.CASE_INSENSITIVE);
+    private static final Pattern DAV_MODIFIED = Pattern.compile(
+        "<(?:[A-Za-z0-9]+:)?getlastmodified[^>]*>\\s*([^<]+?)\\s*</(?:[A-Za-z0-9]+:)?getlastmodified>", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Backup files in a PROPFIND (Depth: 1) answer with their getlastmodified times, so "newest" goes by when a
+     * backup was made rather than by its name. A missing or unreadable date counts as 0 (oldest).
+     */
+    static List<BackupNames.Stored> davListing(String body) {
+        var found = new ArrayList<BackupNames.Stored>();
+        var responses = DAV_RESPONSE.matcher(body);
+        while (responses.find()) {
+            String block = responses.group();
+            var href = DAV_HREF.matcher(block);
+            if (!href.find()) continue;
+            String path = decode(href.group(1).replace("&amp;", "&"));
+            String name = path.substring(path.replaceAll("/+$", "").lastIndexOf('/') + 1);
+            if (path.endsWith("/") || !BACKUP.matcher(name).matches()) continue;
+            var modified = DAV_MODIFIED.matcher(block);
+            found.add(new BackupNames.Stored(name, modified.find() ? davDate(modified.group(1)) : 0));
         }
-        names.sort(String::compareTo);
-        return names;
+        found.sort(java.util.Comparator.comparingLong(BackupNames.Stored::modified).thenComparing(BackupNames.Stored::name));
+        return found;
+    }
+
+    /** getlastmodified is an HTTP date (RFC 1123, "Sat, 28 Nov 2026 09:30:00 GMT"); some servers send ISO 8601. */
+    static long davDate(String text) {
+        String value = text.trim();
+        try { return java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli(); }
+        catch (java.time.format.DateTimeParseException ignored) {}
+        try { return java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli(); }
+        catch (java.time.format.DateTimeParseException ignored) {}
+        return 0;
+    }
+
+    private static String decode(String path) {
+        try { return java.net.URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException ignored) { return path; }
     }
 
     // Running backups, now or on a schedule
@@ -394,34 +465,90 @@ final class FileServers {
         var file = File.createTempFile("fluid-server-", ".fmb", context.getCacheDir());
         try {
             Backup.write(context, Uri.fromFile(file), options, password);
-            upload(context, server, file, BackupNames.suggest(prefs(context)));
+            String name = BackupNames.suggest(prefs(context));
+            upload(context, server, file, name);
             server.put("last", System.currentTimeMillis());
             save(prefs(context), server);
+            // Keep the last N: only after the new backup is safely there, and only dated names.
+            if (BackupNames.DATED.matcher(name).matches()) {
+                try { prune(context, server, keep(server)); } catch (Exception ignored) {}
+            }
         } finally { file.delete(); }
     }
 
-    static int jobId(String id) { return 400 + Math.floorMod(id.hashCode(), 5000); }
+    /** This server's Android job: its own slot (7000–7999), or the old 400 + hash until migrateJobs moves it. */
+    static int jobId(JSONObject server) { return BackupNames.serverJob(server.optInt("job", -1), server.optString("id")); }
 
-    static void schedule(Context context, JSONObject server, Backup.Options options, String password, int minutes, boolean wifi)
-            throws Exception {
+    /**
+     * Gives every file server a job slot of its own, and moves a running schedule from its old hashed id (which two
+     * servers could share) to the new one with the same interval and network choice. Safe to run any number of times.
+     */
+    static synchronized void migrateJobs(Context context) {
+        var prefs = prefs(context);
+        var servers = list(prefs);
+        var ids = new ArrayList<String>();
+        var saved = new ArrayList<Integer>();
+        for (var server : servers) {
+            ids.add(server.optString("id"));
+            saved.add(server.optInt("job", -1));
+        }
+        var added = BackupNames.planServerJobs(ids, saved);
+        if (added.isEmpty()) return;
+        var scheduler = context.getSystemService(JobScheduler.class);
+        var legacy = new java.util.HashSet<Integer>();
+        for (var server : servers) {
+            Integer job = added.get(server.optString("id"));
+            if (job == null) continue;
+            int old = jobId(server);
+            try {
+                server.put("job", job);
+                if (server.optInt("minutes") > 0) {
+                    schedule(context, job, server.optInt("minutes"), server.optBoolean("wifi"));
+                    legacy.add(old);
+                }
+            } catch (Exception ignored) {}
+        }
+        write(prefs, servers);
+        // Cancel an old id only when no server uses it now (a duplicated slot stays with the server that kept it).
+        var inUse = new java.util.HashSet<Integer>();
+        for (var server : servers) inUse.add(jobId(server));
+        for (int old : legacy) if (!inUse.contains(old)) scheduler.cancel(old);
+    }
+
+    private static void schedule(Context context, int job, int minutes, boolean wifi) throws IOException {
         long period = Math.max(15, minutes) * 60_000L;
-        var request = new JobInfo.Builder(jobId(server.getString("id")), new ComponentName(context, Job.class))
+        var request = new JobInfo.Builder(job, new ComponentName(context, Job.class))
             .setPersisted(true).setPeriodic(period)
             .setRequiredNetworkType(wifi ? JobInfo.NETWORK_TYPE_UNMETERED : JobInfo.NETWORK_TYPE_ANY)
             .setExtras(new android.os.PersistableBundle()).build();
         if (context.getSystemService(JobScheduler.class).schedule(request) != JobScheduler.RESULT_SUCCESS) {
             throw new IOException("Android couldn't schedule the backup");
         }
+    }
+
+    static void schedule(Context context, JSONObject server, Backup.Options options, String password, int minutes, boolean wifi)
+            throws Exception {
+        migrateJobs(context);
+        var current = find(prefs(context), server.getString("id"));
+        if (current != null && current.has("job")) server.put("job", current.getInt("job"));
+        schedule(context, jobId(server), minutes, wifi);
         server.put("minutes", minutes).put("wifi", wifi).put("categories", options.categories())
             .put("secret", Privacy.seal(prefs(context), password));
         save(prefs(context), server);
     }
 
     static void unschedule(Context context, JSONObject server) throws Exception {
-        context.getSystemService(JobScheduler.class).cancel(jobId(server.getString("id")));
+        context.getSystemService(JobScheduler.class).cancel(jobId(server));
         server.remove("minutes");
         server.remove("secret");
         save(prefs(context), server);
+    }
+
+    static void setKeep(SharedPreferences prefs, String id, int keep) throws Exception {
+        var server = find(prefs, id);
+        if (server == null) return;
+        server.put("keep", Math.max(0, keep));
+        save(prefs, server);
     }
 
     /** Runs scheduled file-server backups. */
@@ -433,8 +560,15 @@ final class FileServers {
                 boolean retry = false;
                 try {
                     var prefs = prefs(this);
+                    var before = list(prefs);
+                    migrateJobs(this);
                     for (var server : list(prefs)) {
-                        if (jobId(server.optString("id")) != params.getJobId() || server.optInt("minutes") <= 0) continue;
+                        // A job from before migrateJobs still runs its server once, by the old hashed id.
+                        boolean legacy = false;
+                        for (var old : before) {
+                            if (old.optString("id").equals(server.optString("id")) && jobId(old) == params.getJobId()) legacy = true;
+                        }
+                        if ((jobId(server) != params.getJobId() && !legacy) || server.optInt("minutes") <= 0) continue;
                         run(this, server, new Backup.Options(server.optInt("categories")), Privacy.open(prefs, server.optString("secret")));
                     }
                 } catch (Exception error) { retry = true; }

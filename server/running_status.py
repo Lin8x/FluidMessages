@@ -10,6 +10,11 @@ LABELS = {"irc": "IRC", "matrix": "Matrix", "xmpp": "XMPP", "email": "Email", "t
 GROUPS = (("always", "Always running"), ("schedule", "On a schedule"), ("phone", "Waits for your phone"),
           ("off", "Not running"))
 BACKUP_NAMES = {"onedrive": "OneDrive", "drive": "Google Drive", "s3": "S3"}
+try:
+    import cloud_backup
+    BACKUP_NAMES = {**cloud_backup.LABELS, **BACKUP_NAMES}
+except ImportError:  # The tests load this module on its own.
+    pass
 NOTHING = "Nothing is running in the background"
 
 

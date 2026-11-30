@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+"""The reference reader and writer for FluidMessages backups (.fmb), and the shared test vectors made with it.
+
+  scripts/make-fmb-vectors [FOLDER]   writes the vectors (default app/src/test/resources/fmb-vectors/)
+
+Making the vectors needs the argon2-cffi package (in a scratch virtual environment, never the server's own): the
+reference has its own Argon2id in plain Python too, but it is far too slow for the 64 MiB the vectors use, so it only
+serves small test parameters (scripts/backup-format-test) and is checked against argon2-cffi here. AES-GCM comes from
+the cryptography package the server already uses. The content is fictional: no real names, numbers, or messages.
+
+FMB1: "FMB1" | flag byte (0 plain, nonzero encrypted) | [salt 16 | nonce 12 | AES-256-GCM(gzip(JSON))] or gzip(JSON),
+with PBKDF2-HMAC-SHA256, 600 000 iterations.
+
+FMB2: a 16-byte header, then salt 16 and nonce 12 when encrypted:
+  0 "FMB2" | 4 version 2 | 5 compression (1 gzip, 2 xz) | 6 encryption (0 none, 1 AES-256-GCM)
+  | 7 key derivation (0 none, 1 PBKDF2-HMAC-SHA256, 2 Argon2id v1.3) | 8 memory KiB or PBKDF2 iterations (uint32 BE)
+  | 12 Argon2id time cost | 13 Argon2id parallelism | 14 reserved 0 (2 bytes)
+Encrypted, the payload is AES-256-GCM(compressed JSON) with every header byte before it (44) as associated data.
+Plain, the payload is the compressed JSON followed by SHA-256(header || payload).
+"""
+import gzip
+import hashlib
+import lzma
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+MAX = 64 * 1024 * 1024
+PASSWORD = "correct horse battery staple"
+GZIP, XZ = 1, 2
+PBKDF2, ARGON2ID = 1, 2
+ARGON2_DEFAULT = (65536, 3, 1)
+PBKDF2_DEFAULT = 600_000
+# Readers refuse more than this, so a crafted file can't use up a phone's or a browser's memory or time.
+ARGON2_MAX_MEMORY, ARGON2_MAX_TIME, ARGON2_MAX_PARALLEL = 1024 * 1024, 20, 8
+PBKDF2_MAX = 10_000_000
+
+# The same plain words the phone and the web show (BackupFormat.kt, settings.js).
+WORDS = {
+    "not-backup": "This is not a FluidMessages backup.",
+    "newer": "This backup is from a newer version of FluidMessages.",
+    "unsafe": "This backup asks for more memory or time to unlock than FluidMessages allows, so it wasn’t opened. "
+              "The file may be damaged.",
+    "damaged": "This file is damaged.",
+    "password": "That password isn’t right, or the file is damaged.",
+    "needs-password": "This backup has a password. Enter it to open the backup.",
+    "too-large": "This backup is too large.",
+}
+
+
+class FmbError(Exception):
+    def __init__(self, kind):
+        super().__init__(WORDS[kind])
+        self.kind = kind
+
+
+# Argon2id (RFC 9106), version 1.3, in plain Python. Slow: only for small parameters and for checking.
+
+M64 = (1 << 64) - 1
+M32 = 0xFFFFFFFF
+
+
+def _h_prime(length, data):
+    """H' from RFC 9106 section 3.3."""
+    prefix = struct.pack("<I", length)
+    if length <= 64:
+        return hashlib.blake2b(prefix + data, digest_size=length).digest()
+    r = (length + 31) // 32 - 2
+    v = hashlib.blake2b(prefix + data).digest()
+    out = bytearray(v[:32])
+    for _ in range(1, r):
+        v = hashlib.blake2b(v).digest()
+        out += v[:32]
+    out += hashlib.blake2b(v, digest_size=length - 32 * r).digest()
+    return bytes(out)
+
+
+def _gb(v, a, b, c, d):
+    va, vb, vc, vd = v[a], v[b], v[c], v[d]
+    va = (va + vb + 2 * (va & M32) * (vb & M32)) & M64
+    vd ^= va
+    vd = ((vd >> 32) | (vd << 32)) & M64
+    vc = (vc + vd + 2 * (vc & M32) * (vd & M32)) & M64
+    vb ^= vc
+    vb = ((vb >> 24) | (vb << 40)) & M64
+    va = (va + vb + 2 * (va & M32) * (vb & M32)) & M64
+    vd ^= va
+    vd = ((vd >> 16) | (vd << 48)) & M64
+    vc = (vc + vd + 2 * (vc & M32) * (vd & M32)) & M64
+    vb ^= vc
+    vb = ((vb >> 63) | (vb << 1)) & M64
+    v[a], v[b], v[c], v[d] = va, vb, vc, vd
+
+
+def _permute(v, idx):
+    s = [v[i] for i in idx]
+    _gb(s, 0, 4, 8, 12)
+    _gb(s, 1, 5, 9, 13)
+    _gb(s, 2, 6, 10, 14)
+    _gb(s, 3, 7, 11, 15)
+    _gb(s, 0, 5, 10, 15)
+    _gb(s, 1, 6, 11, 12)
+    _gb(s, 2, 7, 8, 13)
+    _gb(s, 3, 4, 9, 14)
+    for i, value in zip(idx, s):
+        v[i] = value
+
+
+_ROWS = [list(range(16 * i, 16 * i + 16)) for i in range(8)]
+_COLUMNS = [[2 * i + 16 * j + k for j in range(8) for k in (0, 1)] for i in range(8)]
+
+
+def _compress(x, y):
+    """G(X, Y) from RFC 9106 section 3.5."""
+    r = [a ^ b for a, b in zip(x, y)]
+    q = list(r)
+    for row in _ROWS:
+        _permute(q, row)
+    for column in _COLUMNS:
+        _permute(q, column)
+    return [a ^ b for a, b in zip(q, r)]
+
+
+def _words(data):
+    return list(struct.unpack("<128Q", data))
+
+
+def argon2id_python(password, salt, memory, time, parallel, length=32):
+    h0 = hashlib.blake2b(struct.pack("<IIIIII", parallel, length, memory, time, 0x13, 2)
+                         + struct.pack("<I", len(password)) + password + struct.pack("<I", len(salt)) + salt
+                         + struct.pack("<I", 0) + struct.pack("<I", 0)).digest()
+    blocks = 4 * parallel * (memory // (4 * parallel))
+    lane_length = blocks // parallel
+    segment = lane_length // 4
+    memory_blocks = [[None] * lane_length for _ in range(parallel)]
+    for lane in range(parallel):
+        for i in (0, 1):
+            memory_blocks[lane][i] = _words(_h_prime(1024, h0 + struct.pack("<II", i, lane)))
+    zero = [0] * 128
+    for pass_number in range(time):
+        for slice_number in range(4):
+            for lane in range(parallel):
+                independent = pass_number == 0 and slice_number < 2
+                start = 2 if pass_number == 0 and slice_number == 0 else 0
+                counter = 0
+                addresses = None
+                if independent and start == 2:
+                    counter += 1
+                    seed = [pass_number, lane, slice_number, blocks, time, 2, counter] + [0] * 121
+                    addresses = _compress(zero, _compress(zero, seed))
+                for index in range(start, segment):
+                    column = slice_number * segment + index
+                    previous = memory_blocks[lane][column - 1 if column else lane_length - 1]
+                    if independent:
+                        if index % 128 == 0:
+                            counter += 1
+                            seed = [pass_number, lane, slice_number, blocks, time, 2, counter] + [0] * 121
+                            addresses = _compress(zero, _compress(zero, seed))
+                        pseudo = addresses[index % 128]
+                    else:
+                        pseudo = previous[0]
+                    ref_lane = (pseudo >> 32) % parallel
+                    if pass_number == 0 and slice_number == 0:
+                        ref_lane = lane
+                    same = ref_lane == lane
+                    if pass_number == 0:
+                        if slice_number == 0:
+                            area = index - 1
+                        elif same:
+                            area = slice_number * segment + index - 1
+                        else:
+                            area = slice_number * segment + (-1 if index == 0 else 0)
+                    elif same:
+                        area = lane_length - segment + index - 1
+                    else:
+                        area = lane_length - segment + (-1 if index == 0 else 0)
+                    relative = pseudo & M32
+                    relative = (relative * relative) >> 32
+                    relative = area - 1 - ((area * relative) >> 32)
+                    start_position = 0
+                    if pass_number != 0:
+                        start_position = 0 if slice_number == 3 else (slice_number + 1) * segment
+                    reference = memory_blocks[ref_lane][(start_position + relative) % lane_length]
+                    block = _compress(previous, reference)
+                    if pass_number > 0:
+                        block = [a ^ b for a, b in zip(block, memory_blocks[lane][column])]
+                    memory_blocks[lane][column] = block
+    final = [0] * 128
+    for lane in range(parallel):
+        final = [a ^ b for a, b in zip(final, memory_blocks[lane][lane_length - 1])]
+    return _h_prime(length, struct.pack("<128Q", *final))
+
+
+def argon2id(password, salt, memory, time, parallel, length=32):
+    try:
+        from argon2.low_level import Type, hash_secret_raw
+    except ImportError:
+        if memory > 4096:
+            raise RuntimeError("Argon2id with this much memory needs the argon2-cffi package (plain Python is too slow)")
+        return argon2id_python(password, salt, memory, time, parallel, length)
+    return hash_secret_raw(password, salt, time, memory, parallel, length, Type.ID, 0x13)
+
+
+def _aesgcm(key):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    return AESGCM(key)
+
+
+def derive(password, salt, kdf, memory_or_iterations, time, parallel):
+    secret = password.encode("utf-8")
+    if kdf == PBKDF2:
+        return hashlib.pbkdf2_hmac("sha256", secret, salt, memory_or_iterations, 32)
+    return argon2id(secret, salt, memory_or_iterations, time, parallel)
+
+
+def compress(json_bytes, compression):
+    if compression == GZIP:
+        return gzip.compress(json_bytes, compresslevel=9, mtime=0)
+    return lzma.compress(json_bytes, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=6)
+
+
+def decompress(payload, compression):
+    try:
+        if compression == GZIP:
+            reader = zlib.decompressobj(wbits=31)
+        else:
+            reader = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=72 * 1024 * 1024)
+        out = reader.decompress(payload, MAX + 1)
+    except lzma.LZMAError as error:
+        raise FmbError("unsafe" if "limit" in str(error).lower() else "damaged") from error
+    except zlib.error as error:
+        raise FmbError("damaged") from error
+    if len(out) > MAX:
+        raise FmbError("too-large")
+    if not reader.eof:
+        raise FmbError("damaged")
+    return out
+
+
+def write_v1(json_bytes, password="", salt=None, nonce=None):
+    packed = compress(json_bytes, GZIP)
+    if not password:
+        return b"FMB1\x00" + packed
+    key = derive(password, salt, PBKDF2, PBKDF2_DEFAULT, 0, 0)
+    return b"FMB1\x01" + salt + nonce + _aesgcm(key).encrypt(nonce, packed, None)
+
+
+def header_v2(compression, kdf, a=0, b=0, c=0, version=2, encryption=None, reserved=0):
+    if encryption is None:
+        encryption = 0 if kdf == 0 else 1
+    return b"FMB2" + struct.pack(">BBBBIBBH", version, compression, encryption, kdf, a, b, c, reserved)
+
+
+def write_v2(json_bytes, password="", compression=XZ, kdf=ARGON2ID, params=None, salt=None, nonce=None):
+    if len(json_bytes) > MAX:
+        raise FmbError("too-large")
+    packed = compress(json_bytes, compression)
+    if not password:
+        header = header_v2(compression, 0)
+        return header + packed + hashlib.sha256(header + packed).digest()
+    if params is None:
+        params = ARGON2_DEFAULT if kdf == ARGON2ID else (PBKDF2_DEFAULT, 0, 0)
+    header = header_v2(compression, kdf, *params) + salt + nonce
+    key = derive(password, salt, kdf, *params)
+    return header + _aesgcm(key).encrypt(nonce, packed, header)
+
+
+def read(data, password=""):
+    """The JSON bytes inside a backup, or FmbError with the words a reader shows."""
+    if data[:4] == b"FMB1":
+        return _read_v1(data, password)
+    if data[:4] == b"FMB2":
+        return _read_v2(data, password)
+    if len(data) >= 4 and data[:3] == b"FMB" and data[3:4] in b"3456789":
+        raise FmbError("newer")
+    raise FmbError("not-backup")
+
+
+def _read_v1(data, password):
+    if len(data) < 5:
+        raise FmbError("damaged")
+    if not data[4]:
+        body = data[5:]
+        if len(body) > MAX:
+            raise FmbError("too-large")
+        return decompress(body, GZIP)
+    if len(data) < 5 + 28 + 16:
+        raise FmbError("damaged")
+    if not password:
+        raise FmbError("needs-password")
+    salt, nonce, body = data[5:21], data[21:33], data[33:]
+    if len(body) > MAX:
+        raise FmbError("too-large")
+    from cryptography.exceptions import InvalidTag
+    try:
+        packed = _aesgcm(derive(password, salt, PBKDF2, PBKDF2_DEFAULT, 0, 0)).decrypt(nonce, body, None)
+    except InvalidTag as error:
+        raise FmbError("password") from error
+    return decompress(packed, GZIP)
+
+
+def parse_header(data):
+    """The FMB2 header's fields, refusing unknown values and unsafe key derivation before any work is done."""
+    if len(data) < 16:
+        raise FmbError("damaged")
+    version, compression, encryption, kdf, a, b, c, reserved = struct.unpack(">BBBBIBBH", data[4:16])
+    if version != 2 or compression not in (GZIP, XZ) or encryption not in (0, 1) or kdf not in (0, PBKDF2, ARGON2ID) \
+            or reserved:
+        raise FmbError("newer")
+    if encryption == 0:
+        if kdf or a or b or c:
+            raise FmbError("damaged")
+    elif kdf == 0:
+        raise FmbError("damaged")
+    elif kdf == ARGON2ID:
+        if a > ARGON2_MAX_MEMORY or b > ARGON2_MAX_TIME or c > ARGON2_MAX_PARALLEL:
+            raise FmbError("unsafe")
+        if b < 1 or c < 1 or a < 8 * c:
+            raise FmbError("damaged")
+    else:
+        if a > PBKDF2_MAX:
+            raise FmbError("unsafe")
+        if a < 1 or b or c:
+            raise FmbError("damaged")
+    return {"compression": compression, "encryption": encryption, "kdf": kdf, "memory": a, "time": b, "parallel": c}
+
+
+def _read_v2(data, password):
+    header = parse_header(data)
+    if not header["encryption"]:
+        if len(data) < 16 + 32:
+            raise FmbError("damaged")
+        payload, check = data[16:-32], data[-32:]
+        if len(payload) > MAX:
+            raise FmbError("too-large")
+        if hashlib.sha256(data[:-32]).digest() != check:
+            raise FmbError("damaged")
+        return decompress(payload, header["compression"])
+    if len(data) < 44 + 16:
+        raise FmbError("damaged")
+    if len(data) - 44 > MAX + 16:
+        raise FmbError("too-large")
+    if not password:
+        raise FmbError("needs-password")
+    salt, nonce = data[16:32], data[32:44]
+    key = derive(password, salt, header["kdf"], header["memory"], header["time"], header["parallel"])
+    from cryptography.exceptions import InvalidTag
+    try:
+        packed = _aesgcm(key).decrypt(nonce, data[44:], data[:44])
+    except InvalidTag as error:
+        raise FmbError("password") from error
+    return decompress(packed, header["compression"])
+
+
+# The shared vectors: fictional content, the fixed password, fixed salt and nonce.
+
+CONTENT = ('{"version":1,"categories":65,"sms":[{"address":"+12025550143","body":"Fixture: see you at the lakeside '
+           'café at six ☀️","date":1700000000000,"type":1,"read":1,"sentAt":0},{"address":"+12025550143",'
+           '"body":"Fixture: on my way","date":1700000060000,"type":2,"read":1,"sentAt":1700000059000}],"settings":'
+           '{"pinned":"[\\"+12025550143\\"]","archived":"[]","blocked":"[]","muted":"[]","exactTimes":true}}')
+SALT = bytes(range(16))
+NONCE = bytes(range(0xA0, 0xAC))
+
+
+def _flip(data, offset, value=None):
+    data = bytearray(data)
+    data[offset] = data[offset] ^ 0x01 if value is None else value
+    return bytes(data)
+
+
+def vectors():
+    """(file name, password, expected: "ok" or a reader's error kind, bytes)."""
+    content = CONTENT.encode("utf-8")
+    pw = PASSWORD
+    xz_argon = write_v2(content, pw, XZ, ARGON2ID, salt=SALT, nonce=NONCE)
+    gzip_pbkdf2 = write_v2(content, pw, GZIP, PBKDF2, salt=SALT, nonce=NONCE)
+    xz_plain = write_v2(content, "", XZ)
+    unsafe = lambda *params: header_v2(XZ, ARGON2ID, *params) + SALT + NONCE + xz_argon[44:]
+    return [
+        ("v1-encrypted.fmb", pw, "ok", write_v1(content, pw, SALT, NONCE)),
+        ("v1-plain.fmb", "", "ok", write_v1(content)),
+        ("v2-xz-argon2id.fmb", pw, "ok", xz_argon),
+        ("v2-gzip-argon2id.fmb", pw, "ok", write_v2(content, pw, GZIP, ARGON2ID, salt=SALT, nonce=NONCE)),
+        ("v2-gzip-pbkdf2.fmb", pw, "ok", gzip_pbkdf2),
+        ("v2-xz-pbkdf2.fmb", pw, "ok", write_v2(content, pw, XZ, PBKDF2, salt=SALT, nonce=NONCE)),
+        ("v2-xz-plain.fmb", "", "ok", xz_plain),
+        ("v2-gzip-plain.fmb", "", "ok", write_v2(content, "", GZIP)),
+        # The compression byte says gzip instead of xz: still a valid header, so only the associated data catches it.
+        ("bad-v2-header-flipped.fmb", pw, "password", _flip(xz_argon, 5, GZIP)),
+        ("bad-v2-salt-flipped.fmb", pw, "password", _flip(gzip_pbkdf2, 16)),
+        ("bad-v2-ciphertext-flipped.fmb", pw, "password", _flip(gzip_pbkdf2, 60)),
+        ("bad-v2-truncated.fmb", pw, "password", gzip_pbkdf2[:-7]),
+        ("bad-v2-too-short.fmb", pw, "damaged", gzip_pbkdf2[:30]),
+        ("bad-v2-plain-flipped.fmb", "", "damaged", _flip(xz_plain, 20)),
+        ("bad-v2-plain-truncated.fmb", "", "damaged", xz_plain[:-1]),
+        ("bad-v2-wrong-password.fmb", "Tr0ub4dor&3", "password", gzip_pbkdf2),
+        ("bad-v2-no-password.fmb", "", "needs-password", gzip_pbkdf2),
+        ("bad-v2-memory-2gib.fmb", pw, "unsafe", unsafe(2 * 1024 * 1024, 3, 1)),
+        ("bad-v2-memory-4gib.fmb", pw, "unsafe", unsafe(0xFFFFFFFF, 3, 1)),
+        ("bad-v2-time-21.fmb", pw, "unsafe", unsafe(65536, 21, 1)),
+        ("bad-v2-parallel-9.fmb", pw, "unsafe", unsafe(65536, 3, 9)),
+        ("bad-v2-pbkdf2-huge.fmb", pw, "unsafe", header_v2(GZIP, PBKDF2, 0xFFFFFFFF) + gzip_pbkdf2[16:]),
+        ("bad-v2-time-0.fmb", pw, "damaged", unsafe(65536, 0, 1)),
+        ("bad-v2-version-3.fmb", pw, "newer", _flip(xz_argon, 4, 3)),
+        ("bad-v2-compression-3.fmb", pw, "newer", _flip(xz_argon, 5, 3)),
+        ("bad-v2-encryption-2.fmb", pw, "newer", _flip(xz_argon, 6, 2)),
+        ("bad-v2-kdf-3.fmb", pw, "newer", _flip(xz_argon, 7, 3)),
+        ("bad-v2-reserved.fmb", pw, "newer", _flip(xz_argon, 15, 1)),
+        ("bad-fmb3.fmb", pw, "newer", b"FMB3" + xz_argon[4:]),
+        ("bad-not-a-backup.fmb", pw, "not-backup", b"PK\x03\x04 a fixture zip-like file"),
+    ]
+
+
+def main():
+    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "app/src/test/resources/fmb-vectors"
+    try:
+        import argon2  # noqa: F401
+    except ImportError:
+        sys.exit("Making the vectors needs argon2-cffi: python3 -m venv /tmp/fmb && /tmp/fmb/bin/pip install argon2-cffi "
+                 "cryptography && /tmp/fmb/bin/python scripts/make-fmb-vectors")
+    from argon2.low_level import Type, hash_secret_raw
+    for memory, time, parallel in ((8, 1, 1), (64, 2, 1), (256, 3, 1), (64, 2, 2), (96, 1, 3)):
+        want = hash_secret_raw(PASSWORD.encode(), SALT, time, memory, parallel, 32, Type.ID, 0x13)
+        if argon2id_python(PASSWORD.encode(), SALT, memory, time, parallel) != want:
+            sys.exit(f"The plain-Python Argon2id doesn't match argon2-cffi at m={memory} t={time} p={parallel}")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "content.json").write_bytes(CONTENT.encode("utf-8"))
+    rows = ["# file\tpassword\texpected (ok: the JSON in content.json; otherwise the error a reader must give)"]
+    for name, password, expected, data in vectors():
+        (folder / name).write_bytes(data)
+        try:
+            got = read(data, password)
+            result = "ok" if got == CONTENT.encode("utf-8") else "wrong content"
+        except FmbError as error:
+            result = error.kind
+        if result != expected:
+            sys.exit(f"{name}: the reference reader gave {result}, expected {expected}")
+        rows.append(f"{name}\t{password}\t{expected}")
+    (folder / "manifest.tsv").write_text("\n".join(rows) + "\n")
+    print(f"Wrote {len(rows) - 1} vectors to {folder}")
+
+
+if __name__ == "__main__":
+    main()

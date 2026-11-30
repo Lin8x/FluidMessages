@@ -24,7 +24,7 @@ Use JDK 17, Android SDK 35, and the bundled Gradle wrapper. Run from the checkou
 ./scripts/test-local
 ```
 
-The emulator smoke test covers setup, the theme dropdown, sample inbox filters, and a synthetic send. `--open` leaves the app ready for manual inspection. Pass `--apk PATH` to review a known build. Set `ANDROID_HOME` when the SDK is outside the standard location. `./scripts/test-local --demo` starts the browser companion with fictional data. When rclone is installed, the local smoke test checks uploads and newest-file downloads against three temporary directories.
+The emulator smoke test covers setup, the theme dropdown, sample inbox filters, and a synthetic send. `--open` leaves the app ready for manual inspection. Pass `--apk PATH` to review a known build. Set `ANDROID_HOME` when the SDK is outside the standard location. `./scripts/test-local --demo` starts the browser companion with fictional data. When rclone is installed, the local smoke test checks uploads and newest-file downloads against six temporary directories, one per kind of destination.
 
 In a UI PR, give the path through the app, attach a screenshot when placement or color matters, and say which actions worked. Check the expected visual result directly. Build and install success only establish that the APK runs.
 

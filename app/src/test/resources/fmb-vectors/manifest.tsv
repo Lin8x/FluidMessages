@@ -1,0 +1,31 @@
+# file	password	expected (ok: the JSON in content.json; otherwise the error a reader must give)
+v1-encrypted.fmb	correct horse battery staple	ok
+v1-plain.fmb		ok
+v2-xz-argon2id.fmb	correct horse battery staple	ok
+v2-gzip-argon2id.fmb	correct horse battery staple	ok
+v2-gzip-pbkdf2.fmb	correct horse battery staple	ok
+v2-xz-pbkdf2.fmb	correct horse battery staple	ok
+v2-xz-plain.fmb		ok
+v2-gzip-plain.fmb		ok
+bad-v2-header-flipped.fmb	correct horse battery staple	password
+bad-v2-salt-flipped.fmb	correct horse battery staple	password
+bad-v2-ciphertext-flipped.fmb	correct horse battery staple	password
+bad-v2-truncated.fmb	correct horse battery staple	password
+bad-v2-too-short.fmb	correct horse battery staple	damaged
+bad-v2-plain-flipped.fmb		damaged
+bad-v2-plain-truncated.fmb		damaged
+bad-v2-wrong-password.fmb	Tr0ub4dor&3	password
+bad-v2-no-password.fmb		needs-password
+bad-v2-memory-2gib.fmb	correct horse battery staple	unsafe
+bad-v2-memory-4gib.fmb	correct horse battery staple	unsafe
+bad-v2-time-21.fmb	correct horse battery staple	unsafe
+bad-v2-parallel-9.fmb	correct horse battery staple	unsafe
+bad-v2-pbkdf2-huge.fmb	correct horse battery staple	unsafe
+bad-v2-time-0.fmb	correct horse battery staple	damaged
+bad-v2-version-3.fmb	correct horse battery staple	newer
+bad-v2-compression-3.fmb	correct horse battery staple	newer
+bad-v2-encryption-2.fmb	correct horse battery staple	newer
+bad-v2-kdf-3.fmb	correct horse battery staple	newer
+bad-v2-reserved.fmb	correct horse battery staple	newer
+bad-fmb3.fmb	correct horse battery staple	newer
+bad-not-a-backup.fmb	correct horse battery staple	not-backup

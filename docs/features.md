@@ -236,7 +236,7 @@ Turn off every chat service in **Settings → Chat services** and FluidMessages 
 
 ## Backups
 
-Open **Settings → Backups**. It has three groups: **On this phone** (export, share, restore, or schedule a folder), **Your own server** (SFTP, WebDAV, FTPS, or FTP), and **Cloud services** (OneDrive, Google Drive, S3). Select one or more categories in each backup or schedule: SMS, global theme and layout, sounds and effects, per-chat themes, conversation settings, wallpaper photos, and MMS, internet messages, and protocol settings. That last category embeds attachments up to 2 MB each (24 MB in all) and never includes account passwords. The wallpaper photo category embeds images for a restore on another device. Message attachments and group chats require MMS or RCS support. Backups combine the selected categories in one compact archive. Encryption is enabled by default and uses AES-256-GCM with a salted PBKDF2-HMAC-SHA256 key. Restore previews the archive and merges SMS into the Android provider with duplicate checking. Local and cloud schedules are independent, use a 15-minute to 7-day interval set with separate Hours and Minutes fields, and run when Android allows background work. To update a local schedule’s contents or interval, open **Local folder schedule**. The current folder stays selected, and an existing password can be kept. Scheduled archive passwords are stored using Android Keystore.
+Open **Settings → Backups**. It has three groups: **On this phone** (export, share, restore, or schedule a folder), **Your own server** (SFTP, WebDAV, FTPS, or FTP), and **Cloud services** (OneDrive, Google Drive, S3), plus **More through FluidMessages Web** for any other destination your companion offers. Select one or more categories in each backup or schedule: SMS, global theme and layout, sounds and effects, per-chat themes, conversation settings, wallpaper photos, and MMS, internet messages, and protocol settings. That last category embeds attachments up to 2 MB each (24 MB in all) and never includes account passwords. The wallpaper photo category embeds images for a restore on another device. Message attachments and group chats require MMS or RCS support. Backups combine the selected categories in one compact archive. Encryption is enabled by default and uses AES-256-GCM with a salted PBKDF2-HMAC-SHA256 key. Restore previews the archive and merges SMS into the Android provider with duplicate checking. Local and cloud schedules are independent, use a 15-minute to 7-day interval set with separate Hours and Minutes fields, and run when Android allows background work. To update a local schedule’s contents or interval, open **Local folder schedule**. The current folder stays selected, and an existing password can be kept. Once a folder is scheduled, **Keep the last backups** chooses how many dated backups stay there (default 10, or **Keep every backup**); older dated ones are deleted after each new backup, and a fixed file name is never deleted. Scheduled archive passwords are stored using Android Keystore.
 
 ### Back up through an Android storage app
 
@@ -249,7 +249,7 @@ Choose **Add a file server** to back up straight from the phone to a server you 
 - **FTPS** (port 21): FTP with explicit TLS.
 - **FTP** (port 21): not encrypted in transit, so use it only on your own network, with an encrypted backup.
 
-Every port can be changed. **Save** tests the connection first; **Test connection** only checks it. The folder is created if it's missing. Each server has **Back up now**, its own **Backup schedule**, and **Restore newest backup**, which downloads the most recent `.fmb` archive and shows what's in it before restoring. Server passwords and scheduled archive passwords are stored encrypted with Android Keystore and are never included in backups.
+**Start from** fills the type, port, and folder for common providers: **Nextcloud** and **ownCloud** (enter the plain address and username; the WebDAV path is added), **Synology** (WebDAV Server on HTTPS port 5006), **Hetzner Storage Box** (SFTP on port 23; leave the address blank to use the box's own from its username), and any **SFTP** or **FTPS** server. Every port can be changed. **Save** tests the connection first; **Test connection** only checks it. The folder is created if it's missing. Each server has **Back up now**, its own **Backup schedule**, **Keep the last backups** (default 10; after each new backup, older dated backups there are deleted; **Keep every backup** turns that off), and **Restore newest backup**, which downloads the most recent `.fmb` archive by modification time, checks its header, and shows what's in it before restoring. Server passwords and scheduled archive passwords are stored encrypted with Android Keystore and are never included in backups.
 
 **Backup file name** in Backups defaults to a date-stamped filename. A fixed filename replaces the same archive in scheduled folders and companion cloud destinations. For manual exports and sharing, Android and the chosen storage app handle existing files. Update the companion alongside Android to use fixed cloud filenames.
 
@@ -259,24 +259,39 @@ Every port can be changed. **Save** tests the connection first; **Test connectio
 
 Open a provider in **Settings → Backups**, then choose **Phone** or **Companion** in **Backup method**. Phone lets you save or restore through Android’s file picker, hand off a backup to a storage app, or schedule backups to a writable folder. Select a cloud folder if the provider exposes one, or choose a device folder synced by a storage app. Provider credentials and sync for this route are handled by the selected Android app. Phone and companion schedules are separate and stay configured when you switch the selector.
 
-### OneDrive, Google Drive, and S3 through the companion
+### Cloud destinations through the companion
 
-Cloud destinations use your paired HTTPS companion. The companion runs rclone and stores the provider credentials in its private data volume. Configure each provider you want from your companion host:
+Cloud destinations use your paired HTTPS companion. The companion runs rclone (or, for an HTTP(S) address, sends the file itself) and keeps the provider credentials in its private data volume. Besides OneDrive, Google Drive, and S3, it can send backups to Dropbox, WebDAV (Nextcloud, ownCloud), SFTP, SMB shares, FTP, S3-compatible storage (Backblaze B2, Cloudflare R2, Wasabi, MinIO, any S3 endpoint), and an HTTP(S) address that takes a `PUT` or `POST` with optional headers. Configure each one you want from your companion host:
 
 ```sh
 docker compose up -d --build
 docker compose exec fluidmessages rclone config
 ```
 
-Create rclone remotes for [OneDrive](https://rclone.org/onedrive/), [Google Drive](https://rclone.org/drive/), and [S3](https://rclone.org/s3/) as needed. Enter the remote names and backup locations in your Compose environment. For example:
+Enter the remote names and backup locations in your Compose environment. For example:
 
 ```dotenv
 FLUID_BACKUP_ONEDRIVE=onedrive:FluidMessages
 FLUID_BACKUP_DRIVE=drive:FluidMessages
 FLUID_BACKUP_S3=s3:your-bucket/FluidMessages
+FLUID_BACKUP_DROPBOX=dropbox:FluidMessages
+FLUID_BACKUP_WEBDAV=nextcloud:FluidMessages
+FLUID_BACKUP_SFTP=nas:backups/FluidMessages
+FLUID_BACKUP_SMB=homeshare:Backups/FluidMessages
+FLUID_BACKUP_FTP=ftpbox:FluidMessages
+FLUID_BACKUP_B2=b2:your-bucket/FluidMessages
+FLUID_BACKUP_R2=r2:your-bucket/FluidMessages
+FLUID_BACKUP_WASABI=wasabi:your-bucket/FluidMessages
+FLUID_BACKUP_MINIO=minio:your-bucket/FluidMessages
+FLUID_BACKUP_S3COMPATIBLE=storage:your-bucket/FluidMessages
+FLUID_BACKUP_HTTP_URL=https://files.example.com/fluidmessages/{name}
+FLUID_BACKUP_HTTP_HEADERS=Authorization: Bearer your-token
+FLUID_BACKUP_KEEP=10
 ```
 
-Run `docker compose up -d` again. If you use a reverse proxy, allow roughly 65 MiB request bodies and 200-second upstream reads for backup transfers. On Android, open **Settings → Backups** and choose a provider. **Back up now** lets you select categories and upload a one-time backup with no schedule. **Backup schedule** sets a recurring interval and categories for that provider, and **Run saved schedule now** uses those saved settings. Cloud schedules are tied to the paired companion address. Update them explicitly after changing servers. **Back up all cloud schedules** runs the configured phone folder and companion schedules. **Restore newest backup** finds and downloads the most recent FluidMessages archive for that provider and asks for confirmation before importing it. Re-pair a new phone with the same HTTPS companion and enter the archive password to restore there.
+The [self-hosting guide](self-hosting.md#cloud-backup-destinations) explains each one, the HTTP options, and what's kept. After each upload, the companion keeps the newest `FLUID_BACKUP_KEEP` dated backups (default 10; 0 keeps all) and deletes older dated ones; a fixed file name is a single file and other files are never touched. **Test connection** on the web's Backups settings, and on each destination's page on the phone, checks a destination without uploading anything. Before a restore, the companion checks the newest backup's header and skips a damaged file.
+
+Run `docker compose up -d` again. If you use a reverse proxy, allow roughly 65 MiB request bodies and 200-second upstream reads for backup transfers. On Android, open **Settings → Backups** and choose a provider; destinations beyond OneDrive, Google Drive, and S3 are listed under **More through FluidMessages Web**, and the list follows whatever the companion offers. **Back up now** lets you select categories and upload a one-time backup with no schedule. **Backup schedule** sets a recurring interval and categories for that provider, and **Run saved schedule now** uses those saved settings. Cloud schedules are tied to the paired companion address. Update them explicitly after changing servers. **Back up all cloud schedules** runs the configured phone folder and companion schedules. **Restore newest backup** finds and downloads the most recent FluidMessages archive for that provider and asks for confirmation before importing it. Re-pair a new phone with the same HTTPS companion and enter the archive password to restore there.
 
 
 FluidMessages downloads MMS, including group MMS, over mobile data. Replies in a group join the group you started. Android often doesn't know the phone's own number, so FluidMessages learns it from the first group or picture message addressed to you, or reads it when you allow phone number access. Group messages that arrived before that move into the right group once it's learned.

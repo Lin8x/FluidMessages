@@ -22,7 +22,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "org.fluidmessages"
 GRADLE_APK = ROOT / "app/build/outputs/apk/debug/app-debug.apk"
-CLOUD_TARGETS = ("onedrive", "drive", "s3")
+# The original three, plus newer rclone targets, each a local folder standing in for the remote.
+CLOUD_TARGETS = ("onedrive", "drive", "s3", "dropbox", "webdav", "sftp")
 
 
 def check(condition, message):
@@ -31,7 +32,7 @@ def check(condition, message):
 
 
 @contextmanager
-def companion(port, token, cloud_fixtures=False, extra_env=None, launcher=None):
+def companion(port, token, cloud_fixtures=False, extra_env=None, launcher=None, log=None):
     with tempfile.TemporaryDirectory(prefix="fluid-test-") as directory:
         env = dict(os.environ, FLUID_DB=str(Path(directory) / "demo.sqlite"),
                    FLUID_TOKEN=token, FLUID_BIND="127.0.0.1", FLUID_PORT=str(port),
@@ -39,18 +40,21 @@ def companion(port, token, cloud_fixtures=False, extra_env=None, launcher=None):
         # The phone's HTTPS port is off unless a test turns it on (companion_tls_test), so ports never clash.
         env.update({"FLUID_LOCAL_ONLY": "", "FLUID_TLS_PORT": "0", **(extra_env or {})})
         # FLUID_TOKEN is optional: an empty one means browsers sign in with a password only.
+        # No backup destination from this computer's own environment reaches the tests.
+        env.update({key: "" for key in os.environ if key.startswith("FLUID_BACKUP_")})
         for key in CLOUD_TARGETS:
             folder = Path(directory) / key
             if cloud_fixtures:
                 folder.mkdir()
             env["FLUID_BACKUP_" + key.upper()] = str(folder) if cloud_fixtures else ""
+        env.update({key: value for key, value in (extra_env or {}).items() if key.startswith("FLUID_BACKUP_")})
         # [launcher]: Python run in place of main.py with the server folder as its argument, to swap in fakes first
         # (telegram_test never lets the companion reach Telegram).
         process = subprocess.Popen(
             [sys.executable, "-c", launcher, str(ROOT / "server")] if launcher else [sys.executable, str(ROOT / "server/main.py")],
             env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL if log is None else log,
+            stderr=subprocess.DEVNULL if log is None else log,
         )
         origin = f"http://127.0.0.1:{port}"
         opener = build_opener(ProxyHandler({}))
@@ -676,22 +680,40 @@ process.stdout.write(JSON.stringify(wrong));
     check(result.returncode == 0 and result.stdout == "[]", "Unread or theme switching is wrong: " + (result.stdout or result.stderr)[:400])
 
 
+def fmb_header(version=2, compression=1, encryption=1, kdf=2, memory=65536, time_cost=3, parallelism=1, reserved=0):
+    """A backup header per the v2 layout (magic, version, compression, encryption, KDF and its costs), then salt and
+    nonce when encrypted. Fictional bytes: only the header is checked before a restore."""
+    import struct
+    head = b"FMB2" + bytes([version, compression, encryption, kdf]) + struct.pack(">I", memory) \
+        + bytes([time_cost, parallelism]) + struct.pack(">H", reserved)
+    return head + (b"\x11" * 16 + b"\x22" * 12 if encryption else b"")
+
+
+def fmb1(text):
+    """An encrypted FMB1-shaped fixture: magic, flag, salt, nonce, then bytes standing in for ciphertext and tag."""
+    return b"FMB1\x01" + b"\x33" * 28 + text.encode().ljust(32, b".")
+
+
 def cloud_smoke_test():
     if not shutil.which("rclone"):
-        print("SKIP  Cloud backup fixture test (rclone is not installed)")
+        print("SKIP  Cloud backup fixture test with rclone (rclone is not installed)")
         return
-    with companion(free_port(), secrets.token_hex(32), cloud_fixtures=True) as (_, request, _):
-        check(request("/api/backups")["targets"] == list(CLOUD_TARGETS), "Cloud target discovery failed")
+    with companion(free_port(), secrets.token_hex(32), cloud_fixtures=True, extra_env={"FLUID_BACKUP_KEEP": "2"}) as (_, request, _):
+        listed = request("/api/backups")
+        check(listed["targets"] == list(CLOUD_TARGETS), "Cloud target discovery failed")
+        check([row["keep"] for row in listed["destinations"]] == [2] * len(CLOUD_TARGETS), "Keep-last-N isn't listed")
         try:
             request("/api/backups/drive", b"not a backup", method="PUT")
         except HTTPError as error:
             check(error.code == 400, f"Expected HTTP 400 for an invalid backup, got {error.code}")
         else:
             raise RuntimeError("The server accepted an invalid archive")
-        older = b"FMB1\x01older fixture"
-        newest = b"FMB1\x01newest fixture"
+        older = fmb1("older fixture")
+        newest = fmb_header() + b"newest fixture".ljust(40, b".")
         for target in CLOUD_TARGETS:
             path = "/api/backups/" + target
+            test = request(path + "/test")
+            check(test["ok"] and test["backups"] == 0, f"Test connection to an empty {target} folder failed: {test}")
             dated = request(path, older, method="PUT")["name"]
             check(re.fullmatch(r"FluidMessages_\d{4}-\d{2}-\d{2}_.+\.fmb", dated), "Missing readable backup date")
             time.sleep(.005)
@@ -702,13 +724,201 @@ def cloud_smoke_test():
             response = request(path, older, method="PUT", extra_headers=fixed)
             check(response["name"] == fixed["X-Fluid-Backup-Name"], "Fixed name was lost")
             check(request(path + "/latest") == older, "The fixed backup did not get replaced")
+            for _ in range(3):
+                time.sleep(.005)
+                request(path, newest, method="PUT")
+            folder = request.directory / target
+            dated_files = sorted(file.name for file in folder.iterdir() if file.name.startswith("FluidMessages_"))
+            check(len(dated_files) == 2 and (folder / "My current backup.fmb").is_file(),
+                  f"Keep-last-2 left {dated_files} in {target}")
+            check(request(path + "/test")["backups"] == 3, "Test connection didn't count the backups")
+            (folder / "Damaged.fmb").write_bytes(b"FMB9" + b"\0" * 60)
+            os.utime(folder / "Damaged.fmb", (time.time() + 60, time.time() + 60))
+            check(request(path + "/latest")[:4] == b"FMB2", "A damaged newest file wasn't skipped")
         try:
             request("/api/backups/drive", older, method="PUT", extra_headers={"X-Fluid-Backup-Name": "../outside.fmb"})
         except HTTPError as error:
             check(error.code == 400, "Invalid backup name produced the wrong response")
         else:
             raise RuntimeError("The server accepted a backup path instead of a filename")
-    print("PASS  Cloud target discovery, dated names, fixed-name replacement, and newest restore across three isolated destinations")
+    print(f"PASS  Cloud target discovery, Test connection, dated names, keep-last-2, fixed-name replacement, and newest restore"
+          f" across {len(CLOUD_TARGETS)} isolated rclone destinations")
+
+
+def cloud_backup_checks_test():
+    """Destinations without rclone: pre-restore checks, retention, secrets, the HTTP target, and Test connection."""
+    sys.path.insert(0, str(ROOT / "server"))
+    import cloud_backup
+    import http.server
+    import threading
+
+    def refused(head, size, words):
+        try:
+            cloud_backup.check_archive(head, size)
+        except cloud_backup.Refused as error:
+            check(words in str(error), f"Wrong refusal for {head[:8]!r}: {error}")
+        else:
+            raise RuntimeError(f"Accepted a bad backup header {head[:16]!r}")
+
+    # Accepted: FMB1 plain and encrypted; FMB2 gzip or xz, PBKDF2 or Argon2id, encrypted or not.
+    check(cloud_backup.check_archive(b"FMB1\x00" + b"\x1f\x8b", 7)["format"] == 1, "FMB1 plain refused")
+    check(cloud_backup.check_archive(fmb1("x"), 200)["encrypted"], "FMB1 encrypted refused")
+    for compression in (1, 2):
+        for kdf, memory, cost, lanes in ((1, 600_000, 0, 0), (2, 65536, 3, 1), (2, 1024 * 1024, 20, 8)):
+            found = cloud_backup.check_archive(fmb_header(compression=compression, kdf=kdf, memory=memory, time_cost=cost,
+                                                          parallelism=lanes), 500)
+            check(found["format"] == 2 and found["kdf"] == ("", "pbkdf2", "argon2id")[kdf], f"FMB2 refused: {found}")
+        check(not cloud_backup.check_archive(fmb_header(compression=compression, encryption=0, kdf=0, memory=0, time_cost=0,
+                                                        parallelism=0), 100)["encrypted"], "Plain FMB2 refused")
+    newer, damaged = "newer FluidMessages", "damaged"
+    refused(b"FMB3" + b"\0" * 40, 100, newer)
+    refused(fmb_header(version=3), 500, newer)
+    refused(fmb_header(compression=3), 500, newer)
+    refused(fmb_header(kdf=3), 500, newer)
+    refused(fmb_header(encryption=2), 500, newer)
+    refused(fmb_header(memory=2 * 1024 * 1024), 500, damaged)        # Argon2id over 1 GiB
+    refused(fmb_header(time_cost=21), 500, damaged)
+    refused(fmb_header(parallelism=9), 500, damaged)
+    refused(fmb_header(reserved=1), 500, damaged)
+    refused(fmb_header(encryption=0, kdf=2), 500, damaged)           # a KDF with nothing encrypted
+    refused(fmb_header(kdf=0), 500, damaged)                         # encrypted with no KDF
+    refused(fmb_header(), 50, damaged)                               # too short for salt, nonce, and tag
+    refused(b"PK\x03\x04" + b"\0" * 40, 100, damaged)
+    refused(b"FMB1\x01", 6, damaged)
+    refused(fmb_header(), cloud_backup.MAX_BYTES + 1, "64 MiB")
+
+    # Keep the last N: dated names only, newest by time then name; 0 keeps all.
+    dated = [f"FluidMessages_2026-11-{day:02d}_08-00-00_0000000{day % 10}.fmb" for day in range(1, 8)]
+    server_dated = "FluidMessages_2026-11-20_08-00-00-123456_abcdef12.fmb"
+    files = [(name, day) for day, name in enumerate(dated)] + [(server_dated, 100), ("Weekly.fmb", 0), ("notes.txt", 0)]
+    plan = cloud_backup.prune_plan(files, 3)
+    check(set(plan) == set(dated[:5]) and "Weekly.fmb" not in plan, f"Keep-last-3 chose {plan}")
+    check(cloud_backup.prune_plan(files, 0) == [], "Keep 0 deleted backups")
+    check(cloud_backup.prune_plan(files, 50) == [], "Keep 50 deleted backups")
+    tie = cloud_backup.prune_plan([(dated[0], 5), (dated[1], 5)], 1)
+    check(tie == [dated[0]], f"Equal times didn't fall back to the name: {tie}")
+
+    # Secrets never pass through.
+    secret = "s3cr3t-" + secrets.token_hex(6)
+    text = cloud_backup.redact(f":sftp,host=nas.example.test,user=me,pass={secret}:Backups https://me:{secret}@dav.example.test/"
+                               f" Authorization: Bearer {secret} token={secret}", [secret])
+    check(secret not in text and "nas.example.test" in text, f"Redaction missed a secret: {text}")
+    check(cloud_backup.parse_headers('{"Authorization": "Bearer a", "Bad Name": "x", "X-Key": "b\\r\\nInjected: 1"}')
+          == {"Authorization": "Bearer a"}, "Unsafe headers were kept")
+    check(cloud_backup.parse_headers("Authorization: Bearer a\\nX-Api-Key: b") == {"Authorization": "Bearer a", "X-Api-Key": "b"},
+          "Header lines weren't read")
+
+    # The HTTP(S) target against a local test server that wants a bearer token.
+    received = {}
+
+    class Receiver(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def allowed(self):
+            if self.headers.get("Authorization") != "Bearer " + secret:
+                self.send_response(401)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return False
+            return True
+
+        def do_PUT(self):
+            if self.allowed():
+                received[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
+                received["name"] = self.headers.get("X-Fluid-Backup-Name")
+                self.send_response(201)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        def do_HEAD(self):
+            if self.allowed():
+                self.send_response(200 if self.path == "/latest.fmb" else 405)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        def do_GET(self):
+            if self.allowed():
+                body = received.get("latest", b"")
+                self.send_response(200 if body else 404)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+    receiver = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+    threading.Thread(target=receiver.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{receiver.server_address[1]}"
+    backup = fmb_header(compression=2) + b"fictional payload".ljust(40, b".")
+    env = {"FLUID_BACKUP_HTTP_URL": base + "/uploads/{name}", "FLUID_BACKUP_HTTP_LATEST_URL": base + "/latest.fmb",
+           "FLUID_BACKUP_HTTP_HEADERS": "Authorization: Bearer " + secret,
+           # An rclone target whose remote carries a password, to show it never appears in answers.
+           "FLUID_BACKUP_SFTP": f":sftp,host=nas.invalid,user=me,pass={secret}:Backups", "FLUID_BACKUP_KEEP": "4"}
+    answers = []
+    with tempfile.TemporaryFile() as log:
+        try:
+            with companion(free_port(), secrets.token_hex(32), extra_env=env, log=log) as (_, request, _):
+                listed = request("/api/backups")
+                answers.append(listed)
+                check(listed["targets"] == ["sftp", "http"], f"Configured targets wrong: {listed['targets']}")
+                rows = {row["id"]: row for row in listed["destinations"]}
+                check(rows["http"]["keep"] == 0 and rows["http"]["restore"] and rows["sftp"]["keep"] == 4 and listed["keep"] == 4,
+                      f"Destinations described wrong: {rows}")
+                test = request("/api/backups/http/test")
+                answers.append(test)
+                check(test["ok"], f"Test connection to the HTTP target failed: {test}")
+                made = request("/api/backups/http", backup, method="PUT")
+                answers.append(made)
+                check(received.get("/uploads/" + made["name"]) == backup and received["name"] == made["name"],
+                      "The HTTP target didn't receive the backup under its name")
+                fixed = request("/api/backups/http", backup, method="PUT", extra_headers={"X-Fluid-Backup-Name": "Phone.fmb"})
+                check(fixed["name"] == "Phone.fmb" and "/uploads/Phone.fmb" in received, "Fixed name didn't reach the HTTP target")
+                received["latest"] = backup
+                check(request("/api/backups/http/latest") == backup, "Restore from the HTTP latest address failed")
+                received["latest"] = b"FMB2" + bytes([9]) + b"\0" * 60
+                try:
+                    request("/api/backups/http/latest")
+                except HTTPError as error:
+                    answer = json.loads(error.read())
+                    answers.append(answer)
+                    check(error.code == 422 and "newer FluidMessages" in answer["error"], f"Pre-restore check answer: {answer}")
+                else:
+                    raise RuntimeError("A backup from an unknown format version was handed to the phone")
+                try:
+                    request("/api/backups/http", b"FMB1", method="PUT")
+                except HTTPError as error:
+                    check(error.code == 400, "A 4-byte upload wasn't refused")
+                else:
+                    raise RuntimeError("Accepted a 4-byte backup")
+                test = request("/api/backups/sftp/test")
+                answers.append(test)
+                check(not test["ok"] and test["error"], f"Test connection to an unreachable SFTP remote: {test}")
+                try:
+                    request("/api/backups/sftp", backup, method="PUT")
+                except HTTPError as error:
+                    answer = json.loads(error.read())
+                    answers.append(answer)
+                    check(error.code == 502, f"Unreachable upload answered {error.code}")
+                else:
+                    raise RuntimeError("Upload to an unreachable remote succeeded")
+                for missing in ("/api/backups/dropbox/test", "/api/backups/nowhere/test"):
+                    try:
+                        answer = request(missing)
+                        answers.append(answer)
+                        check(not answer["ok"], "A destination that isn't set up tested fine")
+                    except HTTPError as error:
+                        check(error.code == 404, f"{missing} answered {error.code}")
+            with companion(free_port(), secrets.token_hex(32), extra_env={**env, "FLUID_BACKUP_HTTP_HEADERS": "Authorization: Bearer wrong"},
+                           log=log) as (_, request, _):
+                test = request("/api/backups/http/test")
+                answers.append(test)
+                check(not test["ok"] and "sign-in" in test["error"], f"Wrong sign-in wasn't reported plainly: {test}")
+        finally:
+            receiver.shutdown()
+        log.seek(0)
+        logged = log.read().decode("utf-8", "replace")
+    check(secret not in json.dumps(answers) and secret not in logged, "A destination secret reached an answer or the log")
+    print("PASS  Backup destinations without rclone: FMB1/FMB2 pre-restore checks, keep-last-N choice, HTTP(S) upload and"
+          " restore with a bearer token, Test connection answers, and no secrets in answers or logs")
 
 
 def gateway_relations_test():
@@ -7070,6 +7280,7 @@ def main():
         erase_test()
         web_privacy_test()
         cloud_smoke_test()
+        cloud_backup_checks_test()
         gateway_relations_test()
         reaction_revisions_test()
         reactions_test()
@@ -7103,6 +7314,10 @@ def main():
         updates_test()
         platforms_test()
         release_053_test()
+        # Backup format v2 (FMB2): every shared vector through the web's reader, and web-written files (scripts/backup-format-test).
+        result = subprocess.run([str(ROOT / "scripts/backup-format-test")], capture_output=True, text=True, timeout=600)
+        check(result.returncode == 0, "Backup format test failed: " + (result.stdout + result.stderr)[-800:])
+        print(result.stdout.strip().splitlines()[-1] if result.stdout.strip() else "PASS  backups")
         tor_test()
         quick_setup_test()
         running_status_test()

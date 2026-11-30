@@ -506,8 +506,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "requestConfirm" -> requestBack.run();
             case "phone" -> inbox();
             case "samplePhone" -> sampleInbox();
-            case "cloud", "fileServer" -> backups();
+            case "cloud", "fileServer", "webBackup" -> backups();
             case "fileServerEdit" -> fileServerBack.run();
+            case "backupKeep" -> keepBack.run();
             case "backupForm", "backupReview", "companion" -> backupBack.run();
             case "syncGuide" -> { if (syncStep > 0) syncGuide(syncStep - 1, syncBack); else syncBack.run(); }
             case "syncConflicts" -> conflictsBack.run();
@@ -5444,14 +5445,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         local.add(action("Local folder schedule", scheduled ? intervalLabel(localFolder.minutes(prefs))
             : "Schedule a device or storage-app folder", () -> scheduleFolder(localFolder, false)));
         if (scheduled) {
+            local.add(action("Keep the last backups", keepDetail(localFolder.keep(prefs)), () -> keepPage("Local folder schedule",
+                localFolder.keep(prefs), keep -> prefs.edit().putInt(localFolder.keepKey(), keep).apply(), this::backups)));
             local.add(action("Change backup folder", "Pick a different destination", () -> scheduleFolder(localFolder, true)));
             local.add(action("Disable local schedule", lastRun(localFolder.last(prefs), "No local backup run yet"),
                 () -> { BackupJob.cancelFolder(this, localFolder); backups(); }));
         }
         List<SettingsAction> cloud = new ArrayList<>();
         List<Runnable> scheduledCloud = new ArrayList<>();
+        FileServers.migrateJobs(this);
         for (CloudBackup.Target target : CloudBackup.Target.values()) {
-            int minutes = BackupJob.interval(prefs, target);
+            int minutes = BackupJob.interval(prefs, target.id);
             var phoneFolder = new BackupJob.FolderSchedule(target);
             boolean phone = backupFromPhone(target);
             boolean hasPhoneSchedule = !phoneFolder.tree(prefs).isEmpty();
@@ -5459,9 +5463,19 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             if (phone && hasPhoneSchedule) detail += " · " + intervalLabel(phoneFolder.minutes(prefs));
             else if (!phone && minutes > 0) detail += " · " + intervalLabel(minutes);
             cloud.add(action(target.label, detail, () -> cloudDestination(target)));
-            if (minutes > 0 && CloudBackup.paired(this)) scheduledCloud.add(() -> runCloudNow(target));
+            if (minutes > 0 && CloudBackup.paired(this)) scheduledCloud.add(() -> runCloudNow(target.id));
             if (hasPhoneSchedule) scheduledCloud.add(() -> runPhoneBackup(phoneFolder));
         }
+        // Every other destination FluidMessages Web lists (Dropbox, WebDAV, SFTP, S3-compatible storage, an HTTP address…).
+        List<SettingsAction> web = new ArrayList<>();
+        boolean paired = CloudBackup.paired(this);
+        for (var remote : webOnlyRemotes()) {
+            int minutes = BackupJob.interval(prefs, remote.id());
+            web.add(action(remote.label(), minutes > 0 ? "FluidMessages Web · " + intervalLabel(minutes) : "FluidMessages Web",
+                () -> webDestination(remote.id())));
+            if (minutes > 0 && paired) scheduledCloud.add(() -> runCloudNow(remote.id()));
+        }
+        if (paired) refreshWebDestinations();
         if (scheduledCloud.size() > 1) {
             cloud.add(action("Back up all cloud schedules", "Run each configured phone and FluidMessages Web schedule", () -> {
                 toast("Starting " + scheduledCloud.size() + " cloud backups");
@@ -5477,10 +5491,67 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         servers.add(action("Add a file server", servers.isEmpty() ? "SFTP, WebDAV (Nextcloud and most NAS boxes), FTPS, or FTP, on any port" : "",
             () -> editFileServer(null)));
-        SettingsPages.mount(root, prefs, List.of(
+        List<SettingsSection> sections = new ArrayList<>(List.of(
             new SettingsSection("On this phone", local),
             new SettingsSection("Your own server", servers),
             new SettingsSection("Cloud services", cloud)));
+        if (!web.isEmpty()) sections.add(new SettingsSection("More through FluidMessages Web", web));
+        SettingsPages.mount(root, prefs, sections);
+    }
+
+    /** FluidMessages Web's destinations beyond the providers that have their own page. */
+    private List<CloudBackup.Remote> webOnlyRemotes() {
+        List<CloudBackup.Remote> remotes = new ArrayList<>();
+        for (var remote : CloudBackup.known(prefs)) {
+            boolean provider = false;
+            for (CloudBackup.Target target : CloudBackup.Target.values()) provider |= target.id.equals(remote.id());
+            if (!provider) remotes.add(remote);
+        }
+        return remotes;
+    }
+
+    private boolean refreshingWeb;
+
+    /** Asks FluidMessages Web for its destinations, and redraws Backups when the list changed. */
+    private void refreshWebDestinations() {
+        if (refreshingWeb) return;
+        refreshingWeb = true;
+        String before = prefs.getString(CloudBackup.KNOWN, "[]");
+        View currentPage = root;
+        new Thread(() -> {
+            try { CloudBackup.refresh(this); }
+            catch (Exception ignored) {}
+            runOnUiThread(() -> {
+                refreshingWeb = false;
+                if (!before.equals(prefs.getString(CloudBackup.KNOWN, "[]")) && root == currentPage && !isFinishing()
+                    && page.equals("backups")) backups();
+            });
+        }, "fluid-web-destinations").start();
+    }
+
+    private String keepDetail(int keep) {
+        return BackupNames.keepLabel(keep) + (keep > 0 ? " · older dated backups are deleted after each new one" : "");
+    }
+
+    private Runnable keepBack = this::backups;
+
+    /** Keep the last N backups: a page of choices, like the other backup settings (no pop-up). */
+    private void keepPage(String where, int current, java.util.function.IntConsumer save, Runnable back) {
+        render("backupKeep");
+        keepBack = back;
+        heading("Keep the last backups", "Back", back);
+        List<SettingsAction> choices = new ArrayList<>();
+        for (int keep : BackupNames.KEEP_CHOICES) {
+            choices.add(action(BackupNames.keepLabel(keep), keep == current ? "Selected" : "", () -> {
+                save.accept(keep);
+                back.run();
+                toast(BackupNames.keepLabel(keep));
+            }));
+        }
+        SettingsPages.mount(root, prefs, List.of(new SettingsSection(where, choices), new SettingsSection("How it works", List.of(
+            new SettingsAction("Only dated backups are deleted", "After a new backup is saved, dated FluidMessages backups beyond "
+                + "the newest ones you keep are deleted. A fixed backup file name is a single file and other files are never touched.",
+                () -> {}, true, null)))));
     }
 
     private Runnable fileServerBack = this::backups;
@@ -5499,6 +5570,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             try { FileServers.unschedule(this, server); } catch (Exception ignored) {}
             fileServer(id);
         }));
+        entries.add(action("Keep the last backups", keepDetail(FileServers.keep(server)), () -> keepPage(server.optString("name"),
+            FileServers.keep(server), keep -> {
+                try { FileServers.setKeep(prefs, id, keep); } catch (Exception error) { toast("Couldn't save the choice"); }
+            }, () -> fileServer(id))));
         entries.add(action("Restore newest backup", "Download it and review before restoring", () -> fileServerRestore(id)));
         List<SettingsAction> setup = new ArrayList<>();
         String where = FileServers.label(server.optString("kind")) + " · " + server.optString("host") + ":" + server.optInt("port")
@@ -5642,7 +5717,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private String phoneRouteKey(CloudBackup.Target target) { return "backupFromPhone." + target.id; }
 
     private boolean backupFromPhone(CloudBackup.Target target) {
-        return prefs.getBoolean(phoneRouteKey(target), BackupJob.interval(prefs, target) == 0 && !CloudBackup.paired(this));
+        return prefs.getBoolean(phoneRouteKey(target), BackupJob.interval(prefs, target.id) == 0 && !CloudBackup.paired(this));
     }
 
     private void cloudDestination(CloudBackup.Target target) {
@@ -5655,7 +5730,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (phone) {
             boolean scheduled = !folder.tree(prefs).isEmpty();
             description = "Save through Android’s file picker, share to a storage app, or schedule backups to a writable folder.";
-            if (CloudBackup.paired(this) && BackupJob.interval(prefs, target) > 0) {
+            if (CloudBackup.paired(this) && BackupJob.interval(prefs, target.id) > 0) {
                 description += " A FluidMessages Web schedule is also active.";
             }
             List<SettingsAction> entries = new ArrayList<>();
@@ -5668,6 +5743,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 () -> scheduleFolder(folder, false)));
             if (scheduled) {
                 entries.add(action("Run saved schedule now", "Use the saved folder and categories", () -> runPhoneBackup(folder)));
+                entries.add(action("Keep the last backups", keepDetail(folder.keep(prefs)), () -> keepPage(target.label,
+                    folder.keep(prefs), keep -> prefs.edit().putInt(folder.keepKey(), keep).apply(), () -> cloudDestination(target))));
                 entries.add(action("Change backup folder", "Choose a different folder", () -> scheduleFolder(folder, true)));
                 entries.add(action("Disable this schedule", "", () -> {
                     BackupJob.cancelFolder(this, folder);
@@ -5677,7 +5754,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             sections = List.of(new SettingsSection("Phone backup", entries));
         } else if (CloudBackup.paired(this)) {
             if (!folder.tree(prefs).isEmpty()) description = "A phone schedule is also active.";
-            sections = List.of(new SettingsSection("FluidMessages Web backup", companionBackupActions(target)));
+            sections = List.of(new SettingsSection("FluidMessages Web backup", companionBackupActions(target.id)));
         } else {
             description = "FluidMessages Web · Not set up";
             sections = List.of(new SettingsSection("FluidMessages Web backup", List.of(
@@ -5689,7 +5766,27 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         });
     }
 
-    private List<SettingsAction> companionBackupActions(CloudBackup.Target target) {
+    /** A FluidMessages Web destination beyond the providers with their own page: back up, schedule, test, restore. */
+    private void webDestination(String id) {
+        render("webBackup");
+        heading(CloudBackup.label(prefs, id), "Backups", this::backups);
+        List<SettingsSection> sections;
+        if (CloudBackup.paired(this)) {
+            sections = List.of(new SettingsSection("FluidMessages Web backup", companionBackupActions(id)));
+        } else {
+            sections = List.of(new SettingsSection("FluidMessages Web backup", List.of(
+                action("Set up FluidMessages Web", "", () -> companion(() -> webDestination(id), true)))));
+        }
+        SettingsPages.mount(root, prefs, sections);
+    }
+
+    /** Where a FluidMessages Web destination's page is: a provider's own page, or the shared one. */
+    private Runnable webBack(String id) {
+        for (CloudBackup.Target target : CloudBackup.Target.values()) if (target.id.equals(id)) return () -> cloudDestination(target);
+        return () -> webDestination(id);
+    }
+
+    private List<SettingsAction> companionBackupActions(String target) {
         int minutes = BackupJob.interval(prefs, target);
         List<SettingsAction> entries = new ArrayList<>();
         entries.add(action("Back up now", lastRun(prefs.getLong(BackupJob.cloudKey(target, "last"), 0),
@@ -5700,16 +5797,40 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             entries.add(action("Run saved schedule now", "Use the saved categories and encryption",
                 () -> checkCloud(target, () -> runCloudNow(target))));
             entries.add(action("Disable this schedule", "Other destination schedules continue",
-                () -> { BackupJob.cancelCloud(this, target); cloudDestination(target); }));
+                () -> { BackupJob.cancelCloud(this, target); webBack(target).run(); }));
         }
-        entries.add(action("Restore newest backup", "Download the newest archive and review before importing",
-            () -> checkCloud(target, () -> restoreCloud(target))));
+        CloudBackup.Remote remote = null;
+        for (var known : CloudBackup.known(prefs)) if (known.id().equals(target)) remote = known;
+        if (remote == null || remote.restore()) entries.add(action("Restore newest backup",
+            "Download the newest archive and review before importing", () -> checkCloud(target, () -> restoreCloud(target))));
+        entries.add(action("Test connection", "FluidMessages Web checks the destination without uploading anything",
+            () -> testWebDestination(target)));
+        if (remote != null) entries.add(new SettingsAction(remote.keep() > 0 ? "Keeps the last " + remote.keep() + " backups"
+            : remote.restore() ? "Keeps every backup" : "Only receives backups",
+            remote.keep() > 0 ? "FluidMessages Web deletes older dated backups there after each new one (FLUID_BACKUP_KEEP)"
+                : remote.restore() ? "Set FLUID_BACKUP_KEEP on FluidMessages Web to keep fewer"
+                : "This destination takes uploads only; restore from it elsewhere", () -> {}, true, null));
         return entries;
     }
 
-    private void checkCloud(CloudBackup.Target target, Runnable configured) {
+    private void testWebDestination(String target) {
+        if (!CloudBackup.paired(this)) { companion(webBack(target)); return; }
+        View currentPage = root;
+        toast("Testing " + CloudBackup.label(prefs, target) + "…");
+        new Thread(() -> {
+            String result;
+            try { result = CloudBackup.test(this, target); }
+            catch (Exception error) {
+                result = "Couldn't connect: " + (error.getMessage() == null ? "FluidMessages Web didn't answer" : error.getMessage());
+            }
+            String words = result;
+            runOnUiThread(() -> { if (root == currentPage && !isFinishing()) toast(words); });
+        }, "fluid-test-cloud").start();
+    }
+
+    private void checkCloud(String target, Runnable configured) {
         if (!CloudBackup.paired(this)) {
-            companion(() -> cloudDestination(target));
+            companion(webBack(target));
             return;
         }
         View currentPage = root;
@@ -5718,13 +5839,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 JSONArray targets = CloudBackup.targets(this);
                 boolean found = false;
                 for (int index = 0; index < targets.length(); index++) {
-                    if (target.id.equals(targets.getString(index))) { found = true; break; }
+                    if (target.equals(targets.getString(index))) { found = true; break; }
                 }
                 boolean available = found;
                 runOnUiThread(() -> {
                     if (root != currentPage || isFinishing()) return;
                     if (available) configured.run();
-                    else toast("Configure " + target.label + " on your FluidMessages Web server first");
+                    else toast("Configure " + CloudBackup.label(prefs, target) + " on your FluidMessages Web server first");
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> toast("Could not check FluidMessages Web’s backup destinations"));
@@ -5732,16 +5853,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }, "fluid-check-cloud").start();
     }
 
-    private void runCloudNow(CloudBackup.Target target) {
+    private void runCloudNow(String target) {
         runCloudNow(target, () -> BackupJob.runCloud(this, target));
     }
 
     private void runPhoneBackup(BackupJob.FolderSchedule folder) {
-        runProviderBackup(folder.target(), "Backup saved to the chosen folder", () -> BackupJob.runFolder(this, folder));
+        runProviderBackup(folder.target().label, () -> cloudDestination(folder.target()), "Backup saved to the chosen folder",
+            () -> BackupJob.runFolder(this, folder));
     }
 
-    private void cloudBackupNow(CloudBackup.Target target) {
-        openBackupForm("Back up to " + target.label, () -> cloudDestination(target),
+    private void cloudBackupNow(String target) {
+        openBackupForm("Back up to " + CloudBackup.label(prefs, target), webBack(target),
             BackupFormMode.CLOUD_NOW, backupDefaults(), selection -> {
                 String origin = prefs.getString("server", "");
                 runCloudNow(target, () -> BackupJob.runCloud(this, target, backupOptions(selection),
@@ -5751,20 +5873,22 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     private interface CloudTransfer { void run() throws Exception; }
 
-    private void runCloudNow(CloudBackup.Target target, CloudTransfer transfer) {
-        runProviderBackup(target, "Backup saved to " + target.label, transfer);
+    private void runCloudNow(String target, CloudTransfer transfer) {
+        String label = CloudBackup.label(prefs, target);
+        runProviderBackup(label, webBack(target), "Backup saved to " + label, transfer);
     }
 
-    private void runProviderBackup(CloudBackup.Target target, String success, CloudTransfer transfer) {
+    private void runProviderBackup(String label, Runnable reopen, String success, CloudTransfer transfer) {
         View currentPage = root;
-        toast("Backing up to " + target.label);
+        toast("Backing up to " + label);
         new Thread(() -> {
             try {
                 transfer.run();
                 runOnUiThread(() -> {
                     toast(success);
-                    if (root == currentPage && !isFinishing() && (page.equals("cloud") || page.equals("backupForm"))) {
-                        cloudDestination(target);
+                    if (root == currentPage && !isFinishing()
+                        && (page.equals("cloud") || page.equals("webBackup") || page.equals("backupForm"))) {
+                        reopen.run();
                     }
                 });
             } catch (Exception error) {
@@ -5773,8 +5897,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }, "fluid-cloud-backup").start();
     }
 
-    private void restoreCloud(CloudBackup.Target target) {
-        openBackupForm("Restore from " + target.label, () -> cloudDestination(target),
+    private void restoreCloud(String target) {
+        openBackupForm("Restore from " + CloudBackup.label(prefs, target), webBack(target),
             BackupFormMode.CLOUD_RESTORE, backupDefaults(), selection -> {
                 Backup.Options options = backupOptions(selection);
                 View currentPage = root;
@@ -5785,7 +5909,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                         file = java.io.File.createTempFile("fluid-restore-", ".fmb", getCacheDir());
                         CloudBackup.newest(this, target, file);
                         restorePreview(Backup.read(this, Uri.fromFile(file), selection.getPassword()), options, currentPage,
-                            () -> cloudDestination(target));
+                            webBack(target));
+                    } catch (java.io.IOException error) {
+                        // Plain words: a damaged file, one from a newer FluidMessages, a destination that can't be reached.
+                        String message = error.getMessage();
+                        runOnUiThread(() -> toast(message == null ? "Could not download or unlock the newest backup" : message));
                     } catch (Exception error) {
                         runOnUiThread(() -> toast("Could not download or unlock the newest backup"));
                     } finally { if (file != null) file.delete(); }
@@ -5920,17 +6048,18 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         });
     }
 
-    private void scheduleBackup(CloudBackup.Target target) {
+    private void scheduleBackup(String target) {
         int saved = BackupJob.interval(prefs, target);
+        String label = CloudBackup.label(prefs, target);
         BackupFormDefaults defaults = saved > 0 ? new BackupFormDefaults(BackupJob.categories(prefs, target), saved,
             prefs.getBoolean(BackupJob.cloudKey(target, "wifi"), false), BackupJob.hasSavedPassword(prefs, target)) : backupDefaults();
-        openBackupForm("Schedule " + target.label, backupDestinationBack(target), BackupFormMode.CLOUD, defaults, selection -> {
+        openBackupForm("Schedule " + label, webBack(target), BackupFormMode.CLOUD, defaults, selection -> {
             String schedulePassword = selection.getKeepPassword() ? null : selection.getPassword();
             try {
                 BackupJob.configureCloud(this, target, backupOptions(selection), schedulePassword,
                     selection.getIntervalMinutes(), selection.getWifi());
-                cloudDestination(target);
-                toast("Backup scheduled for " + target.label);
+                webBack(target).run();
+                toast("Backup scheduled for " + label);
             } catch (Exception error) { toast(error.getMessage()); }
         });
     }

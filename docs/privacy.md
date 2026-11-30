@@ -11,7 +11,7 @@ FluidMessages has **no ads, no tracking, no analytics, and no account with us**.
 - **Texts and picture messages** go through your phone company, like any texting app.
 - **Chat services** (Matrix, XMPP, Email, IRC) go to the servers *you* chose when you added the account.
 - **FluidMessages Web** runs on a computer you control. If you link your phone, your texts are copied to that computer.
-- **Backups** are locked with your password and saved only where you choose.
+- **Backups** are saved only where you choose. On the phone they're encrypted by default: everything inside (messages, attachments, themes, and settings) is locked with AES-256-GCM, using a key made from your password with Argon2id, which takes 64 MiB of memory per try so guessing passwords is slow (FluidMessages Web uses the same, or PBKDF2 in a browser without WebAssembly, and its backups always have a password). Only the file's size and its format details can be seen without the password, and changing them stops the file from opening. You can turn encryption off on the phone; that backup can then be read by anyone who has the file, and only a checksum catches damage.
 
 ## When the app contacts other websites
 

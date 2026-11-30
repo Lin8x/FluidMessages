@@ -5,6 +5,9 @@ services:
   fluidmessages:
     image: ghcr.io/lin8x/fluidmessages-web:latest
     environment:
+      # Optional cloud backup destinations: FLUID_BACKUP_DROPBOX: dropbox:FluidMessages (or _ONEDRIVE, _DRIVE, _S3, _WEBDAV,
+      # _SFTP, _SMB, _FTP, _B2, _R2, _WASABI, _MINIO, _S3COMPATIBLE), FLUID_BACKUP_HTTP_URL for an HTTP(S) address, and
+      # FLUID_BACKUP_KEEP for how many dated backups stay (default 10). See docs/self-hosting.md.
       RCLONE_CONFIG: /data/rclone.conf
     ports:
       - "8080:8080"

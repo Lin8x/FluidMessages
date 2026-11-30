@@ -1,0 +1,3 @@
+- Backups are smaller and harder to crack: the new .fmb format packs with xz and locks with Argon2id and AES-256-GCM. Every older backup still restores.
+- More places for backups: Dropbox, WebDAV and Nextcloud, SFTP, SMB, FTP, Backblaze B2, Cloudflare R2, Wasabi, MinIO, any S3 storage, and plain HTTP upload, through FluidMessages Web.
+- Keep the last backups (10 by default), Test connection for every destination, quick starts for Nextcloud, Synology and Hetzner, and a damaged file is caught before restoring.

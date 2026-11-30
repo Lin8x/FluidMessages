@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Backups (.fmb) across the phone, the web, and the reference: FluidMessages Web's real reader (server/settings.js,
+with its vendored hash-wasm and xz-decompress) opens every shared vector in app/src/test/resources/fmb-vectors/ and
+gets the same JSON, or the same plain words for the broken ones; what the web writes opens with the Python reference
+(scripts/make-fmb-vectors). The phone's side of the same vectors is BackupFormatTest (./gradlew :app:testDebugUnitTest).
+
+  scripts/backup-format-test
+
+Needs python3 with the cryptography package (the server already uses it) and node (set NODE to its path). With
+argon2-cffi installed it also opens the web's full-size Argon2id backup in Python; without it, that one is checked
+by its header and by the web reader, and the plain-Python Argon2id covers small settings.
+"""
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VECTORS = ROOT / "app/src/test/resources/fmb-vectors"
+failures = []
+
+
+def check(condition, message):
+    if not condition:
+        failures.append(message)
+        print("FAIL  " + message)
+
+
+def load_reference():
+    loader = importlib.machinery.SourceFileLoader("make_fmb_vectors", str(ROOT / "scripts/make-fmb-vectors"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def web_functions():
+    """The backup functions from settings.js, exactly as the browser runs them."""
+    source = (ROOT / "server/settings.js").read_text()
+    start, end = source.index("const FMB_MAX = "), source.index("const FOLDER_KEYS = ")
+    return source[start:end]
+
+
+NODE_SCRIPT = r"""
+const fs = require('fs');
+const path = require('path');
+const [vectors, out, root] = process.argv.slice(1);
+globalThis.hashwasm = require(path.join(root, 'server/vendor/hash-wasm-argon2.umd.min.js'));
+globalThis['xz-decompress'] = require(path.join(root, 'server/vendor/xz-decompress.min.js'));
+""" + "%FUNCTIONS%" + r"""
+const results = {read: {}, wrote: {}};
+const file = (bytes) => new Blob([bytes]);
+async function attempt(bytes, password) {
+  try { return {ok: JSON.stringify(await fmbRead(file(bytes), password))}; }
+  catch (error) { return {error: error.message}; }
+}
+(async () => {
+  const rows = fs.readFileSync(path.join(vectors, 'manifest.tsv'), 'utf8').split('\n').filter((row) => row && !row.startsWith('#'));
+  for (const row of rows) {
+    const [name, password] = row.split('\t');
+    results.read[name] = await attempt(fs.readFileSync(path.join(vectors, name)), password);
+  }
+  const archive = JSON.parse(fs.readFileSync(path.join(vectors, 'content.json'), 'utf8'));
+  const password = 'correct horse battery staple';
+  for (const [name, choice] of [['web-default.fmb', undefined], ['web-argon2id-small.fmb', {memory: 256, time: 2, parallel: 1}],
+    ['web-pbkdf2.fmb', {kdf: 'pbkdf2'}]]) {
+    const bytes = new Uint8Array(await (await fmbWrite(archive, password, choice)).arrayBuffer());
+    fs.writeFileSync(path.join(out, name), bytes);
+    results.wrote[name] = await attempt(bytes, password);
+    results.wrote[name + ' wrong password'] = await attempt(bytes, 'Tr0ub4dor&3');
+  }
+  // Without WebAssembly the web falls back to PBKDF2, and says why it can't open Argon2id or xz backups.
+  const wasm = globalThis.WebAssembly;
+  delete globalThis.WebAssembly;
+  const fallback = new Uint8Array(await (await fmbWrite(archive, password)).arrayBuffer());
+  fs.writeFileSync(path.join(out, 'web-no-wasm.fmb'), fallback);
+  results.wrote['web-no-wasm.fmb'] = await attempt(fallback, password);
+  results.noWasmArgon2 = await attempt(fs.readFileSync(path.join(vectors, 'v2-gzip-argon2id.fmb')), password);
+  globalThis.WebAssembly = wasm;
+  // A plain file whose xz is cut short but whose checksum was recomputed: refused, not stuck.
+  results.cutXz = await attempt(fs.readFileSync(path.join(out, 'cut-xz.fmb')), '');
+  results.bomb = await attempt(fs.readFileSync(path.join(out, 'bomb.fmb')), '');
+  process.stdout.write(JSON.stringify(results));
+})().catch((error) => { process.stderr.write(String(error && error.stack || error)); process.exit(1); });
+"""
+
+
+def main():
+    node = os.environ.get("NODE") or shutil.which("node")
+    if not node:
+        sys.exit("backup-format-test needs node (set NODE to its path)")
+    ref = load_reference()
+    content = (VECTORS / "content.json").read_bytes()
+    rows = [line.split("\t") for line in (VECTORS / "manifest.tsv").read_text().splitlines() if line and not line.startswith("#")]
+    check(len(rows) >= 20, "The shared vectors are missing")
+    try:
+        import argon2  # noqa: F401
+        full_argon = True
+    except ImportError:
+        full_argon = False
+
+    # The reference itself still reads every vector it can (Argon2id at 64 MiB needs argon2-cffi).
+    for name, password, expected in rows:
+        data = (VECTORS / name).read_bytes()
+        try:
+            header = ref.parse_header(data) if data[:4] == b"FMB2" else {}
+        except ref.FmbError:
+            header = {}
+        if header.get("kdf") == ref.ARGON2ID and header.get("memory", 0) > 4096 and not full_argon:
+            continue
+        try:
+            got = "ok" if ref.read(data, password) == content else "wrong content"
+        except ref.FmbError as error:
+            got = error.kind
+        check(got == expected, f"The reference reader gave {got} for {name}, expected {expected}")
+    # The plain-Python Argon2id (used below for the web's small one) is checked against argon2-cffi when that's here.
+    if full_argon:
+        from argon2.low_level import Type, hash_secret_raw
+        for params in ((64, 2, 1), (256, 2, 1), (64, 1, 2)):
+            want = hash_secret_raw(b"fixture", b"fixture salt 16b", params[1], params[0], params[2], 32, Type.ID, 0x13)
+            check(ref.argon2id_python(b"fixture", b"fixture salt 16b", *params) == want, f"Plain-Python Argon2id differs at {params}")
+
+    with tempfile.TemporaryDirectory(prefix="fmb-test-") as scratch:
+        out = Path(scratch)
+        plain = ref.write_v2(content, "", ref.XZ)
+        cut = plain[:16] + plain[16:-32][:-20]
+        (out / "cut-xz.fmb").write_bytes(cut + hashlib.sha256(cut).digest())
+        bomb_payload = ref.gzip.compress(b"\0" * (65 * 1024 * 1024), mtime=0)
+        bomb = ref.header_v2(ref.GZIP, 0) + bomb_payload
+        (out / "bomb.fmb").write_bytes(bomb + hashlib.sha256(bomb).digest())
+        script = NODE_SCRIPT.replace("%FUNCTIONS%", web_functions())
+        result = subprocess.run([node, "-e", script, str(VECTORS), str(out), str(ROOT)], capture_output=True, text=True,
+                                timeout=300)
+        if result.returncode:
+            sys.exit("The web reader didn't run: " + (result.stderr or result.stdout)[-1500:])
+        results = json.loads(result.stdout)
+        want = json.dumps(json.loads(content), separators=(",", ":"), ensure_ascii=False)
+        opened = 0
+        for name, password, expected in rows:
+            got = results["read"].get(name, {})
+            if expected == "ok":
+                check(got.get("ok") == want, f"The web reader didn't get the same JSON from {name}: {got}")
+                opened += got.get("ok") == want
+            else:
+                check(got.get("error") == ref.WORDS[expected], f"The web reader said {got} for {name}, expected {ref.WORDS[expected]!r}")
+        check(results["cutXz"].get("error") == ref.WORDS["damaged"], f"A cut-short xz backup gave {results['cutXz']}")
+        check(results["bomb"].get("error") == ref.WORDS["too-large"], f"A backup expanding past 64 MiB gave {results['bomb']}")
+        check(results["noWasmArgon2"].get("error", "").startswith("This browser can’t open this backup"),
+              f"Without WebAssembly an Argon2id backup gave {results['noWasmArgon2']}")
+
+        # What the web wrote: its own reader opens it, a wrong password doesn't, and so does the Python reference.
+        layouts = {"web-default.fmb": (ref.ARGON2ID, 65536, 3, 1), "web-argon2id-small.fmb": (ref.ARGON2ID, 256, 2, 1),
+                   "web-pbkdf2.fmb": (ref.PBKDF2, 600000, 0, 0), "web-no-wasm.fmb": (ref.PBKDF2, 600000, 0, 0)}
+        for name, (kdf, memory, time, parallel) in layouts.items():
+            data = (out / name).read_bytes()
+            header = ref.parse_header(data)
+            check(data[:5] == b"FMB2\x02" and header["compression"] == ref.GZIP and header["encryption"] == 1
+                  and (header["kdf"], header["memory"], header["time"], header["parallel"]) == (kdf, memory, time, parallel),
+                  f"The web wrote {name} with the wrong header: {header}")
+            check(results["wrote"][name].get("ok") == want, f"The web couldn't reopen {name}: {results['wrote'][name]}")
+            if name + " wrong password" in results["wrote"]:
+                check(results["wrote"][name + " wrong password"].get("error") == ref.WORDS["password"],
+                      f"{name} opened with a wrong password, or said {results['wrote'][name + ' wrong password']}")
+            if kdf == ref.ARGON2ID and memory > 4096 and not full_argon:
+                print(f"note  {name}: opened in Python only with argon2-cffi installed; its header and the web reader were checked")
+                continue
+            try:
+                check(ref.read(data, "correct horse battery staple") == want.encode("utf-8"), f"The reference got other JSON from {name}")
+            except ref.FmbError as error:
+                check(False, f"The reference couldn't open the web's {name}: {error}")
+            try:
+                ref.read(data[:20] + bytes([data[20] ^ 1]) + data[21:], "correct horse battery staple")
+                check(False, f"The reference opened the web's {name} after its salt changed")
+            except ref.FmbError as error:
+                check(error.kind == "password", f"A changed {name} gave {error.kind}")
+
+    if failures:
+        sys.exit(f"{len(failures)} backup format check(s) failed")
+    print(f"PASS  backups: the web reader opens all {opened} good vectors with the same JSON and refuses the "
+          f"{len(rows) - opened} broken ones in the same words; web-written FMB2 (Argon2id and PBKDF2) opens with the reference"
+          + ("" if full_argon else " (the 64 MiB Argon2id one by header only: argon2-cffi isn't installed)"))
+
+
+if __name__ == "__main__":
+    main()

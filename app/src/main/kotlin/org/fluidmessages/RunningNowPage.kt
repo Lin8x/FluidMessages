@@ -90,16 +90,22 @@ internal object RunningNowPage {
         for (target in CloudBackup.Target.values()) {
             val folder = BackupJob.FolderSchedule(target)
             known += folder.id()
-            known += BackupJob.cloudJobId(target)
             if (folder.minutes(prefs) > 0 && folder.tree(prefs).isNotEmpty()) backups += BackgroundStatus.Backup("folder-" + target.id,
                 "Backup to ${target.label}", folder.minutes(prefs), folder.wifiOnly(prefs), folder.last(prefs), folder.id() in pending)
+        }
+        // FluidMessages Web destinations: the original three and any other it listed, each with its own job id.
+        val webTargets = (BackupNames.LEGACY_CLOUD.toList() + BackupJob.cloudJobs(prefs).keys).distinct()
+        for (target in webTargets) {
+            val job = BackupJob.cloudJobId(prefs, target)
+            if (job > 0) known += job
             val minutes = BackupJob.interval(prefs, target)
-            if (minutes > 0) backups += BackgroundStatus.Backup("cloud-" + target.id, "Backup to ${target.label} through FluidMessages Web",
+            if (minutes > 0) backups += BackgroundStatus.Backup("cloud-$target",
+                "Backup to ${CloudBackup.label(prefs, target)} through FluidMessages Web",
                 minutes, prefs.getBoolean(BackupJob.cloudKey(target, "wifi"), false), prefs.getLong(BackupJob.cloudKey(target, "last"), 0),
-                BackupJob.cloudJobId(target) in pending)
+                job in pending)
         }
         for (server in runCatching { FileServers.list(prefs) }.getOrDefault(emptyList())) {
-            val id = FileServers.jobId(server.optString("id"))
+            val id = FileServers.jobId(server)
             known += id
             val minutes = server.optInt("minutes")
             if (minutes > 0) backups += BackgroundStatus.Backup("server-$id",

@@ -7,15 +7,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.util.HashSet;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
-import javax.crypto.Cipher;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
-import javax.crypto.spec.SecretKeySpec;
 
 final class Backup {
     static final String[] THEME = {
@@ -45,7 +37,6 @@ final class Backup {
         "soundVolume", "soundStream"};
     // "mutedUntil": when timed mutes end (Mutes). Older versions skip it when they restore, so those mutes become forever.
     static final String[] SETTINGS = {"pinned", "archived", "blocked", "muted", Mutes.UNTIL, "exactTimes", BackupNames.KEY, "automaticUpdateChecks"};
-    private static final int MAX = 64 * 1024 * 1024;
     static final String SENDER_TYPES = "senderTypes";
 
     record Options(int categories) {
@@ -88,51 +79,27 @@ final class Backup {
         if (options.has(BackupCategory.APPEARANCE) || options.has(BackupCategory.EFFECTS)) object.put("theme", theme);
         if (options.has(BackupCategory.CHAT_SETTINGS) || options.has(BackupCategory.CHAT_THEMES)) object.put("settings", settings);
         byte[] json = object.toString().getBytes(StandardCharsets.UTF_8);
-        if (json.length > MAX) throw new IOException("Expanded backup is too large");
-        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
-        try (var zip = new GZIPOutputStream(compressed)) {
-            zip.write(json);
-        }
-        if (compressed.size() > MAX - (password.isEmpty() ? 0 : 16)) throw new IOException("Backup is too large");
+        // FMB2 (BackupFormat): xz, and with a password AES-256-GCM under an Argon2id key. Callers are off the main thread.
+        byte[] file = BackupFormat.encode(json, password);
         try (var stream = "file".equals(uri.getScheme()) ? new FileOutputStream(uri.getPath())
-                : context.getContentResolver().openOutputStream(uri, "wt");
-             var output = new DataOutputStream(stream)) {
-            output.writeInt(0x464D4231);
-            output.writeBoolean(!password.isEmpty());
-            if (password.isEmpty()) {
-                compressed.writeTo(output);
-            } else {
-                var random = new SecureRandom();
-                byte[] salt = new byte[16];
-                byte[] nonce = new byte[12];
-                random.nextBytes(salt);
-                random.nextBytes(nonce);
-                output.write(salt);
-                output.write(nonce);
-                output.write(cipher(Cipher.ENCRYPT_MODE, password, salt, nonce).doFinal(compressed.toByteArray()));
-            }
+                : context.getContentResolver().openOutputStream(uri, "wt")) {
+            if (stream == null) throw new IOException("Unable to write the backup");
+            stream.write(file);
         }
     }
 
+    /** Opens FMB1 and FMB2 backups (BackupFormat); the JSON inside and what restores from it are unchanged. */
     static JSONObject read(Context context, Uri uri, String password) throws Exception {
+        byte[] file;
         try (var stream = "file".equals(uri.getScheme()) ? new FileInputStream(uri.getPath())
-                : context.getContentResolver().openInputStream(uri);
-             var input = new DataInputStream(stream)) {
-            if (input.readInt() != 0x464D4231) throw new IOException("This is not a FluidMessages backup");
-            boolean encrypted = input.readBoolean();
-            byte[] salt = encrypted ? input.readNBytes(16) : null;
-            byte[] nonce = encrypted ? input.readNBytes(12) : null;
-            byte[] bytes = input.readNBytes(MAX + 1);
-            if (bytes.length > MAX) throw new IOException("Backup is too large");
-            if (encrypted) bytes = cipher(Cipher.DECRYPT_MODE, password, salt, nonce).doFinal(bytes);
-            try (var zip = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
-                byte[] json = zip.readNBytes(MAX + 1);
-                if (json.length > MAX) throw new IOException("Expanded backup is too large");
-                JSONObject object = new JSONObject(new String(json, StandardCharsets.UTF_8));
-                if (object.getInt("version") != 1) throw new IOException("Unsupported backup version");
-                return object;
-            }
+                : context.getContentResolver().openInputStream(uri)) {
+            if (stream == null) throw new IOException("Unable to read the file");
+            file = BackupFormat.readFile(stream);
         }
+        byte[] json = BackupFormat.decode(file, password);
+        JSONObject object = new JSONObject(new String(json, StandardCharsets.UTF_8));
+        if (object.getInt("version") != 1) throw new IOException("Unsupported backup version");
+        return object;
     }
 
     static synchronized int restore(Context context, JSONObject object, Options options) throws Exception {
@@ -333,18 +300,6 @@ final class Backup {
             if (value instanceof Boolean flag) editor.putBoolean(key, flag);
             if (value instanceof String text) editor.putString(key, text);
             if (value == null && resetMissing && !key.equals("wallpaper")) editor.remove(key);
-        }
-    }
-
-    private static Cipher cipher(int mode, String password, byte[] salt, byte[] nonce) throws Exception {
-        var spec = new PBEKeySpec(password.toCharArray(), salt, 600_000, 256);
-        try {
-            byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
-            return cipher;
-        } finally {
-            spec.clearPassword();
         }
     }
 }

@@ -12,6 +12,9 @@ services:
       # Only while the port below stays 127.0.0.1: the Docker host itself opens the app without a password.
       FLUID_LOCAL_ONLY: "1"
       FLUID_TOKEN: ${FLUID_TOKEN:-}
+      # Optional cloud backup destinations: FLUID_BACKUP_DROPBOX: dropbox:FluidMessages (or _ONEDRIVE, _DRIVE, _S3, _WEBDAV,
+      # _SFTP, _SMB, _FTP, _B2, _R2, _WASABI, _MINIO, _S3COMPATIBLE), FLUID_BACKUP_HTTP_URL for an HTTP(S) address, and
+      # FLUID_BACKUP_KEEP for how many dated backups stay (default 10). See docs/self-hosting.md.
       RCLONE_CONFIG: /data/rclone.conf
     ports:
       - "127.0.0.1:8080:8080"

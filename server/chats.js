@@ -1448,17 +1448,42 @@ function privateNoteSection() {
   return section;
 }
 
-/** Backups → Cloud destinations set up on this server. */
+/** Backups → Cloud destinations set up on this server: each with Test connection and how many dated backups it keeps. */
 function cloudBackupsSection() {
   const section = element('section', '', 'settings-section');
   section.id = 'settings-backups';
   const where = element('p', 'Checking…', 'muted');
+  const list = element('div', '', 'cloud-backup-list');
   section.append(element('h3', 'Cloud backups'), element('p', 'FluidMessages for Android makes encrypted backups (.fmb) and can send them through '
-    + 'this server to OneDrive, Google Drive, or S3. Chats and accounts here live in the server’s data volume; back that up with your server.', 'muted'), where);
+    + 'this server to the destinations below. Chats and accounts here live in the server’s data volume; back that up with your server.', 'muted'), where, list);
+  const keepWords = (row) => row.kind === 'http' ? 'Only receives backups; nothing there is deleted'
+    : row.keep > 0 ? 'Keeps the newest ' + row.keep + ' dated backups; a fixed file name is one file' : 'Keeps every backup';
   api('backups').then((result) => {
+    // Older servers answer with ids alone.
     const names = {onedrive: 'OneDrive', drive: 'Google Drive', s3: 'S3'};
-    where.textContent = result.targets.length ? 'Cloud destinations set up on this server: ' + result.targets.map((key) => names[key] || key).join(', ') + '.'
-      : 'No cloud destinations are set up on this server. See the self-hosting guide to add OneDrive, Google Drive, or S3 with rclone.';
+    const rows = result.destinations || (result.targets || []).map((id) => ({id, label: names[id] || id, kind: 'rclone', keep: 0}));
+    where.textContent = rows.length ? 'Destinations set up on this server:'
+      : 'No cloud destinations are set up on this server. See the self-hosting guide to add OneDrive, Google Drive, Dropbox, '
+        + 'S3-compatible storage, WebDAV, SFTP, SMB, FTP (with rclone), or an HTTP(S) address.';
+    for (const row of rows) {
+      const line = element('div', '', 'contact-row');
+      const words = element('div');
+      const status = element('small', keepWords(row) + (row.restore === false ? ' · restore isn’t set up' : ''), 'muted');
+      words.append(element('strong', row.label), element('br'), status);
+      const test = element('button', 'Test connection', 'quiet');
+      test.type = 'button';
+      test.addEventListener('click', () => {
+        test.disabled = true;
+        status.textContent = 'Connecting…';
+        api('backups/' + encodeURIComponent(row.id) + '/test').then((answer) => {
+          status.textContent = answer.ok ? answer.message : answer.error;
+        }).catch((error) => {
+          status.textContent = /Unknown endpoint/.test(error.message) ? 'Update FluidMessages Web to test connections.' : error.message;
+        }).finally(() => { test.disabled = false; });
+      });
+      line.append(words, test);
+      list.append(line);
+    }
   }).catch(() => { where.textContent = ''; });
   return section;
 }

@@ -652,47 +652,199 @@ function linksPrivacySection() {
   return card;
 }
 
-// Storage and devices → Backups: the phone's .fmb format, unchanged. A web backup holds this server's conversation
-// settings (pinned, archived, blocked, muted, exact times) and internet messages, always with a password.
+// Storage and devices → Backups: the phone's .fmb format (BackupFormat.kt). A web backup holds this server's
+// conversation settings (pinned, archived, blocked, muted, exact times) and internet messages, always with a password.
+// Written as FMB2: gzip (browsers can't write xz), AES-256-GCM over it with the header as associated data, and an
+// Argon2id key (64 MiB, 3 passes, 1 lane) from the vendored hash-wasm, or PBKDF2 (600 000 rounds) without WebAssembly.
+// Read: FMB1, and FMB2 with gzip or xz (the vendored xz-decompress), PBKDF2 or Argon2id, encrypted or plain.
 
 const FMB_MAX = 64 * 1024 * 1024;
+const FMB_ARGON2 = {memory: 65536, time: 3, parallel: 1};
+// Readers refuse more than this, so a crafted file can't use up the browser's memory or time.
+const FMB_LIMITS = {memory: 1024 * 1024, time: 20, parallel: 8, rounds: 10000000};
+const FMB_WORDS = {
+  notBackup: 'This is not a FluidMessages backup.',
+  newer: 'This backup is from a newer version of FluidMessages.',
+  unsafe: 'This backup asks for more memory or time to unlock than FluidMessages allows, so it wasn’t opened. The file may be damaged.',
+  damaged: 'This file is damaged.',
+  password: 'That password isn’t right, or the file is damaged.',
+  needsPassword: 'This backup has a password. Enter it to open the backup.',
+  tooLarge: 'This backup is too large.',
+  noWasm: 'This browser can’t open this backup: it needs WebAssembly, which is turned off or blocked here.',
+};
+const FMB_LIBRARIES = {hashwasm: '/vendor/hash-wasm-argon2.js', 'xz-decompress': '/vendor/xz-decompress.js'};
 
-async function fmbKey(password, salt, uses) {
-  if (!crypto.subtle) throw new Error('Backups need FluidMessages Web opened over HTTPS (or at localhost).');
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000}, base, {name: 'AES-GCM', length: 256}, false, uses);
+// The two vendored libraries load only when a backup needs them (server/vendor/README.md).
+function fmbLibrary(name) {
+  if (globalThis[name]) return Promise.resolve(globalThis[name]);
+  return new Promise((resolve, reject) => {
+    const script = Object.assign(document.createElement('script'), {src: FMB_LIBRARIES[name], async: true});
+    const failed = () => { script.remove(); reject(new Error('Couldn’t load what opens this kind of backup. Reload the page and try again.')); };
+    script.onload = () => globalThis[name] ? resolve(globalThis[name]) : failed();
+    script.onerror = failed;
+    document.head.append(script);
+  });
 }
 
-async function fmbWrite(archive, password) {
+async function fmbKey(password, salt, uses, kdf = {kind: 1, rounds: 600000}) {
+  if (!crypto.subtle) throw new Error('Backups need FluidMessages Web opened over HTTPS (or at localhost).');
+  if (kdf.kind === 2) {
+    const hashwasm = await fmbLibrary('hashwasm');
+    const raw = await hashwasm.argon2id({password: new TextEncoder().encode(password), salt, parallelism: kdf.parallel,
+      iterations: kdf.time, memorySize: kdf.memory, hashLength: 32, outputType: 'binary'});
+    try { return await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, uses); } finally { raw.fill(0); }
+  }
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: kdf.rounds}, base, {name: 'AES-GCM', length: 256}, false, uses);
+}
+
+// The FMB2 header: "FMB2", version 2, compression (1 gzip, 2 xz), encryption (1 AES-256-GCM), key derivation
+// (1 PBKDF2, 2 Argon2id), memory in KiB or PBKDF2 rounds, Argon2id passes and lanes, 2 reserved bytes, salt, nonce.
+function fmbHeader(compression, kdf, salt, nonce) {
+  const header = new Uint8Array(44);
+  const view = new DataView(header.buffer);
+  header.set([0x46, 0x4d, 0x42, 0x32, 2, compression, 1, kdf.kind]);
+  view.setUint32(8, kdf.kind === 2 ? kdf.memory : kdf.rounds);
+  if (kdf.kind === 2) header.set([kdf.time, kdf.parallel], 12);
+  header.set(salt, 16);
+  header.set(nonce, 32);
+  return header;
+}
+
+// `choice` is for tests: {kdf: 'pbkdf2'} or Argon2id settings like {memory, time, parallel}.
+async function fmbWrite(archive, password, choice = {}) {
   const json = new TextEncoder().encode(JSON.stringify(archive));
   if (json.length > FMB_MAX) throw new Error('This backup would be too large.');
   const packed = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const nonce = crypto.getRandomValues(new Uint8Array(12));
-  const sealed = await crypto.subtle.encrypt({name: 'AES-GCM', iv: nonce}, await fmbKey(password, salt, ['encrypt']), packed);
-  // "FMB1", then 1 for encrypted, the salt, the nonce, and AES-GCM over the gzipped JSON (Backup.java).
-  return new Blob([new Uint8Array([0x46, 0x4d, 0x42, 0x31, 1]), salt, nonce, sealed], {type: 'application/octet-stream'});
+  let kdf = {kind: 1, rounds: 600000};
+  let key = null;
+  if (choice.kdf !== 'pbkdf2') {
+    try {
+      kdf = {kind: 2, ...FMB_ARGON2, ...choice};
+      key = await fmbKey(password, salt, ['encrypt'], kdf);
+    } catch (error) {
+      if (/HTTPS/.test(error.message)) throw error;
+      // No WebAssembly here (or it's blocked): PBKDF2, which every reader opens too.
+      kdf = {kind: 1, rounds: 600000};
+    }
+  }
+  if (!key) key = await fmbKey(password, salt, ['encrypt'], kdf);
+  const header = fmbHeader(1, kdf, salt, nonce);
+  const sealed = await crypto.subtle.encrypt({name: 'AES-GCM', iv: nonce, additionalData: header}, key, packed);
+  return new Blob([header, sealed], {type: 'application/octet-stream'});
+}
+
+// Reads a decompressed stream, stopping once it passes the size limit.
+async function fmbCollect(stream, wasm = false) {
+  const reader = stream.getReader();
+  const parts = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > FMB_MAX) { reader.cancel().catch(() => {}); throw new Error(FMB_WORDS.tooLarge); }
+      parts.push(value);
+    }
+  } catch (error) {
+    if (error.message === FMB_WORDS.tooLarge) throw error;
+    // xz needs WebAssembly; without it (or with it blocked) the file isn't damaged, this browser just can't read it.
+    if (wasm && (!globalThis.WebAssembly || error instanceof WebAssembly.CompileError)) throw new Error(FMB_WORDS.noWasm);
+    throw new Error(FMB_WORDS.damaged);
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) { out.set(part, offset); offset += part.length; }
+  return out;
+}
+
+async function fmbInflate(packed, compression) {
+  const source = new Blob([packed]).stream();
+  if (compression === 1) return fmbCollect(source.pipeThrough(new DecompressionStream('gzip')));
+  const library = await fmbLibrary('xz-decompress');
+  return fmbCollect(new library.XzReadableStream(source), true);
+}
+
+async function fmbOpen(password, salt, nonce, body, kdf, additionalData) {
+  if (!password) throw new Error(FMB_WORDS.needsPassword);
+  let key;
+  try {
+    key = await fmbKey(password, salt, ['decrypt'], kdf);
+  } catch (error) {
+    if (/HTTPS|load/.test(error.message)) throw error;
+    throw new Error(kdf && kdf.kind === 2 ? FMB_WORDS.noWasm : FMB_WORDS.password);
+  }
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: nonce, ...(additionalData ? {additionalData} : {})}, key, body));
+  } catch (error) {
+    throw new Error(FMB_WORDS.password);
+  }
+}
+
+// FMB2's header, refusing unknown values and unsafe key settings before any work is done.
+function fmbParseHeader(bytes) {
+  if (bytes.length < 16) throw new Error(FMB_WORDS.damaged);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+  const [version, compression, encryption, kind] = bytes.slice(4, 8);
+  const memory = view.getUint32(8);
+  const time = bytes[12];
+  const parallel = bytes[13];
+  if (version !== 2 || ![1, 2].includes(compression) || encryption > 1 || kind > 2 || view.getUint16(14)) throw new Error(FMB_WORDS.newer);
+  if (!encryption) {
+    if (kind || memory || time || parallel) throw new Error(FMB_WORDS.damaged);
+    return {compression, encryption};
+  }
+  if (kind === 2) {
+    if (memory > FMB_LIMITS.memory || time > FMB_LIMITS.time || parallel > FMB_LIMITS.parallel) throw new Error(FMB_WORDS.unsafe);
+    if (time < 1 || parallel < 1 || memory < 8 * parallel) throw new Error(FMB_WORDS.damaged);
+    return {compression, encryption, kdf: {kind, memory, time, parallel}};
+  }
+  if (kind === 1) {
+    if (memory > FMB_LIMITS.rounds) throw new Error(FMB_WORDS.unsafe);
+    if (memory < 1 || time || parallel) throw new Error(FMB_WORDS.damaged);
+    return {compression, encryption, kdf: {kind, rounds: memory}};
+  }
+  throw new Error(FMB_WORDS.damaged);
 }
 
 async function fmbRead(file, password) {
-  if (file.size > FMB_MAX + 64) throw new Error('This backup is too large.');
+  if (file.size > FMB_MAX + 64) throw new Error(FMB_WORDS.tooLarge);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length < 5 || String.fromCharCode(...bytes.slice(0, 4)) !== 'FMB1') throw new Error('This is not a FluidMessages backup.');
-  let body = bytes.slice(5);
-  if (bytes[4]) {
-    if (!password) throw new Error('This backup has a password. Enter it to open the backup.');
-    try {
-      const key = await fmbKey(password, body.slice(0, 16), ['decrypt']);
-      body = new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: body.slice(16, 28)}, key, body.slice(28)));
-    } catch (error) {
-      if (/HTTPS/.test(error.message)) throw error;
-      throw new Error('That password isn’t right, or the file is damaged.');
+  const magic = String.fromCharCode(...bytes.slice(0, 4));
+  let json;
+  if (magic === 'FMB1') {
+    if (bytes.length < 5) throw new Error(FMB_WORDS.damaged);
+    let body = bytes.slice(5);
+    if (bytes[4]) {
+      if (body.length < 28 + 16) throw new Error(FMB_WORDS.damaged);
+      if (!password) throw new Error(FMB_WORDS.needsPassword);
+      body = await fmbOpen(password, body.slice(0, 16), body.slice(16, 28), body.slice(28));
     }
+    json = await fmbInflate(body, 1);
+  } else if (magic === 'FMB2') {
+    const header = fmbParseHeader(bytes);
+    if (!header.encryption) {
+      if (bytes.length < 16 + 32) throw new Error(FMB_WORDS.damaged);
+      if (!crypto.subtle) throw new Error('Backups need FluidMessages Web opened over HTTPS (or at localhost).');
+      const check = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice(0, -32)));
+      if (check.some((value, index) => value !== bytes[bytes.length - 32 + index])) throw new Error(FMB_WORDS.damaged);
+      json = await fmbInflate(bytes.slice(16, -32), header.compression);
+    } else {
+      if (bytes.length < 44 + 16) throw new Error(FMB_WORDS.damaged);
+      const packed = await fmbOpen(password, bytes.slice(16, 32), bytes.slice(32, 44), bytes.slice(44), header.kdf, bytes.slice(0, 44));
+      json = await fmbInflate(packed, header.compression);
+    }
+  } else if (/^FMB[3-9]$/.test(magic)) {
+    throw new Error(FMB_WORDS.newer);
+  } else {
+    throw new Error(FMB_WORDS.notBackup);
   }
-  const json = await new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  if (json.length > FMB_MAX) throw new Error('This backup is too large.');
-  const archive = JSON.parse(json);
-  if (!archive || archive.version !== 1) throw new Error('This backup is from a newer version of FluidMessages.');
+  let archive;
+  try { archive = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(json)); } catch (error) { throw new Error(FMB_WORDS.damaged); }
+  if (!archive || archive.version !== 1) throw new Error(FMB_WORDS.newer);
   return archive;
 }
 

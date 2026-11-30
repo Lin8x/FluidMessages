@@ -72,6 +72,9 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/quick-setup.js": ("quick-setup.js", "text/javascript"),
          "/running.js": ("running.js", "text/javascript"),
          "/omemo.js": ("omemo.js", "text/javascript"),
+         # Backups (settings.js) load these only when a backup needs them; versions and checksums: vendor/README.md.
+         "/vendor/hash-wasm-argon2.js": ("vendor/hash-wasm-argon2.umd.min.js", "text/javascript"),
+         "/vendor/xz-decompress.js": ("vendor/xz-decompress.min.js", "text/javascript"),
          # The sample inbox's fictional portraits, the phone's own (res/drawable-nodpi/sample_*.webp).
          "/samples/maya.webp": ("samples/maya.webp", "image/webp"), "/samples/jordan.webp": ("samples/jordan.webp", "image/webp"),
          # And the photo in the sample Photo Walk group (sample_lakeside.webp).
@@ -897,7 +900,8 @@ def protocol_settings(db):
     return json.loads(row["content"]) if row else {}
 
 
-CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://lichess.org; "
+# 'wasm-unsafe-eval' lets the page compile WebAssembly (opening Argon2id and xz backups, server/vendor), not run eval().
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://lichess.org; "
        "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 COOKIE, SECURE_COOKIE = "fluid-session", "__Host-fluid-session"
 # Two-step sign-in's "Remember this browser for 30 days": skips the code after the password (auth.Auth.trust_browser).
@@ -1579,11 +1583,18 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"phones": PAIR_REQUESTS.waiting(), "nearby": bool(ANNOUNCER and ANNOUNCER.running)})
             return
         if self.path == "/api/backups":
-            self.reply(200, {"targets": list(cloud_backup.remotes())})
+            # "targets" (ids) is what older phones read; "destinations" adds labels and keep-last-N. Nothing secret.
+            self.reply(200, {"targets": list(cloud_backup.remotes()), "destinations": cloud_backup.describe(),
+                             "keep": cloud_backup.keep()})
             return
-        match = re.fullmatch(r"/api/backups/(onedrive|drive|s3)/latest", self.path)
-        if match:
-            self.backup_transfer(match[1], fetching=True)
+        match = re.fullmatch(r"/api/backups/([a-z0-9]{1,24})/(latest|test)", self.path)
+        if match and match[1] in cloud_backup.TARGETS:
+            if match[2] == "test":
+                # Test connection: lists or asks with HEAD, writes nothing.
+                self.connection.settimeout(195)
+                self.reply(200, cloud_backup.test(match[1]))
+            else:
+                self.backup_transfer(match[1], fetching=True)
             return
         if self.path.startswith("/api/gifs?"):
             query = parse_qs(urlsplit(self.path).query)
@@ -1698,8 +1709,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self):
         if not self.authorize(changing=True):
             return
-        match = re.fullmatch(r"/api/backups/(onedrive|drive|s3)", self.path)
-        if match:
+        match = re.fullmatch(r"/api/backups/([a-z0-9]{1,24})", self.path)
+        if match and match[1] in cloud_backup.TARGETS:
             self.backup_transfer(match[1], fetching=False)
         else:
             self.reply(404, {"error": "Unknown endpoint"})
@@ -1716,8 +1727,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 size = int(self.headers.get("Content-Length", "0"))
                 self.reply(201, cloud_backup.upload(remote, self.rfile, size, self.headers.get("X-Fluid-Backup-Name")))
+        except cloud_backup.Refused as error:
+            # A plain sentence about the file (damaged, too large, from a newer FluidMessages).
+            self.reply(422 if fetching else 400, {"error": str(error)})
         except ValueError:
             self.reply(400, {"error": "Invalid or incomplete backup transfer"})
+        except cloud_backup.Unreachable as error:
+            # Plain words chosen from rclone's or the address's answer; never their own text, which can hold secrets.
+            self.reply(502, {"error": "Backup destination could not be reached. " + str(error)})
         except (subprocess.SubprocessError, FileNotFoundError):
             self.reply(502, {"error": "Backup destination could not be reached"})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
