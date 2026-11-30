@@ -6,6 +6,11 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.57.0 (2026-11-30)
+
+- Settings is easier to find your way around: Privacy and Security are now two pages instead of one long list.
+- A chat's own sounds work like the usual ones: pick from the same list, choose any tone or audio file on your phone, and tap Hear to try them.
+
 ## 0.56.0 (2026-11-29)
 
 - Telegram on your phone, no computer needed: choose This phone when you add Telegram. New one-to-one chats start as Secret Chats (end-to-end encrypted, on this phone only), which you can turn off.
