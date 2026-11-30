@@ -24,7 +24,13 @@ BODY=$(gh release view "$TAG" -R "$REPO" --json body -q .body)
 NOTES=$(TAG="$TAG" REPO="$REPO" ASSETS="$ASSETS" BODY="$BODY" python3 - <<'PY'
 import os, re
 tag, repo = os.environ["TAG"], os.environ["REPO"]
-have = set(os.environ["ASSETS"].split())
+# Older releases only have names with the version in them (FluidMessages-0.40.0.apk): use those when needed.
+version = re.escape(tag.lstrip("v"))
+real = {}
+for name in os.environ["ASSETS"].split():
+    real.setdefault(re.sub("-" + version + r"(?=[-.])", "", name), name)
+    real[name] = name
+have = set(real)
 body = os.environ["BODY"]
 start, end = "<!-- install-buttons -->", "<!-- /install-buttons -->"
 body = re.sub(re.escape(start) + r".*?" + re.escape(end) + r"\s*", "", body, flags=re.S).strip()
@@ -41,11 +47,11 @@ def button(href, image, alt):
     buttons.append(f'<a href="{href}"><img src="{img}{image}" height="56" alt="{alt}"></a>')
 
 apk = first("FluidMessages.apk")
-if apk: button(dl + apk, "get-android.svg", "Get it for Android")
+if apk: button(dl + real[apk], "get-android.svg", "Get it for Android")
 win = first("FluidMessages-Web-Windows.exe", "FluidMessages-Web-Windows.msi")
-if win: button(dl + win, "get-windows.svg", "Get it for Windows")
+if win: button(dl + real[win], "get-windows.svg", "Get it for Windows")
 mac = first("FluidMessages-Web-macOS.dmg")
-if mac: button(dl + mac, "get-mac.svg", "Get it for Mac")
+if mac: button(dl + real[mac], "get-mac.svg", "Get it for Mac")
 lin = first("FluidMessages-Web-Linux-x86_64.AppImage", "FluidMessages-Web-Linux-amd64.deb")
 if lin: button(readme + "linux", "get-linux.svg", "Get it for Linux")
 if apk or win or mac or lin:
@@ -54,7 +60,7 @@ button(readme + "self-hosting", "get-docker.svg", "Run it with Docker")
 
 rows = []
 def row(label, files):
-    links = [f"[{text}]({dl}{name})" for text, name in files if name in have]
+    links = [f"[{text}]({dl}{real[name]})" for text, name in files if name in have]
     if links: rows.append(f"| {label} | {' · '.join(links)} |")
 
 row("Android", [("Most phones", "FluidMessages.apk"), ("Older 32-bit phones", "FluidMessages-armeabi-v7a.apk"),
@@ -65,14 +71,14 @@ row("Mac", [("Apple silicon (.dmg)", "FluidMessages-Web-macOS.dmg"), ("Intel (.d
 row("Linux (x86-64)", [(".deb", "FluidMessages-Web-Linux-amd64.deb"), (".rpm", "FluidMessages-Web-Linux-x86_64.rpm"),
                        ("AppImage", "FluidMessages-Web-Linux-x86_64.AppImage"), ("Flatpak", "FluidMessages-Web-Linux-x86_64.flatpak"),
                        ("Snap", "FluidMessages-Web-Linux-amd64.snap"), (".tar.gz", "FluidMessages-Web-Linux-x86_64.tar.gz")])
-row("Server", [("Without Docker (.zip)", "FluidMessages-Server.zip")])
+row("Server", [("Without Docker (.zip)", first("FluidMessages-Server.zip", "FluidMessages-Web.zip") or "-")])
 
 out = [start, '<p align="center">', " ".join(buttons), "</p>", ""]
 if rows:
     out += ["| Device | Download |", "| --- | --- |", *rows, ""]
 sums = first("SHA256SUMS.txt")
 if sums:
-    out.append(f"Check a download with [SHA256SUMS.txt]({dl}{sums}) ([how](https://github.com/{repo}/blob/main/docs/verify.md)). "
+    out.append(f"Check a download with [SHA256SUMS.txt]({dl}{real[sums]}) ([how](https://github.com/{repo}/blob/main/docs/verify.md)). "
                f"[Every way to install →](https://github.com/{repo}/blob/main/docs/installation.md)")
     out.append("")
 out.append(end)
