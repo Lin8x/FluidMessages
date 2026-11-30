@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: Lin8x.FluidMessagesWeb
-PackageVersion: 0.56.0
+PackageVersion: 0.57.0
 InstallerType: wix
 Scope: user
 InstallModes:
@@ -9,7 +9,7 @@ InstallModes:
 UpgradeBehavior: install
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/Lin8x/FluidMessages/releases/download/v0.56.0/FluidMessages-Web-0.56.0-Windows.msi
-  InstallerSha256: E455601FD54F09F1F89ADF68CA747E6F611765B50798559A5850617BBAC284CB
+  InstallerUrl: https://github.com/Lin8x/FluidMessages/releases/download/v0.57.0/FluidMessages-Web-0.57.0-Windows.msi
+  InstallerSha256: B3BBB722B80A71BA823223A1621EA48DD97AEE37D5C458960C13767A3A3E1FEC
 ManifestType: installer
 ManifestVersion: 1.6.0
