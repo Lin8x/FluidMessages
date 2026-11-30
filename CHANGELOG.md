@@ -6,6 +6,11 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.54.0 (2026-11-29)
+
+- Telegram: sign in through FluidMessages Web and your Telegram chats show in your inbox, with their own color and filter. Telegram isn't an open standard and can change at any time, so it may stop working until an update.
+- The phone's own Telegram connection, with Secret Chats (on by default for new chats), comes in a later update.
+
 ## 0.53.0 (2026-11-29)
 
 - Settings is simpler: a search box finds any setting, five groups instead of eight, and the guides on one Help and guides page.
