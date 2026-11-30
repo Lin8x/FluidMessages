@@ -43,37 +43,54 @@ internal fun FeedbackOptions(prefs: SharedPreferences, motion: Int, openSounds: 
 
 @Composable
 internal fun ToneDropdown(prefs: SharedPreferences, receive: Boolean, motion: Int) {
+    ToneChooser(prefs, receive, motion, if (receive) "Receive chime" else "Outgoing sound", MessageFeedback.selection(prefs, receive)) {
+        prefs.edit().putString(MessageFeedback.toneKey(receive), it).apply()
+    }
+}
+
+/**
+ * One sound choice: Silent, the device default, Fluid's own, or any tone on the device (Android's tone picker, which
+ * also lets you add your own audio file). With [usualLabel], "" means "use the usual sound" (a chat's own sounds,
+ * ChatSounds). Picking one plays it. Used by Settings → Sounds and notifications and by chat details → Sounds.
+ */
+@Composable
+internal fun ToneChooser(prefs: SharedPreferences, receive: Boolean, motion: Int, label: String, initial: String,
+                         usualLabel: String? = null, save: (String) -> Unit) {
     val context = LocalContext.current
-    var tone by remember(receive) { mutableStateOf(MessageFeedback.selection(prefs, receive)) }
+    var tone by remember(receive, initial) { mutableStateOf(initial) }
     var error by remember { mutableStateOf(false) }
-    fun save(choice: String) {
+    fun pick(choice: String) {
         tone = choice
         error = false
-        prefs.edit().putString(MessageFeedback.toneKey(receive), choice).apply()
+        save(choice)
         // A preview of the new choice, at the in-app volume.
-        MessageFeedback.play(context, prefs, choice, receive)
+        if (choice.isEmpty()) MessageFeedback.play(context, prefs, receive) else MessageFeedback.play(context, prefs, choice, receive)
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            save(MessageFeedback.fromPicker(result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)))
+            pick(MessageFeedback.fromPicker(result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)))
         }
     }
-    val choices = listOf(
-        Choice(MessageFeedback.SILENT, "Silent"),
-        Choice(MessageFeedback.DEFAULT, "Device default"),
-        Choice(MessageFeedback.FLUID, if (receive) "Fluid receive chime" else "Fluid send sound"),
-        Choice("picker", "Choose a device tone"),
-    )
-    ThemeDropdown(if (receive) "Receive chime" else "Outgoing sound", tone, choices, motion, fallback = "Selected device tone") {
+    val choices = buildList {
+        if (usualLabel != null) add(Choice("", usualLabel))
+        add(Choice(MessageFeedback.SILENT, "Silent"))
+        add(Choice(MessageFeedback.DEFAULT, "Device default"))
+        add(Choice(MessageFeedback.FLUID, if (receive) "Fluid receive chime" else "Fluid send sound"))
+        add(Choice("picker", "Choose a device tone or file"))
+    }
+    // A tone from the device, or a FluidMessages Web sound (pop, ding…) chosen on a computer, which plays the usual sound here.
+    val fallback = if (tone.startsWith("tone:")) "Selected device tone" else "FluidMessages Web's $tone · the usual sound here"
+    ThemeDropdown(label, tone, choices, motion, fallback = fallback) {
         if (it == "picker") {
+            val current = tone.ifEmpty { MessageFeedback.selection(prefs, receive) }
             val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, if (receive) "Choose receive chime" else "Choose outgoing sound")
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, label)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, MessageFeedback.toneUri(context, tone, receive))
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, MessageFeedback.toneUri(context, current, receive))
             try { picker.launch(intent) } catch (_: ActivityNotFoundException) { error = true }
-        } else save(it)
+        } else pick(it)
     }
     if (error) Text("A device tone picker is unavailable.", color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodySmall)

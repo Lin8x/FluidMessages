@@ -700,13 +700,10 @@ function detailsExtras(key, {block = true} = {}) {
       row.append(checkbox(title, set, () => { toggleChat(address, folder); draw(); }, set ? onDetail : offDetail));
     }
     // This chat's own sounds (look.js chatSound), or the usual ones from Settings → Sounds and notifications.
-    if (typeof setChatSound === 'function') {
-      for (const [receive, label, list] of [[false, 'Sound when you send', SEND_SOUNDS], [true, 'Sound for new messages', RECEIVE_SOUNDS]]) {
-        const own = chatSound(address, receive) || '';
-        row.append(lookChoice(label, own, [['', 'The usual sound'], ...list], (value) => {
-          setChatSound(address, receive, value);
-          if (value) playTone(receive, value);
-        }));
+    // The same picker and Play button as Settings → Sounds and notifications (notify.js soundPicker).
+    if (typeof setChatSound === 'function' && typeof soundPicker === 'function') {
+      for (const [receive, label, list] of [[false, 'Send sound', SEND_SOUNDS], [true, 'Receive sound', RECEIVE_SOUNDS]]) {
+        row.append(soundPicker(label, receive, list, chatSound(address, receive) || '', (value) => setChatSound(address, receive, value)));
       }
     }
     const hide = typeof privateDetailsButton === 'function' ? privateDetailsButton(address) : null;

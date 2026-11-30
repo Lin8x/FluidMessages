@@ -161,14 +161,23 @@ if ('serviceWorker' in navigator) {
 
 // Settings → Sounds and notifications
 
-function soundPicker(label, receive, options) {
+/**
+ * A sound choice with a Play button. Settings → Sounds and notifications saves the usual sounds; a chat's details pass
+ * [own] (its value, '' for the usual sound) and [save] for that chat's own sounds (chats.js).
+ */
+function soundPicker(label, receive, options, own, save) {
   const key = receive ? 'receiveSound' : 'sendSound';
-  const wrap = lookChoice(label, webLook[key] || 'fluid', options, (value) => { saveWebLook({...webLook, [key]: value}, true); playTone(receive, value); });
+  const usual = () => webLook[key] || 'fluid';
+  const choices = save ? [['', 'The usual sound'], ...options] : options;
+  const wrap = lookChoice(label, save ? own : usual(), choices, (value) => {
+    if (save) save(value); else saveWebLook({...webLook, [key]: value}, true);
+    playTone(receive, value || usual());
+  });
   const play = element('button', 'Play', 'quiet');
   play.type = 'button';
   play.setAttribute('aria-label', 'Play the ' + label.toLowerCase());
   play.addEventListener('click', () => {
-    const choice = wrap.querySelector('select').value;
+    const choice = wrap.querySelector('select').value || usual();
     if (choice === 'silent') { play.textContent = 'Silent'; setTimeout(() => { play.textContent = 'Play'; }, 1200); return; }
     playTone(receive, choice);
   });

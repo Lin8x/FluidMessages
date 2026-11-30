@@ -491,7 +491,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "setup" -> { if (setupStep > 0) onboarding(setupStep - 1); else finish(); }
             case "sampleChat" -> sampleInbox();
             case "texting" -> { if (textingBack != null) textingBack.run(); else super.onBackPressed(); }
-            case "contact", "chatAppearance", "decoy" -> contactBack.run();
+            case "contact", "chatAppearance", "chatSounds", "decoy" -> contactBack.run();
             case "contactEditor", "webContacts" -> { if (contactEditorBack != null) contactEditorBack.run(); else phone(); }
             case "sample" -> inbox();
             case "theme", "backups", "messaging", "about", "protocols", "privacy", "reset", "calls", "gifs", "payments", "sounds" -> settings();
@@ -3404,12 +3404,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private static final String[] TONE_VALUES = {"", MessageFeedback.FLUID, MessageFeedback.DEFAULT, MessageFeedback.SILENT};
-    private static final String[] TONE_LABELS = {"The usual sound", "Fluid", "Your phone's default", "Silent"};
+    private static final String[] TONE_LABELS = {"The usual sound", "Fluid", "Device default", "Silent"};
 
     private static String toneLabel(String value) {
         if (value == null || value.isEmpty()) return "Usual";
         for (int i = 1; i < TONE_VALUES.length; i++) if (TONE_VALUES[i].equals(value)) return TONE_LABELS[i];
-        return ChatSounds.playable(value) ? "A phone tone" : "FluidMessages Web's " + value;
+        return ChatSounds.playable(value) ? "A device tone" : "FluidMessages Web's " + value;
     }
 
     private String chatSoundsLabel(String key) {
@@ -3418,19 +3418,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         return "Sending: " + toneLabel(own.getSend()) + " · New messages: " + toneLabel(own.getReceive());
     }
 
-    /** Chat details → Sounds: this chat's own send and new-message sounds, or the usual ones (ChatSounds). */
+    /** Chat details → Sounds: this chat's own send and new-message sounds, or the usual ones (ChatSounds, ChatSoundsPage). */
     private void chatSounds(String key, Runnable back) {
-        SecurityDialogs.options(this, prefs, "Sounds for this chat", "Pick which sound to change. The usual sounds are in "
-            + "Settings → Sounds and notifications.", List.of("When you send", "New messages"), which -> {
-            boolean receive = which == 1;
-            SecurityDialogs.options(this, prefs, receive ? "New messages" : "When you send", "", Arrays.asList(TONE_LABELS), pick -> {
-                var own = ChatSounds.read(prefs, key);
-                String value = TONE_VALUES[pick].isEmpty() ? null : TONE_VALUES[pick];
-                ChatSounds.write(prefs, key, receive ? new ChatSounds.Choice(own.getSend(), value) : new ChatSounds.Choice(value, own.getReceive()));
-                if (value != null) MessageFeedback.play(this, prefs, value, receive);
-                back.run();
-            });
-        });
+        render("chatSounds");
+        contactBack = back;
+        heading("Sounds for this chat", "Back", back);
+        ChatSoundsPage.mount(root, prefs, key, this::soundsSettings);
     }
 
     private void contactDetails(String key, String original, Runnable done) {
