@@ -96,13 +96,13 @@ PREFS += WEB_SWITCHES
 # Settings → Accounts → IRC: call and meeting-link buttons in IRC chats. Off unless turned on, since many channels ban
 # call and meeting links.
 OFF_PREFS = ("ircCalls",)
-# Settings → Privacy and security → Remove tracking from links (link-cleaner.js). Off until turned on.
+# Settings → Privacy → Remove tracking from links (link-cleaner.js). Off until turned on.
 OFF_PREFS += ("cleanLinks",)
 # Whether the Communities page has shown, once, after the first IRC, Matrix, or XMPP account (welcome.js). Off until then.
 OFF_PREFS += ("communitiesIntroSeen",)
 # Whether "What is Tor?" has shown, once, the first time Connect through Tor is turned on (tor.js). Off until then.
 OFF_PREFS += ("torIntroSeen",)
-# Settings → Privacy and security → Only send encrypted messages (quick_setup.py). Off unless turned on.
+# Settings → Security → Only send encrypted messages (quick_setup.py). Off unless turned on.
 OFF_PREFS += (quick_setup.PREF,)
 # Messages → Communities' sort order, and Settings → Messaging → Inbox filters: which filters the inbox filter menu
 # shows, in order. A hidden filter is kept with a "-" in front, so its place survives turning it back on.
@@ -561,7 +561,7 @@ def web_prefs(db):
         prefs["meetings"] = clean_meetings(stored["meetings"])
     except (KeyError, ValueError):
         prefs["meetings"] = default_meetings()
-    # Settings → Privacy and security → Requests and spam.
+    # Settings → Privacy → Requests and spam.
     prefs.update(message_requests.read_prefs(stored))
     return prefs
 
@@ -751,7 +751,7 @@ def erase_files(ids):
 
 
 def erase_everything():
-    """Settings → Privacy and security → Erase everything on this server. Deletes this server's messages, chats,
+    """Settings → Security → Erase everything on this server. Deletes this server's messages, chats,
     the phone's queued texts, chat accounts and their passwords, settings, pairing tokens, sessions, and the web
     password, then starts over as a new install, so the first-run welcome appears. FLUID_TOKEN, Docker Compose
     accounts, the server's protocol config file, and rclone's cloud destinations are the server admin's and stay."""
@@ -845,7 +845,7 @@ def connect():
 
 
 def load_tor(db):
-    """Settings → Privacy and security → Connect through Tor (tor_route), off by default. FLUID_TOR_PROXY sets the first
+    """Settings → Security → Connect through Tor (tor_route), off by default. FLUID_TOR_PROXY sets the first
     proxy address, such as tor:9050 next to a Tor container."""
     row = db.execute("SELECT value FROM protocol_state WHERE key='tor'").fetchone()
     stored = json.loads(row[0]) if row else {}
@@ -1448,7 +1448,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "private/move":
                 address = privacy.clean_address(data.get("address"))
                 if not exists:
-                    raise auth.Refused(409, "Set up the private folder first, in Settings → Privacy and security")
+                    raise auth.Refused(409, "Set up the private folder first, in Settings → Privacy")
                 current = privacy.private_addresses(db)
                 if data.get("private") is True:
                     privacy.save_private(db, current + [address])
@@ -1459,7 +1459,7 @@ class Handler(BaseHTTPRequestHandler):
                 response = self.privacy_status(db)
             elif path in ("private/services", "private/close-code"):
                 if not exists:
-                    raise auth.Refused(409, "Set up the private folder first, in Settings → Privacy and security")
+                    raise auth.Refused(409, "Set up the private folder first, in Settings → Privacy")
                 if not self.private_open:
                     raise auth.Refused(403, "Open the private folder first")
                 if path == "private/services":
@@ -1478,7 +1478,7 @@ class Handler(BaseHTTPRequestHandler):
                 response = self.privacy_status(db)
             elif path == "quick-hide":
                 if not exists:
-                    raise auth.Refused(409, "Set up the private folder first, in Settings → Privacy and security")
+                    raise auth.Refused(409, "Set up the private folder first, in Settings → Privacy")
                 authority.set_session_flags(db, self.session_key, decoy=True, private_open=False)
                 response = {"ok": True}
             elif path in ("decoy", "decoy/off"):
@@ -2077,9 +2077,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/protocols/servers/spaces":
                 return gateway.spaces(data)
             if self.path == "/api/protocols/browse":
-                # Settings → Privacy and security → Server directory searches, off: nothing is asked of the server.
+                # Settings → Privacy → Server directory searches, off: nothing is asked of the server.
                 if web_prefs(db).get("directorySearch") is False:
-                    raise ValueError("Server directory searches are off in Settings → Privacy and security. You can still join by name.")
+                    raise ValueError("Server directory searches are off in Settings → Privacy. You can still join by name.")
                 return gateway.browse(data)
             if self.path == "/api/protocols/join":
                 return gateway.join(db, data)

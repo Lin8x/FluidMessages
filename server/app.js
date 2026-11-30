@@ -1539,7 +1539,7 @@ get('schedule').addEventListener('submit', async (event) => {
     return;
   }
   draft = typed.text;
-  // Remove tracking from links (Settings → Privacy and security, link-cleaner.js), when it's on.
+  // Remove tracking from links (Settings → Privacy, link-cleaner.js), when it's on.
   if (prefs.cleanLinks && typeof cleanLinks === 'function') draft = cleanLinks(draft);
   sendLiteral = !!typed.literal;
   // A chosen effect rides along with the next message: "words\n(sent with Confetti 🎉)".

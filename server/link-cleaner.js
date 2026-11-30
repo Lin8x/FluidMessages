@@ -1,5 +1,5 @@
 'use strict';
-// Remove tracking from links (Settings → Privacy and security, off by default): links in messages you send lose the
+// Remove tracking from links (Settings → Privacy, off by default): links in messages you send lose the
 // parameters that only exist to track who clicked, like utm_source or fbclid. The same rules as the phone
 // (LinkCleaner.kt); both are checked against app/src/test/resources/link-clean-vectors.json.
 const LINK_NAMES = new Set(['fbclid', 'gclid', 'gclsrc', 'dclid', 'gbraid', 'wbraid', 'msclkid', 'mc_cid', 'mc_eid', 'igshid', 'igsh',

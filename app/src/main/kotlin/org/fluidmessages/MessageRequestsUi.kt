@@ -66,7 +66,7 @@ internal fun RequestBanner(bar: RequestBar, palette: Palette) {
     }
 }
 
-/** Settings → Privacy and security → Requests and spam. Shared with FluidMessages Web through the merge. */
+/** Settings → Privacy → Requests and spam. Shared with FluidMessages Web through the merge. */
 internal object RequestSettingsPage {
     @JvmStatic
     fun mount(root: LinearLayout, prefs: SharedPreferences, changed: Runnable) {

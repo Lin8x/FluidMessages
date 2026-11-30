@@ -1,4 +1,4 @@
-"""Only send encrypted messages (Settings → Privacy and security, and Quick setup in quick-setup.js).
+"""Only send encrypted messages (Settings → Security, and Quick setup in quick-setup.js).
 
 Off unless turned on. While it's on, FluidMessages Web refuses to send in a chat that can't be end-to-end encrypted
 right now, with the same words the composer shows (quick-setup.js quickRefusal). Receiving and reading never change.

@@ -1504,11 +1504,11 @@ function showWelcome({at = 0} = {}) {
         {icon: 'phone', title: 'Two-step sign-in', line: 'After the password, a code from an app on your phone. Set up with your password'},
         {icon: 'laptop', title: 'The computer it runs on', line: 'Opens there without a password, or turn that off'},
         {icon: 'lock', title: 'Chat codes', line: 'Hide a chat until its code is entered. A chat’s Details'},
-        {icon: 'onion', title: 'Hide where you connect from', line: 'Connect through Tor: Settings → Privacy and security'}])]},
+        {icon: 'onion', title: 'Hide where you connect from', line: 'Connect through Tor: Settings → Security'}])]},
     {title: 'Disappearing messages', subtitle: 'Messages can remove themselves after a while, and the chat notes each change.',
       body: (flow) => [disappearingShowcase(flow), guideTips([
         {icon: 'timer', title: 'For one chat', line: 'A chat’s Details → Disappearing messages'},
-        {icon: 'optional', title: 'For every chat', line: 'Settings → Privacy and security'},
+        {icon: 'optional', title: 'For every chat', line: 'Settings → Privacy'},
         {icon: 'chat', title: 'Changes show in the chat', line: 'A small notice when the timer or encryption changes, for everyone in it'}])]},
     {title: 'More than text', subtitle: 'Polls, events, games, money, and more, right in a chat.',
       body: (flow) => [extrasShowcase(flow), guideTips([

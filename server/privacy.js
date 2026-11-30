@@ -3,7 +3,7 @@
 // decoy mode, and the emergency erase passcode, adapted to a browser. The server does the hiding (privacy.py):
 // until this session opens the private folder, its chats never reach this page, and a decoy session only ever
 // gets pretend chats. This file draws the inbox filter's Private folder and Quick hide, the passcode prompts in the
-// chat list, the Move to private folder choices, and the three pages in Settings → Privacy and security.
+// chat list, the Move to private folder choices, and the three pages in Settings → Privacy.
 // Loaded after settings.js; uses the helpers in app.js, companion.js, chats.js, and settings.js.
 
 const PRIVATE_FOLDER = 'Private folder';
@@ -21,7 +21,7 @@ SETTINGS_SUBPAGES.push(
   {id: 'private-services', icon: 'folder', title: 'Hide whole services', parent: 'private-folder', page: (settings, context) => privateServicesPage(context)},
   {id: 'decoy-mode', icon: 'mask', title: 'Decoy mode', parent: 'privacy', page: (settings, context) => decoyModePage(context)},
   {id: 'decoy-allowed', icon: 'mask', title: 'Real chats in decoy mode', parent: 'decoy-mode', page: (settings, context) => decoyAllowedPage(context)},
-  {id: 'emergency-erase', icon: 'alarm', title: 'Emergency erase passcode', parent: 'privacy', page: (settings, context) => emergencyPage(context)});
+  {id: 'emergency-erase', icon: 'alarm', title: 'Emergency erase passcode', parent: 'security', page: (settings, context) => emergencyPage(context)});
 
 let privacyStatus = null;
 let privacySession = -1;
@@ -399,7 +399,7 @@ function privateDetailsButton(address) {
   return button;
 }
 
-// Settings → Privacy and security
+// Settings → Privacy
 
 function statusLine() {
   const line = element('p', '', 'muted');
@@ -408,18 +408,20 @@ function statusLine() {
 }
 
 /** The phone's groups on Privacy and security: Protect the app, and Keep things private (left out in decoy mode). */
-async function privacySections() {
+/** Security's Protect the app ([part] 'protect') and Privacy's Keep things private ('keep'); both without [part]. */
+async function privacySections(part) {
   const status = await loadPrivacy();
   const protect = settingsCard('Protect the app');
   protect.append(settingsLink('emergency-erase', status.distress.set ? 'On · change or turn off'
     : 'A second passcode that erases everything if you’re ever forced to unlock'));
-  if (!status.private) return [protect];
+  if (part === 'protect') return [protect];
+  if (!status.private) return part === 'keep' ? [] : [protect];
   // In decoy mode these stay out of sight, so someone looking can't tell anything is hidden.
   const keep = settingsCard('Keep things private');
   keep.append(settingsLink('private-folder', status.private.set ? 'Set up · open from the inbox filter'
     : 'Keep chats out of your inbox, behind a passcode'),
   settingsLink('decoy-mode', (status.decoy.set ? 'On · ' : '') + 'If someone else is using your browser, show only pretend chats'));
-  return [protect, keep];
+  return part === 'keep' ? [keep] : [protect, keep];
 }
 
 /** A new passcode typed twice, as on the phone (SecurityDialogs.code). */

@@ -71,7 +71,7 @@ internal object ServersScreen {
     fun browse(root: LinearLayout, prefs: SharedPreferences, account: JSONObject, opened: BiConsumer<String, String>) =
         mountView(root, prefs) {
             when {
-                // Settings → Privacy and security → Server directory searches, off: nothing is asked of the server.
+                // Settings → Privacy → Server directory searches, off: nothing is asked of the server.
                 !LinkCleaner.directorySearch(prefs) -> DirectoryOff()
                 onPhone(account) -> PhoneIrcBrowse(prefs, account, opened)
                 else -> Browse(prefs, account, opened)
@@ -596,7 +596,7 @@ private fun PhoneIrcBrowse(prefs: SharedPreferences, account: JSONObject, opened
 /** Browse, while Server directory searches is off (LinkCleaner.DIRECTORY_SEARCH). */
 @Composable
 private fun DirectoryOff() {
-    Text("Server directory searches are off in Settings → Privacy and security, so this server isn't asked for its public rooms. "
+    Text("Server directory searches are off in Settings → Privacy, so this server isn't asked for its public rooms. "
         + "You can still join one by name.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyLarge)
 }

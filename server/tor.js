@@ -1,5 +1,5 @@
 'use strict';
-// Settings → Privacy and security → Connect through Tor (tor_route.py), like the phone's (TorSettingsPage). Off by
+// Settings → Security → Connect through Tor (tor_route.py), like the phone's (TorSettingsPage). Off by
 // default. The first time it's turned on, "What is Tor?" (below) comes first; then the warning shows in place, and
 // Turn on waits for "I understand".
 
@@ -102,7 +102,7 @@ async function torSettingsPage() {
   return [card, what];
 }
 
-SETTINGS_SUBPAGES.push({id: 'tor', icon: 'privacy', title: 'Connect through Tor', parent: 'privacy', page: () => torSettingsPage()});
+SETTINGS_SUBPAGES.push({id: 'tor', icon: 'security', title: 'Connect through Tor', parent: 'security', page: () => torSettingsPage()});
 
 // "What is Tor?", like the phone's (TorIntro.kt), in the style of the service guides (account-setup.js): a picture,
 // what it is, who it's for, what it doesn't do, the downsides, and numbered steps. It shows the first time Connect
@@ -124,7 +124,7 @@ const TOR_INTRO = {
   downsides: ['It’s slower. Messages and pictures take longer.', 'The connection sometimes drops and has to start again.',
     'Some servers block Tor, so a chat there may not connect.'],
   stepsTitle: 'How it works here',
-  steps: ['Turn on Connect through Tor for every chat service in Settings → Privacy and security.',
+  steps: ['Turn on Connect through Tor for every chat service in Settings → Security.',
     'Or turn it on for only some chats: each chat’s details have their own Connect through Tor switch.',
     'Chats that go through Tor show a small onion next to their name.'],
   again: 'See this again any time in Settings → Help → What is Tor?',

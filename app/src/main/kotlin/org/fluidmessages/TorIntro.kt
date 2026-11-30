@@ -59,7 +59,7 @@ internal object TorIntro {
         "Some servers block Tor, so a chat there may not connect.")
     const val STEPS_TITLE = "How it works here"
     val steps = listOf(
-        "Turn on Connect through Tor for every chat service in Settings → Privacy and security.",
+        "Turn on Connect through Tor for every chat service in Settings → Security.",
         "Or turn it on for only some chats: each chat’s details have their own Connect through Tor switch.",
         "Chats that go through Tor show a small onion next to their name.")
     const val AGAIN = "See this again any time in Settings → Help → What is Tor?"

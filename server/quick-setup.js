@@ -1,5 +1,5 @@
 'use strict';
-// Settings → Privacy and security → Quick setup, like the phone's (QuickSetup.kt, QuickSetupPage.kt): a few named
+// Settings → Privacy → Quick setup, like the phone's (QuickSetup.kt, QuickSetupPage.kt): a few named
 // choices that set this web app's existing settings at once, each saying who it's for and what it doesn't protect.
 // The choice shown is worked out by comparing the settings with each choice, so changing one by hand shows Custom.
 // Also "Only send encrypted messages" in the composer (quick_setup.py refuses on the server too), and a one-line
@@ -281,13 +281,7 @@ for (const id of ['privacy', 'accounts', 'ways']) {
     const cards = await base(settings, context);
     const extra = [await quickSetupRow()];
     if (id === 'privacy') {
-      // Only send encrypted messages, beside the other Messages switches.
-      const card = settingsCard('Sending');
-      card.append(checkbox('Only send encrypted messages', prefs.encryptedOnly === true, async (value) => {
-        try { companionSettings = await api('settings', {prefs: {encryptedOnly: value}}); prefs = {...prefs, encryptedOnly: value}; updateCallButtons(); }
-        catch (error) { showError(error); }
-      }, 'Sending is off in chats that can’t be encrypted right now, like IRC, Email, or texts from this browser. You can still read everything.'));
-      extra.push(card);
+      // Only send encrypted messages is on Security now (settings.js securityPage).
     } else if (prefs.encryptedOnly === true) {
       const marks = QUICK_SERVICES.map((protocol) => (labels[protocol] || protocol) + ': ' + quickServiceMark(true, protocol)).join(' · ');
       extra.push(Object.assign(element('p', 'Only send encrypted messages is on. ' + marks + '.', 'notice'), {id: 'quick-service-marks'}));

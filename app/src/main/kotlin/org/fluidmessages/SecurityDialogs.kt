@@ -427,7 +427,7 @@ object SecurityDialogs {
             TextButton(onClick = {
                 val value = key.trim()
                 if (on && value.isNotEmpty() && value.length < 12) { problem = "Use a key of at least 12 characters"; return@TextButton }
-                if (on && value.isEmpty() && !hasDefaultKey) { problem = "Add a key, or set a default encryption key in Privacy and security"; return@TextButton }
+                if (on && value.isEmpty() && !hasDefaultKey) { problem = "Add a key, or set a default encryption key in Settings → Security → Encryption"; return@TextButton }
                 setChoice.accept(selected)
                 if (value != ownKey) { if (value.isEmpty()) removeKey.run() else saveKey.accept(value) }
                 dismiss()

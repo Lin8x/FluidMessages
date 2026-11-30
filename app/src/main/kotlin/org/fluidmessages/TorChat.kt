@@ -40,7 +40,7 @@ import org.json.JSONObject
  *
  * Tor routes per connection, not per chat: one IRC network, one Matrix or XMPP account, one email account. So the
  * switch changes that connection (TorRoute.choose on this phone, /api/tor/connection on FluidMessages Web), and says
- * so: "Also applies to other chats on <server>". It starts out matching Settings → Privacy and security → Connect
+ * so: "Also applies to other chats on <server>". It starts out matching Settings → Privacy → Connect
  * through Tor, which stays the choice for every connection without one of its own.
  */
 internal object TorChat {

@@ -18,7 +18,7 @@ import java.security.SecureRandom
 object DecoyStories {
     private const val GENERATED = "generated"
     const val CONTACT_NAMES = "decoyContactNames"
-    /** Settings → Privacy and security → Decoy mode → Always open in decoy mode (MainActivity.openInDecoy). */
+    /** Settings → Privacy → Decoy mode → Always open in decoy mode (MainActivity.openInDecoy). */
     const val OPEN_IN_DECOY = "decoyOnOpen"
 
     @JvmStatic

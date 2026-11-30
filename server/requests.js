@@ -254,7 +254,7 @@ function requestBanner(conversation, key) {
   conversation.prepend(box);
 }
 
-// Settings → Privacy and security → Requests and spam
+// Settings → Privacy → Requests and spam
 
 function requestSettingsLink() {
   const card = settingsCard('Requests and spam');

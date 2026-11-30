@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Settings → Privacy and security → Connect through Tor (TorRoute). Off by default. The first time it's turned on,
+ * Settings → Security → Connect through Tor (TorRoute). Off by default. The first time it's turned on,
  * "What is Tor?" (TorIntro) fills the page first; then the warning opens in place, and "Turn on" stays off until
  * "I understand" is on, like the battery notice in AccountsScreen. Tor runs inside FluidMessages (BuiltInTor) unless
  * "Use the Orbot app instead" is on.

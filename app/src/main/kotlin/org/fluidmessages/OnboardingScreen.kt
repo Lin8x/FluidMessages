@@ -129,10 +129,10 @@ object OnboardingScreen {
                                 item { PrivacyToolsIllustration(appearance.speed) }
                                 item {
                                     Tips(listOf(
-                                        Tip(TipIcon.FINGER, "App lock", "Settings → Privacy and security"),
+                                        Tip(TipIcon.FINGER, "App lock", "Settings → Security"),
                                         Tip(TipIcon.LOCK, "Lock or hide a chat", "A chat’s ⋯ menu → Lock this chat, or Move to private folder"),
                                         Tip(TipIcon.MASK, "Decoy mode", "Shows pretend chats if someone else has your phone"),
-                                        Tip(TipIcon.ONION, "Hide where you connect from", "Connect through Tor: Settings → Privacy and security")), appearance.speed)
+                                        Tip(TipIcon.ONION, "Hide where you connect from", "Connect through Tor: Settings → Security")), appearance.speed)
                                 }
                             }
                             "disappear" -> {
@@ -141,7 +141,7 @@ object OnboardingScreen {
                                 item {
                                     Tips(listOf(
                                         Tip(TipIcon.TIMER, "For one chat", "A chat’s ⋯ menu → Disappearing messages"),
-                                        Tip(TipIcon.OPTIONAL, "For every chat", "Settings → Privacy and security"),
+                                        Tip(TipIcon.OPTIONAL, "For every chat", "Settings → Privacy"),
                                         Tip(TipIcon.CHAT, "Older messages stay", "Only new messages disappear"),
                                         Tip(TipIcon.PEOPLE, "They’re told", "Changing the timer or encryption sends a short note. Turn it off with Announce chat setting changes")), appearance.speed)
                                 }

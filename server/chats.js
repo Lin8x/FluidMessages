@@ -37,7 +37,7 @@ function inFolder(address, key) { return chatFolders()[key].includes(address); }
 function chatMuted(address) { return chatMuteEnds(address) !== null || inFolder(address, 'blocked'); }
 function chatLocked(key) { return !!chatLockKey(key); }
 
-// Lock every chat of one kind, as on the phone (Settings → Privacy and security → Chat locks): one code for all texts,
+// Lock every chat of one kind, as on the phone (Settings → Security → Chat locks): one code for all texts,
 // or all Matrix, XMPP, Email, IRC, or Telegram chats, kept with the chat codes as "service:<kind>". A chat's own code comes first.
 const LOCK_KINDS = [['sms', 'All texts'], ['matrix', 'All Matrix chats'], ['xmpp', 'All XMPP chats'], ['email', 'All Email chats'], ['irc', 'All IRC chats'],
   ['telegram', 'All Telegram chats']];
@@ -578,7 +578,7 @@ function lockSection(address, key = '') {
     title: 'Chat lock',
     label: 'Chat lock',
     on: 'On. This chat asks you to unlock it before it opens, and its preview is hidden in the inbox and search.',
-    off: kind ? 'This chat is locked with ' + kind[1].toLowerCase() + ' (Settings → Privacy and security → Chat locks). '
+    off: kind ? 'This chat is locked with ' + kind[1].toLowerCase() + ' (Settings → Security → Chat locks). '
       + 'Turn this on to give it a lock of its own.' : 'Off. Turn it on to hide this chat’s preview and ask before it opens.',
     wrong: 'That isn’t this chat’s code.',
     saved: () => { if (address === threadAddress(active || '')) unlockedAddress = address; showMessages(true); },

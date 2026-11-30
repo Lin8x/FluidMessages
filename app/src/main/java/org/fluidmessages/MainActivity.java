@@ -443,7 +443,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     /**
-     * Settings → Privacy and security → Decoy mode → Always open in decoy mode: after leaving the app, and on a fresh
+     * Settings → Privacy → Decoy mode → Always open in decoy mode: after leaving the app, and on a fresh
      * start, FluidMessages opens on the decoy inbox. The real one comes back the usual way: hold the Messages title and
      * enter the private folder passcode, or type the passcode into search. Returns whether decoy mode just started.
      */
@@ -494,7 +494,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "contact", "chatAppearance", "chatSounds", "decoy" -> contactBack.run();
             case "contactEditor", "webContacts" -> { if (contactEditorBack != null) contactEditorBack.run(); else phone(); }
             case "sample" -> inbox();
-            case "theme", "backups", "messaging", "about", "protocols", "privacy", "reset", "calls", "gifs", "payments", "sounds" -> settings();
+            case "theme", "backups", "messaging", "about", "protocols", "privacy", "security", "reset", "calls", "gifs", "payments", "sounds" -> settings();
             case "communities-intro" -> helpGuides();
             case "battery", "helpGuides", "running" -> settings();
             // The guides open from Help and guides.
@@ -502,7 +502,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "disguise" -> privacySettings();
             case "recording", "meetingLinks" -> callsSettings();
             case "recordings" -> recordingSettings();
-            case "locks", "hiddenChats", "decoyMode", "encryption", "requestsSettings", "tor", "quickSetup" -> privacySettings();
+            case "hiddenChats", "decoyMode", "requestsSettings", "quickSetup" -> privacySettings();
+            case "locks", "encryption", "tor" -> securitySettings();
             case "requestConfirm" -> requestBack.run();
             case "phone" -> inbox();
             case "samplePhone" -> sampleInbox();
@@ -4152,21 +4153,18 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         DecoyEditor.mount(root, prefs, name, () -> { invalidateRows(); back.run(); });
     }
 
-    /** Privacy and security, grouped into a few clear pages instead of one long list. */
+    /**
+     * Settings → Privacy: who sees what. Quick setup, hiding chats (private folder, decoy mode, app icon), requests and
+     * spam, disappearing messages, and what typing and links give away. Locks, encryption, and Tor are on Security.
+     */
     private void privacySettings() {
         render("privacy");
-        heading("Privacy and security", "Back", this::settings);
-        boolean locked = prefs.getBoolean("lock", false);
+        heading("Privacy", "Settings", this::settings);
         boolean decoy = Privacy.decoyMode(prefs);
         List<SettingsSection> sections = new ArrayList<>();
         // Quick setup (QuickSetup): a few settings at once, for people who don't want to learn every switch.
         sections.add(new SettingsSection("Quick setup", List.of(action(QuickSetup.label(prefs),
             "Pick what fits you. Each choice says who it's for and what it doesn't protect.", this::quickSetup))));
-        sections.add(new SettingsSection("Protect the app", List.of(
-            toggleRow("App lock", "Ask for your fingerprint, face, or screen lock to open FluidMessages", locked, () -> toggleLock(locked)),
-            action("Chat locks", lockSummary(), this::locksSettings),
-            action("Emergency erase passcode", Privacy.hasCode(prefs, DISTRESS) ? "On · change or turn off"
-                : "A second passcode that erases everything if you're ever forced to unlock", this::chooseDistress))));
         List<SettingsAction> tools = new ArrayList<>();
         // In decoy mode these stay out of sight, so someone looking can't tell anything is hidden.
         if (!decoy) {
@@ -4177,13 +4175,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             tools.add(action("App icon and name", Disguises.current(prefs).isEmpty() ? "FluidMessages · look like an everyday app instead"
                 : "Shows as " + Disguises.label(Disguises.current(prefs)), this::disguiseSettings));
         }
-        if (!tools.isEmpty()) sections.add(new SettingsSection("Keep things private", tools));
         var asks = MessageRequests.settings(prefs);
-        sections.add(new SettingsSection("Requests and spam", List.of(action("Requests and spam",
+        tools.add(action("Requests and spam",
             "Unknown texts " + (asks.getTexts() ? "filtered" : "in the inbox") + " · chat services " + (asks.getChats() ? "filtered" : "in the inbox")
-                + " · automated senders", this::requestSettings))));
+                + " · automated senders", this::requestSettings));
+        sections.add(new SettingsSection("Who sees your chats", tools));
         sections.add(new SettingsSection("Messages", List.of(
-            action("Encryption", "Scramble messages so only you and the other person can read them. You both type the same key first.", this::encryptionSettings),
             action("Disappearing messages", "Default: " + Disappearing.label(Disappearing.globalSeconds(prefs)),
                 () -> SecurityDialogs.disappearing(this, prefs, "Default timer", Disappearing.globalSeconds(prefs), null, seconds -> {
                     Disappearing.setGlobal(prefs, seconds);
@@ -4195,18 +4192,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 + "so the other person knows. Off: the setting still changes, nothing is sent", prefs.getBoolean(ANNOUNCE_SETTINGS, true), () -> {
                     prefs.edit().putBoolean(ANNOUNCE_SETTINGS, !prefs.getBoolean(ANNOUNCE_SETTINGS, true)).apply();
                     privacySettings();
-                }),
-            toggleRow("Only send encrypted messages", "Sending is off in chats that can't be encrypted right now, like IRC or plain "
-                + "texts. You can still read everything.", QuickSetup.encryptedOnly(prefs), () -> {
-                    prefs.edit().putBoolean(QuickSetup.ENCRYPTED_ONLY, !QuickSetup.encryptedOnly(prefs)).apply();
-                    privacySettings();
                 }))));
-        sections.add(new SettingsSection("Typing", List.of(toggleRow("Private keyboard",
-            "Ask your keyboard not to learn or remember what you type in FluidMessages.", PrivateKeyboard.enabled(prefs), () -> {
-                prefs.edit().putBoolean(PrivateKeyboard.PREF, !PrivateKeyboard.enabled(prefs)).apply();
-                privacySettings();
-            }))));
-        sections.add(new SettingsSection("Links and network", List.of(
+        sections.add(new SettingsSection("Typing and links", List.of(
+            toggleRow("Private keyboard", "Ask your keyboard not to learn or remember what you type in FluidMessages.",
+                PrivateKeyboard.enabled(prefs), () -> {
+                    prefs.edit().putBoolean(PrivateKeyboard.PREF, !PrivateKeyboard.enabled(prefs)).apply();
+                    privacySettings();
+                }),
             toggleRow("Remove tracking from links", "Links you send lose the parts that only track who clicked, like "
                 + "utm_source or fbclid. The page they open stays the same.", LinkCleaner.enabled(prefs), () -> {
                     prefs.edit().putBoolean(LinkCleaner.PREF, !LinkCleaner.enabled(prefs)).apply();
@@ -4216,32 +4208,53 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 + "Off: nothing is asked, and you join by name.", LinkCleaner.directorySearch(prefs), () -> {
                     prefs.edit().putBoolean(LinkCleaner.DIRECTORY_SEARCH, !LinkCleaner.directorySearch(prefs)).apply();
                     privacySettings();
-                }),
-            action("Connect through Tor", TorSettingsPage.summary(prefs), this::torSettings),
-            new SettingsAction("Blending in", "Every connection this app makes looks like an ordinary phone browser, with no "
-                + "app name, language, or device details, and background checks don't run on a fixed schedule. Drafts "
-                + "never leave this phone.", () -> {}, true, null))));
+                }))));
         SettingsPages.mount(root, prefs, sections);
     }
 
-    /** Settings → Privacy and security → Quick setup (QuickSetupPage), also opened from Accounts, Chat services, and a chat. */
+    /** Settings → Security: what keeps the app and your messages locked: app and chat locks, emergency erase, encryption, and Tor. */
+    private void securitySettings() {
+        render("security");
+        heading("Security", "Settings", this::settings);
+        boolean locked = prefs.getBoolean("lock", false);
+        SettingsPages.mount(root, prefs, List.of(
+            new SettingsSection("Protect the app", List.of(
+                toggleRow("App lock", "Ask for your fingerprint, face, or screen lock to open FluidMessages", locked, () -> toggleLock(locked)),
+                action("Chat locks", lockSummary(), this::locksSettings),
+                action("Emergency erase passcode", Privacy.hasCode(prefs, DISTRESS) ? "On · change or turn off"
+                    : "A second passcode that erases everything if you're ever forced to unlock", this::chooseDistress))),
+            new SettingsSection("Encryption", List.of(
+                action("Encryption", "Scramble messages so only you and the other person can read them. You both type the same key first.", this::encryptionSettings),
+                toggleRow("Only send encrypted messages", "Sending is off in chats that can't be encrypted right now, like IRC or plain "
+                    + "texts. You can still read everything.", QuickSetup.encryptedOnly(prefs), () -> {
+                        prefs.edit().putBoolean(QuickSetup.ENCRYPTED_ONLY, !QuickSetup.encryptedOnly(prefs)).apply();
+                        securitySettings();
+                    }))),
+            new SettingsSection("Network", List.of(
+                action("Connect through Tor", TorSettingsPage.summary(prefs), this::torSettings),
+                new SettingsAction("Blending in", "Every connection this app makes looks like an ordinary phone browser, with no "
+                    + "app name, language, or device details, and background checks don't run on a fixed schedule. Drafts "
+                    + "never leave this phone.", () -> {}, true, null)))));
+    }
+
+    /** Settings → Privacy → Quick setup (QuickSetupPage), also opened from Accounts, Chat services, and a chat. */
     private void quickSetup() {
         render("quickSetup");
-        heading("Quick setup", "Privacy and security", this::privacySettings);
+        heading("Quick setup", "Privacy", this::privacySettings);
         QuickSetupPage.mount(root, prefs, () -> nearby("home"), this::invalidateRows);
     }
 
-    /** Settings → Privacy and security → Connect through Tor (TorRoute). Connections restart to use the new route. */
+    /** Settings → Security → Connect through Tor (TorRoute). Connections restart to use the new route. */
     private void torSettings() {
         render("tor");
-        heading("Connect through Tor", "Privacy and security", this::privacySettings);
+        heading("Connect through Tor", "Security", this::securitySettings);
         TorSettingsPage.mount(root, prefs, () -> { DirectProtocols.restart(this); SipAgent.sync(this); });
     }
 
-    /** Settings → Privacy and security → Requests and spam (MessageRequests). FluidMessages Web follows on the next sync. */
+    /** Settings → Privacy → Requests and spam (MessageRequests). FluidMessages Web follows on the next sync. */
     private void requestSettings() {
         render("requestsSettings");
-        heading("Requests and spam", "Privacy and security", this::privacySettings);
+        heading("Requests and spam", "Privacy", this::privacySettings);
         RequestSettingsPage.mount(root, prefs, () -> SyncJob.syncSoon(this));
     }
 
@@ -4261,7 +4274,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                         return;
                     }
                     Privacy.setCode(prefs, DISTRESS, value);
-                    runOnUiThread(() -> { toast(value.isEmpty() ? "Emergency erase turned off" : "Emergency erase passcode saved"); privacySettings(); });
+                    runOnUiThread(() -> { toast(value.isEmpty() ? "Emergency erase turned off" : "Emergency erase passcode saved"); securitySettings(); });
                 } catch (Exception error) { runOnUiThread(() -> toast("Could not save the passcode")); }
             }, "fluid-distress").start());
         if (on) deviceAuth("Change emergency erase", edit, null); else edit.run();
@@ -4274,9 +4287,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             : services + (services == 1 ? " kind of chat is locked" : " kinds of chats are locked");
     }
 
+    /** A page under Privacy or, for chat locks and encryption, under Security. */
     private void subpage(String page, String title, List<SettingsSection> sections) {
         render(page);
-        heading(title, "Back", this::privacySettings);
+        heading(title, "Back", page.equals("locks") || page.equals("encryption") ? this::securitySettings : this::privacySettings);
         SettingsPages.mount(root, prefs, sections);
     }
 
@@ -4390,10 +4404,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private static final int DISGUISE_PICTURE = 64;
     private String pendingShortcutName;
 
-    /** Settings → Privacy and security → App icon and name (Disguises): look like an everyday app in the app list. */
+    /** Settings → Privacy → App icon and name (Disguises): look like an everyday app in the app list. */
     private void disguiseSettings() {
         render("disguise");
-        heading("App icon and name", "Privacy and security", this::privacySettings);
+        heading("App icon and name", "Privacy", this::privacySettings);
         Disguises.mount(root, prefs, this::recolorWindow, id -> {
             Disguises.apply(this, prefs, id);
             toast(id.isEmpty() ? "Back to FluidMessages" : "Now shows as " + Disguises.label(id));
@@ -4914,9 +4928,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     this::callsSettings),
                 action("media", "Media, GIFs, and fun", "GIFs, stickers, photo quality, links, effects, and games", this::gifSettings),
                 action("payments", "Payments", "Default: " + MoneyKt.defaultMoney(prefs).getName(), this::paymentSettings))),
-            new SettingsSection("Privacy", List.of(
-                action("privacy", "Privacy and security", (locked ? "App lock on" : "App lock off")
-                    + " · encryption, private folder, decoy mode, app icon", this::privacySettings))),
+            // Two pages instead of one long one: Privacy (who sees what) and Security (locks, encryption, Tor).
+            new SettingsSection("Privacy and security", List.of(
+                action("privacy", "Privacy", "Quick setup, private folder, decoy mode, requests, disappearing messages, and links",
+                    this::privacySettings),
+                action("security", "Security", (locked ? "App lock on" : "App lock off") + " · chat locks, encryption, and Tor",
+                    this::securitySettings))),
             new SettingsSection("Phone and devices", List.of(
                 action("devices", "FluidMessages Web", prefs.getBoolean(CompanionTls.CHANGED, false) ? "Its certificate changed · pair again"
                     : CloudBackup.paired(this) ? "On · your messages in a browser" : "Off · your messages in a browser",
@@ -4945,12 +4962,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     () -> nearby("guide:settings")),
                 action("nearby", NearbyIntro.TITLE, "Message friends close by with no internet or cell signal",
                     () -> nearby("intro:settings")),
-                action("privacy", TorIntro.TITLE, "How Tor hides where you connect from, and its downsides", this::torIntro)))));
+                action("security", TorIntro.TITLE, "How Tor hides where you connect from, and its downsides", this::torIntro)))));
     }
 
     /** What Settings' search can find: every page, and the settings people look for most, with everyday words for them. */
     private List<SettingsSearch> settingsSearch() {
-        String look = "Look and sound", chats = "Chats and accounts", privacy = "Privacy and security", devices = "Phone and devices",
+        String look = "Look and sound", chats = "Chats and accounts", privacy = "Privacy", security = "Security", devices = "Phone and devices",
             help = "Help and guides";
         return List.of(
             new SettingsSearch("Themes and appearance", look, "theme color colour dark light mode wallpaper background bubble font size motion animation", this::theme, "palette"),
@@ -4962,17 +4979,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             new SettingsSearch("Calls", chats, "call voice video meeting links jitsi zoom", this::callsSettings, "calls"),
             new SettingsSearch("Media, GIFs, and fun", chats, "gif sticker photo picture quality link previews effects games confetti", this::gifSettings, "media"),
             new SettingsSearch("Payments", chats, "pay money monero bitcoin paypal venmo request", this::paymentSettings, "payments"),
-            new SettingsSearch("Privacy and security", privacy, "privacy security app lock fingerprint face pin screen lock", this::privacySettings, "privacy"),
+            new SettingsSearch("Privacy", privacy, "privacy private hide hidden who sees", this::privacySettings, "privacy"),
+            new SettingsSearch("Security", security, "security app lock fingerprint face pin screen lock", this::securitySettings, "security"),
+            new SettingsSearch("App lock", security, "app lock fingerprint face pin screen lock biometric", this::securitySettings, "security"),
             new SettingsSearch("Quick setup", privacy, "quick setup privacy level simple standard", this::quickSetup, "privacy"),
-            new SettingsSearch("Chat locks", privacy, "lock chat code passcode hide preview", this::locksSettings, "privacy"),
-            new SettingsSearch("Emergency erase passcode", privacy, "emergency erase wipe distress duress passcode", this::chooseDistress, "erase"),
+            new SettingsSearch("Chat locks", security, "lock chat code passcode hide preview", this::locksSettings, "security"),
+            new SettingsSearch("Emergency erase passcode", security, "emergency erase wipe distress duress passcode", this::chooseDistress, "erase"),
             new SettingsSearch("Private folder", privacy, "private folder hidden hide chats vault secret", this::hiddenChatsSettings, "privacy"),
             new SettingsSearch("Decoy mode", privacy, "decoy fake pretend hide quick hide always open", this::decoySettings, "privacy"),
-            new SettingsSearch("App icon and name", privacy, "disguise icon name hide app calculator calendar launcher", this::disguiseSettings, "palette"),
+            new SettingsSearch("App icon and name", privacy, "disguise icon name hide app calculator calendar launcher", this::disguiseSettings, "privacy"),
             new SettingsSearch("Requests and spam", privacy, "requests spam unknown senders block filter automated", this::requestSettings, "privacy"),
-            new SettingsSearch("Encryption", privacy, "encryption encrypt end to end key lock secure", this::encryptionSettings, "privacy"),
+            new SettingsSearch("Encryption", security, "encryption encrypt end to end key lock secure", this::encryptionSettings, "security"),
+            new SettingsSearch("Only send encrypted messages", security, "only encrypted block unencrypted plain", this::securitySettings, "security"),
             new SettingsSearch("Remove tracking from links", privacy, "tracking links utm clean url parameters directory search fingerprint", this::privacySettings, "privacy"),
-            new SettingsSearch("Connect through Tor", privacy, "tor onion orbot proxy anonymous network", this::torSettings, "privacy"),
+            new SettingsSearch("Connect through Tor", security, "tor onion orbot proxy anonymous network", this::torSettings, "security"),
             new SettingsSearch("Disappearing messages", privacy, "disappearing self destruct timer delete automatically", this::privacySettings, "privacy"),
             new SettingsSearch("FluidMessages Web", devices, "computer web browser desktop pair pairing qr find my computer companion sync", this::companion, "devices"),
             new SettingsSearch("Backups", devices, "backup restore export import cloud drive onedrive s3 webdav nextcloud", this::backups, "backups"),
@@ -5353,7 +5373,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         prefs.edit().putBoolean("lock", !locked).apply();
         if (locked) {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-            privacySettings();
+            securitySettings();
         } else authenticate();
     }
 
@@ -5947,6 +5967,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 unlocked = true;
                 if (page.equals("settings")) settings();
                 if (page.equals("privacy")) privacySettings();
+                if (page.equals("security")) securitySettings();
                 root.setVisibility(View.VISIBLE);
                 checkUpdates(false);
                 promptUpdate();

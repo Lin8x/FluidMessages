@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 
 /**
- * Settings → Privacy and security → Private keyboard: asks the keyboard not to learn or remember what is typed
+ * Settings → Privacy → Private keyboard: asks the keyboard not to learn or remember what is typed
  * (IME_FLAG_NO_PERSONALIZED_LEARNING). Password and passcode fields always ask, whatever the setting. Keyboards
  * may still ignore the request; it is a hint Android passes along.
  */

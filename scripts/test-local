@@ -3488,7 +3488,7 @@ def two_step_test():
 
 
 def erase_test():
-    """Settings → Privacy and security → Erase everything on this server: a signed-in browser only, CSRF, the word ERASE,
+    """Settings → Security → Erase everything on this server: a signed-in browser only, CSRF, the word ERASE,
     the password again, a rate limit, and afterward nothing of the old data, sessions, tokens, or password is left."""
     import sqlite3
     password = "copper lantern meadow"
@@ -3587,7 +3587,7 @@ def erase_test():
 
 
 def web_privacy_test():
-    """Settings → Privacy and security on the web: the private folder (hidden by the server until a session opens it),
+    """Settings → Privacy and Security on the web: the private folder (hidden by the server until a session opens it),
     decoy mode (a decoy password that only ever reaches a pretend inbox), and the emergency erase passcode (erases
     everything and looks like a normal sign-in). Fictional people and codes only."""
     import sqlite3
@@ -5666,14 +5666,14 @@ def tor_intro_test():
     page = (ROOT / "app/src/main/kotlin/org/fluidmessages/TorSettingsPage.kt").read_text()
     check("TorIntro.due(prefs, true)" in page and "Intro.READING" in page, "The phone's Tor page doesn't show What is Tor? first, or link to it")
     activity = (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text()
-    check("action(\"privacy\", TorIntro.TITLE" in activity.split("new SettingsSection(\"Help\"", 1)[1], "Settings → Help has no What is Tor? on the phone")
+    check("action(\"security\", TorIntro.TITLE" in activity.split("new SettingsSection(\"Help\"", 1)[1], "Settings → Help has no What is Tor? on the phone")
     check("if (value && torIntroDue(true))" in tor_js and "settingsLink('tor-intro'" in tor_js and "id: 'what-is-tor'" in tor_js,
           "The web's Tor page doesn't show What is Tor? first, link to it, or list it in Help")
     check("\"torIntroSeen\"" in (ROOT / "server/main.py").read_text(), "The web doesn't keep whether What is Tor? has shown")
     onboarding = (ROOT / "app/src/main/kotlin/org/fluidmessages/OnboardingScreen.kt").read_text()
     welcome = (ROOT / "server/welcome.js").read_text()
     for text in (onboarding, welcome):
-        check("Hide where you connect from" in text and "Connect through Tor: Settings → Privacy and security" in text,
+        check("Hide where you connect from" in text and "Connect through Tor: Settings → Security" in text,
               "The setup guide's Keep chats private step has no Tor tip")
     node = os.environ.get("NODE") or shutil.which("node")
     if node:
@@ -6146,7 +6146,12 @@ def release_053_test():
     check("SettingsPages.mountHome(" in main_java and "settingsSearch()" in main_java and "private void helpGuides()" in main_java,
           "The phone's Settings has no search or Help and guides")
     groups = re.findall(r'new SettingsSection\("([^"]+)"', main_java.split("    private void settings() {", 1)[1].split("    private void helpGuides()", 1)[0])
-    check(groups == ["Look and sound", "Chats and accounts", "Privacy", "Phone and devices", "Help"], "The phone's Settings groups: " + ", ".join(groups))
+    check(groups == ["Look and sound", "Chats and accounts", "Privacy and security", "Phone and devices", "Help"], "The phone's Settings groups: " + ", ".join(groups))
+    # Privacy and Security are two pages on both apps, so neither is one long list.
+    check("private void securitySettings()" in main_java and 'heading("Security", "Settings", this::settings)' in main_java
+          and "{id: 'security', icon: 'security', title: 'Security', page: securityPage" in (ROOT / "server/settings.js").read_text()
+          and "{id: 'privacy', icon: 'privacy', title: 'Privacy', page: privacyPage" in (ROOT / "server/settings.js").read_text(),
+          "Privacy and Security aren't separate pages on both apps")
     settings_js = (ROOT / "server/settings.js").read_text()
     check([name for name in re.findall(r"^  \['([^']+)', \[", settings_js, re.M)] == groups, "The web's Settings groups differ from the phone's")
     check("settings-search" in settings_js and "SETTINGS_WORDS" in settings_js, "The web's Settings has no search")

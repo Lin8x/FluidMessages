@@ -215,7 +215,7 @@ internal fun QuickSetupCard(prefs: SharedPreferences) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded }.padding(15.dp),
             verticalAlignment = Alignment.CenterVertically) {
             PreferenceText(remember(tick) { QuickSetup.label(prefs) }, "Optional. Pick a few settings at once, like app lock or " +
-                "sending only encrypted messages. You can change it later in Settings → Privacy and security.",
+                "sending only encrypted messages. You can change it later in Settings → Security.",
                 Modifier.weight(1f).padding(end = 12.dp))
             Text(if (expanded) "Close" else "Choose", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }

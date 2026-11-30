@@ -17,7 +17,7 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * Connect through Tor (Settings → Privacy and security), off by default, like Briar's Tor protection.
+ * Connect through Tor (Settings → Security), off by default, like Briar's Tor protection.
  *
  * Tor runs inside FluidMessages (BuiltInTor: Guardian Project's tor-android, BSD-3-Clause), on random SOCKS and HTTP
  * tunnel ports on 127.0.0.1. "Use the Orbot app instead" uses Orbot's SOCKS port at 127.0.0.1:9050 and its HTTP tunnel
@@ -61,19 +61,19 @@ final class TorRoute {
         + "It makes connections slower and less reliable, and some servers block Tor. Texts (SMS) and calls over your phone "
         + "plan never use Tor.";
     static final String NOT_READY = "Tor isn't ready yet, so FluidMessages didn't connect without it. It connects once Tor "
-        + "is running. To connect without Tor, turn off Connect through Tor in Settings → Privacy and security.";
+        + "is running. To connect without Tor, turn off Connect through Tor in Settings → Security.";
     static final String ORBOT_NOT_READY = "Tor isn't running in Orbot, so FluidMessages didn't connect. Open Orbot and start "
-        + "it, or turn off Connect through Tor in Settings → Privacy and security.";
+        + "it, or turn off Connect through Tor in Settings → Security.";
     static final String MAIL_NOT_READY = "Email waits for Tor's HTTP tunnel, which isn't open yet, so it doesn't connect "
         + "without Tor. It connects once Tor is running.";
     static final String ORBOT_MAIL_NOT_READY = "Email goes through Orbot's HTTP port (8118), and it isn't open. Start Orbot, "
-        + "or turn off Connect through Tor in Settings → Privacy and security.";
+        + "or turn off Connect through Tor in Settings → Security.";
     static final String CALLS_HELD = "Internet calls are off while Connect through Tor is on, because calls can't go through "
-        + "Tor. To allow them, see Settings → Privacy and security → Connect through Tor.";
+        + "Tor. To allow them, see Settings → Security → Connect through Tor.";
     static final String GIF_SITES_HELD = "GIF sites open in a web page that can't use Tor, so they're off while Connect "
         + "through Tor is on. GIF search still works.";
     static final String FTP_HELD = "FTP can't go through Tor. Use SFTP or WebDAV for this server, or turn off Connect "
-        + "through Tor in Settings → Privacy and security.";
+        + "through Tor in Settings → Security.";
 
     /** What a connection is for. Only calls are treated differently; the rest is for the tests and the settings page. */
     enum Use { CHAT, COMPANION, BACKUP, PREVIEW, UPDATES, CALL }

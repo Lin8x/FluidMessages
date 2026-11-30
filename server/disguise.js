@@ -1,5 +1,5 @@
 'use strict';
-// Settings → Privacy and security → Tab name and icon: this browser's tab can show an everyday name and icon, the same
+// Settings → Privacy → Tab name and icon: this browser's tab can show an everyday name and icon, the same
 // ones the phone offers for its app list (disguise-icons.js, Disguises.kt), or any name and picture. Kept in this
 // browser only. The installed web app's own name is fixed when it's installed, so this changes the tab.
 const DISGUISE_KEY = 'fluid-disguise';

@@ -3,7 +3,7 @@
 A request is an incoming one-to-one conversation from someone you don't know. The browser (requests.js) and the phone
 decide which chats are requests with the same rule; this module keeps what both of them share:
 
-- The settings (Settings → Privacy and security → Requests and spam), kept in the web's prefs.
+- The settings (Settings → Privacy → Requests and spam), kept in the web's prefs.
 - Your decisions per address, kept in web_chats.requests: "accepted" (it moves to the inbox for good), or
   "deleted:<epoch ms>" (everything up to then is gone; a newer message makes it a request again). Blocking uses the
   blocked folder that already syncs.

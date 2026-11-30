@@ -34,7 +34,7 @@ import java.util.function.Consumer
 import java.util.function.IntConsumer
 
 /**
- * Settings → Privacy and security → App icon and name: FluidMessages can show in your app list as an everyday app
+ * Settings → Privacy → App icon and name: FluidMessages can show in your app list as an everyday app
  * (Messages, Calendar, Calculator…), in three styles so it fits in on any phone: plain (a white tile, like Google's
  * apps), solid (a colored tile, like Samsung's), and vivid (a gradient tile, like Xiaomi, OPPO, OnePlus and vivo). The
  * icons are original (scripts/make-disguise-icons, which keeps this table and AndroidManifest.xml's aliases in step).

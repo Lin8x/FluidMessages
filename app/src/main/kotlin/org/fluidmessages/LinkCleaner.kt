@@ -3,7 +3,7 @@ package org.fluidmessages
 import android.content.SharedPreferences
 
 /**
- * Settings → Privacy and security → Remove tracking from links (off by default): links in messages you send lose the
+ * Settings → Privacy → Remove tracking from links (off by default): links in messages you send lose the
  * parameters that only exist to track who clicked, like utm_source or fbclid, before they leave this phone. The rest
  * of the link stays exactly as typed. FluidMessages Web does the same (server/link-cleaner.js); both are checked
  * against app/src/test/resources/link-clean-vectors.json.
@@ -11,7 +11,7 @@ import android.content.SharedPreferences
 object LinkCleaner {
     const val PREF = "cleanLinks"
     /**
-     * Settings → Privacy and security → Server directory searches (on by default): Browse on a server asks it for its
+     * Settings → Privacy → Server directory searches (on by default): Browse on a server asks it for its
      * public rooms or channels. Off, nothing is asked; joining by name still works.
      */
     const val DIRECTORY_SEARCH = "directorySearch"

@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * Quick setup (Settings → Privacy and security, Accounts, Chat services, and the setup's services step): a few named
+ * Quick setup (Settings → Privacy, Accounts, Chat services, and the setup's services step): a few named
  * choices for people who don't want to learn every switch. A choice only sets settings that already exist, plus the
  * one switch it needs, Only send encrypted messages ([ENCRYPTED_ONLY]).
  *

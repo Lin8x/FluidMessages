@@ -1,4 +1,4 @@
-"""Connect through Tor for FluidMessages Web (Settings → Privacy and security), off by default.
+"""Connect through Tor for FluidMessages Web (Settings → Security), off by default.
 
 With it on, the server's own outgoing connections to chat services (IRC, Matrix, email) and link previews go
 through a Tor SOCKS proxy, 127.0.0.1:9050 unless you change it. Host names are sent to Tor unresolved (SOCKS5 with
@@ -35,11 +35,11 @@ WARNING = ("Tor hides your internet address from chat servers and from anyone wa
            "connections slower and less reliable, and some servers block Tor. Texts (SMS) and calls over your phone "
            "plan never use Tor.")
 NOT_READY = ("Tor isn't running, so FluidMessages Web didn't connect. Start Tor on this computer, or turn off Connect "
-             "through Tor in Settings → Privacy and security.")
+             "through Tor in Settings → Security.")
 XMPP_HELD = ("XMPP on FluidMessages Web can't go through Tor yet, so it waits while Connect through Tor is on. Connect "
              "XMPP from your phone instead, or turn off Connect through Tor.")
 E2EE_HELD = ("Encrypted Matrix rooms on FluidMessages Web can't go through Tor yet. Turn off Connect through Tor in "
-             "Settings → Privacy and security to use this room here.")
+             "Settings → Security to use this room here.")
 INSTALL = ("Install Tor on the computer running FluidMessages Web. On Debian or Ubuntu: sudo apt install tor. On "
            "macOS with Homebrew: brew install tor, then brew services start tor. With Docker, run a Tor container and "
            "set the proxy address to it, for example tor:9050.")
@@ -308,7 +308,7 @@ def ready(timeout=2):
 
 
 def status():
-    """What Settings → Privacy and security shows."""
+    """What Settings → Security → Connect through Tor shows."""
     on, proxy = _state["on"], _state["proxy"]
     reachable = ready()
     return {"on": on, "proxy": proxy, "reachable": reachable, "warning": WARNING, "install": INSTALL,
