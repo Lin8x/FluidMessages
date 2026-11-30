@@ -593,7 +593,6 @@ internal object LinkPreviews {
             connection.connectTimeout = 8_000
             connection.readTimeout = 10_000
             connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; FluidMessages link preview)")
             connection.setRequestProperty("Accept", "text/html")
             val code = connection.responseCode
             if (code in 300..399) {

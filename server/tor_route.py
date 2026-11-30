@@ -57,6 +57,12 @@ REPLIES = {1: "Tor couldn't connect", 2: "Tor's rules don't allow that connectio
            8: "Tor doesn't support that kind of address"}
 
 
+# What every connection this server makes says it is: the reduced user agent desktop Chrome sends (no OS version, app
+# name, or language), so link previews, pictures, GIF searches, Matrix, and update checks look like any browser, not
+# like FluidMessages Web. The phone does the same (TorRoute.USER_AGENT).
+BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+
 class TorError(OSError):
     pass
 

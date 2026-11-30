@@ -473,14 +473,26 @@ final class TorRoute {
         return proxy(Use.CHAT, null);
     }
 
+    /**
+     * What every connection says it is: the same reduced user agent Chrome on Android sends (no device model, Android
+     * version, or app name), and no language. So link previews, pictures, GIFs, Matrix, and update checks look like any
+     * phone browser, not like FluidMessages on a particular phone.
+     */
+    static final String USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
+    private static URLConnection blend(URLConnection connection) {
+        connection.setRequestProperty("User-Agent", USER_AGENT);
+        return connection;
+    }
+
     /** Opens an internet address: a chat service, link preview, picture, GIF, or update check. */
     static URLConnection open(URL url) throws IOException {
-        return url.openConnection(proxy(Use.CHAT, url.getHost()));
+        return blend(url.openConnection(proxy(Use.CHAT, url.getHost())));
     }
 
     /** Opens FluidMessages Web or your own file server: direct on your own network, through Tor on the internet. */
     static URLConnection openOwn(URL url) throws IOException {
-        return url.openConnection(proxy(Use.COMPANION, url.getHost()));
+        return blend(url.openConnection(proxy(Use.COMPANION, url.getHost())));
     }
 
     /** A connected plain socket to [host]:[port], through Tor when it's on (the name is sent to Tor unresolved). */

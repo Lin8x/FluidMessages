@@ -351,7 +351,8 @@ final class DirectXmpp implements DirectProtocols.DirectClient {
             byte[] secret = hexBytes(link.substring(hash + 1));
             if (hash < 0 || (secret.length != 44 && secret.length != 48)) return;
             var url = new URL("https" + link.substring("aesgcm".length(), hash));
-            var connection = (HttpsURLConnection) url.openConnection();
+            // Through Tor when it's on, like every other download (TorRoute).
+            var connection = (HttpsURLConnection) TorRoute.open(url);
             connection.setConnectTimeout(15_000);
             connection.setReadTimeout(60_000);
             byte[] data;

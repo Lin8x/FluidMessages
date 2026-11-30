@@ -198,7 +198,6 @@ final class ReleaseUpdates {
         connection.setConnectTimeout(10000);
         connection.setReadTimeout(20000);
         connection.setInstanceFollowRedirects(false);
-        connection.setRequestProperty("User-Agent", "FluidMessages Android");
         return connection;
     }
 }

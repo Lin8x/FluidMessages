@@ -69,7 +69,14 @@ internal object ServersScreen {
     /** The server's directory. [opened] gets a chat's address and protocol, after joining it or for Open on a joined one. */
     @JvmStatic
     fun browse(root: LinearLayout, prefs: SharedPreferences, account: JSONObject, opened: BiConsumer<String, String>) =
-        mountView(root, prefs) { if (onPhone(account)) PhoneIrcBrowse(prefs, account, opened) else Browse(prefs, account, opened) }
+        mountView(root, prefs) {
+            when {
+                // Settings → Privacy and security → Server directory searches, off: nothing is asked of the server.
+                !LinkCleaner.directorySearch(prefs) -> DirectoryOff()
+                onPhone(account) -> PhoneIrcBrowse(prefs, account, opened)
+                else -> Browse(prefs, account, opened)
+            }
+        }
 
     /** The account for a server this phone connects itself, for [join] and [browse]. Only IRC can do both on the phone. */
     @JvmStatic
@@ -584,4 +591,12 @@ private fun PhoneIrcBrowse(prefs: SharedPreferences, account: JSONObject, opened
             }
         }
     }
+}
+
+/** Browse, while Server directory searches is off (LinkCleaner.DIRECTORY_SEARCH). */
+@Composable
+private fun DirectoryOff() {
+    Text("Server directory searches are off in Settings → Privacy and security, so this server isn't asked for its public rooms. "
+        + "You can still join one by name.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyLarge)
 }

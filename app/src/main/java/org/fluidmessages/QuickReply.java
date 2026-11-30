@@ -17,7 +17,7 @@ public final class QuickReply extends Service {
                     SmsCrypto.active(prefs, recipient, MessageProtocol.SMS) ? Encryption.FLUIDMESSAGES : Encryption.NONE);
                 if (!refused.isEmpty()) { SmsDelivery.notify(this, "Reply not sent", refused); return START_NOT_STICKY; }
                 MessageProtocol.SMS.transport().send(this, new OutgoingMessage(recipient, List.of(recipient),
-                    intent.getStringExtra(Intent.EXTRA_TEXT), null, -1));
+                    LinkCleaner.apply(prefs, intent.getStringExtra(Intent.EXTRA_TEXT)), null, -1));
             }
         } catch (Exception error) {
             SmsDelivery.notify(this, "Quick reply failed", "");

@@ -1375,3 +1375,15 @@ body[data-section="settings"] .sidebar, body[data-section="settings"] .thread-pa
 @media (max-width: 380px) {
   .sidebar-head h1 { font-size: 34px; }
 }
+
+/* Privacy and security → Tab name and icon (disguise.js) */
+.disguise-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .5rem; }
+.disguise-tile { display: grid; justify-items: center; gap: .35rem; padding: .6rem .3rem; border-radius: 14px; background: none; color: var(--ink); border: 0; }
+.disguise-tile img { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.disguise-tile[aria-pressed="true"] { background: color-mix(in srgb, var(--action, var(--accent)) 14%, transparent); outline: 2px solid var(--action, var(--accent)); }
+.disguise-styles { margin-bottom: .6rem; }
+
+/* Settings' search box (settings.js drawSettingsList) */
+.settings-search { width: 100%; margin: .2rem 0 .8rem; padding: .65rem .9rem; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: inherit; }
+.disguise-tile span { font-size: .82rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }

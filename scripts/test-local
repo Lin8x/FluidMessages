@@ -323,6 +323,7 @@ let tones = 0;
 const showChatNotification = async (note) => { shown.push(note); };
 const notificationFor = (message) => message.address;
 const playTone = () => { tones++; return true; };
+const chatSound = () => null;
 globalThis.setTimeout = (run) => run();
 """ + "\n".join((block, muted_rule, notice, notifier, rule)) + """
 let now = Date.UTC(2026, 10, 24, 21, 0);
@@ -625,9 +626,9 @@ def web_inbox_sounds_test(request):
           "The service worker doesn't cache notify.js or open the chat from a notification")
     check("?chat=" not in shell and "#chat=" not in shell, "The notification puts the chat in the address")
     settings_js = request("/settings.js", authorized=False).decode()
-    look_group = settings_js.split("['Look and feel', [", 1)[1].split("]],", 1)[0]
+    look_group = settings_js.split("['Look and sound', [", 1)[1].split("]],", 1)[0]
     check("title: 'Sounds and notifications'" in look_group and "id: 'sounds'" in look_group,
-          "Sounds and notifications isn't in Look and feel")
+          "Sounds and notifications isn't in Look and sound")
     look_js = request("/look.js", authorized=False).decode()
     check("out.gain.value = .16 * volume / 100" in look_js, "The volume doesn't scale the Web Audio gain")
     check("lookChoice('Outgoing sound'" not in look_js and "Motion and haptics" in look_js, "Sounds are still on the appearance page")
@@ -3897,7 +3898,7 @@ def merge_items_test():
                  "gif:Otters": "https://gifs.example.net/otters/{query}", "gifoff:imgur": "off",
                  "pay:Club dues": "https://pay.example.net/{address}", "pay:*": "Club dues", "protocol:irc": "off"}
         state = call("/api/merge", bearer=True, headers=newer)[1]
-        check(state["items"] == ["muteuntil", "pref", "favorite", "request", "requests"] and state.get("requests") == 1
+        check(state["items"] == ["muteuntil", "pref", "favorite", "request", "requests", "sound"] and state.get("requests") == 1
               and state["web"] == {}, "A new server lists items or groups wrongly: " + json.dumps(state)[:400])
         status, after, _ = call("/api/merge", {"revision": state["revision"], "apply_web": every, "baseline": every, "conflicts": [],
                                                "items": ["muteuntil", "pref", "favorite"], "mute_until": 1}, bearer=True)
@@ -4282,8 +4283,8 @@ def onboarding_followups_test():
     check("AddServerFlow.introDue(addedServices())" in phone_main and "AddServerFlow.guideDue(protocol, addedServices())" in phone_main
           and "CommunitiesIntro.due" not in (ROOT / "app/src/main/kotlin/org/fluidmessages/AccountsScreen.kt").read_text(),
           "The phone's Add server doesn't follow the same order")
-    check("title: 'Communities'" in settings_js.split("['Help', [", 1)[1].split("]]", 1)[0] and "showCommunitiesIntro()" in settings_js,
-          "Settings → Help has no Communities page")
+    check("title: 'Communities'" in settings_js.split("const HELP_ITEMS = [", 1)[1].split("];", 1)[0] and "showCommunitiesIntro()" in settings_js,
+          "Settings → Help and guides has no Communities page")
     # Battery: the same words on the phone and the web, where services are turned on.
     kotlin_battery = (ROOT / "app/src/main/kotlin/org/fluidmessages/ServiceBattery.kt").read_text()
     for line in ("Turning a service on uses no battery by itself. Only an account you sign in to connects.",
@@ -5798,6 +5799,107 @@ def platforms_test():
     print("PASS  Platforms: health checks, NAS templates, package manifests, signing, scripts, repo files, and links")
 
 
+def release_053_test():
+    """0.53: link cleaning (both apps, the same vectors), per-chat sounds and the new privacy switches in the merge,
+    directory searches off, mark unread on the server, decoy stories shared by both apps, the disguise table in step
+    everywhere, Settings search, blending in (one browser user agent), and always open in decoy mode."""
+    import sqlite3
+    vectors = json.loads((ROOT / "app/src/test/resources/link-clean-vectors.json").read_text())
+    script = ("const {cleanLinks} = require(%s); const vectors = %s; "
+              "for (const [typed, sent] of vectors) if (cleanLinks(typed) !== sent) { console.log(typed + ' -> ' + cleanLinks(typed)); process.exit(1); }"
+              % (json.dumps(str(ROOT / "server/link-cleaner.js")), json.dumps(vectors)))
+    node = shutil.which("node")
+    if node:
+        result = subprocess.run([node, "-e", script], capture_output=True, text=True)
+        check(result.returncode == 0, "link-cleaner.js doesn't match the shared vectors: " + result.stdout.strip())
+    app_js = (ROOT / "server/app.js").read_text()
+    check("prefs.cleanLinks && typeof cleanLinks === 'function'" in app_js and "localStorage.setItem(DRAFTS_KEY" in app_js,
+          "The web doesn't clean links when asked, or keep drafts in the browser")
+    main_java = (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text()
+    check("LinkCleaner.apply(prefs, outgoing.getText())" in main_java
+          and "LinkCleaner.apply(prefs" in (ROOT / "app/src/main/java/org/fluidmessages/QuickReply.java").read_text(),
+          "The phone doesn't clean links in every send")
+    tor_java = (ROOT / "app/src/main/java/org/fluidmessages/TorRoute.java").read_text()
+    check("static final String USER_AGENT" in tor_java and "blend(url.openConnection" in tor_java, "The phone doesn't blend in")
+    for path in ("app/src/main/java/org/fluidmessages", "app/src/main/kotlin/org/fluidmessages"):
+        for source in (ROOT / path).iterdir():
+            text = source.read_text()
+            check(not re.search(r'"User-Agent",\s*"[^"]*FluidMessages', text), source.name + " still names FluidMessages in its user agent")
+    check("TorRoute.open(url)" in (ROOT / "app/src/main/java/org/fluidmessages/DirectXmpp.java").read_text(),
+          "An XMPP download skips Tor")
+    for name in ("link_fetch.py", "protocol_gateway.py"):
+        check("BROWSER_USER_AGENT" in (ROOT / "server" / name).read_text(), name + " doesn't blend in")
+
+    # Decoy stories: one file, read by both apps.
+    stories = json.loads((ROOT / "server/shared/decoy-stories.json").read_text())["chats"]
+    check(len(stories) >= 6 and all(chat["lines"] for chat in stories), "Decoy mode has too few ready-made chats")
+    sys.path.insert(0, str(ROOT / "server"))
+    import privacy as server_privacy
+    check([chat["name"] for chat in server_privacy.DEFAULT_DECOYS] == [chat["name"] for chat in stories][:len(server_privacy.DEFAULT_DECOYS)],
+          "FluidMessages Web's decoy chats aren't the shared stories")
+    check("DecoyStories.fill(this, prefs)" in main_java and "OPEN_IN_DECOY" in main_java and "openInDecoy()" in main_java,
+          "The phone doesn't fill the decoy inbox or open in decoy mode")
+    check("openInDecoy" in (ROOT / "server/privacy.js").read_text(), "The web can't always open in decoy mode")
+
+    # Disguises: the script, Disguises.kt, the manifest, and the web all have the same 11 apps in 3 styles.
+    maker = (ROOT / "scripts/make-disguise-icons").read_text()
+    apps = re.findall(r'^\s+\("(\w+)", "([^"]+)", "#[0-9A-F]{6}"', maker, re.M)
+    kotlin = (ROOT / "app/src/main/kotlin/org/fluidmessages/Disguises.kt").read_text()
+    check(apps and all('"%s" to "%s"' % app in kotlin for app in apps), "Disguises.kt and make-disguise-icons list different apps")
+    manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
+    check(manifest.count('<activity-alias android:name=".disguise.') == len(apps) * 3 and 'android:name=".Launcher"' in manifest
+          and "android.intent.category.LAUNCHER" not in manifest.split('<activity android:name=".MainActivity"', 1)[1].split("</activity>", 1)[0],
+          "The launcher aliases don't match the disguises")
+    for app, _ in apps:
+        for style in ("plain", "solid", "vivid"):
+            check((ROOT / "app/src/main/res/mipmap-anydpi-v26" / ("disguise_%s_%s.xml" % (app, style))).is_file(), "No icon for " + app + " " + style)
+    check(all('"id": "%s"' % app in (ROOT / "server/disguise-icons.js").read_text() for app, _ in apps),
+          "The web's tab icons aren't the phone's")
+
+    # Settings: search on both, five groups, every search entry opens a page that exists.
+    check("SettingsPages.mountHome(" in main_java and "settingsSearch()" in main_java and "private void helpGuides()" in main_java,
+          "The phone's Settings has no search or Help and guides")
+    groups = re.findall(r'new SettingsSection\("([^"]+)"', main_java.split("    private void settings() {", 1)[1].split("    private void helpGuides()", 1)[0])
+    check(groups == ["Look and sound", "Chats and accounts", "Privacy", "Phone and devices", "Help"], "The phone's Settings groups: " + ", ".join(groups))
+    settings_js = (ROOT / "server/settings.js").read_text()
+    check([name for name in re.findall(r"^  \['([^']+)', \[", settings_js, re.M)] == groups, "The web's Settings groups differ from the phone's")
+    check("settings-search" in settings_js and "SETTINGS_WORDS" in settings_js, "The web's Settings has no search")
+
+    token = secrets.token_hex(32)
+    with companion(free_port(), token) as (origin, request, _):
+        # Per-chat sounds and the privacy switches travel in the merge, to a phone that names the groups.
+        head = {"X-Fluid-Merge-Items": "muteuntil", "X-Fluid-Merge-Groups": "muteuntil,pref,favorite,request,requests,sound"}
+        first = request("/api/merge", extra_headers=head)
+        check("sound" in first["items"], "FluidMessages Web doesn't offer the sound group")
+        request("/api/merge", {"revision": first["revision"], "items": ["muteuntil", "pref", "favorite", "request", "requests", "sound"],
+                               "mute_until": 1, "conflicts": [], "baseline": first["web"],
+                               "apply_web": {"sound:+12025550161": "fluid|tone:content://media/1", "pref:cleanLinks": "on",
+                                             "pref:directorySearch": "off"}})
+        again = request("/api/merge", extra_headers=head)["web"]
+        check(again.get("sound:+12025550161") == "fluid|tone:content://media/1" and again.get("pref:cleanLinks") == "on"
+              and again.get("pref:directorySearch") == "off", "Chat sounds or the privacy switches didn't merge: " + json.dumps(again)[:300])
+        settings = request("/api/settings")
+        check(settings["prefs"]["cleanLinks"] is True and settings["prefs"]["directorySearch"] is False
+              and settings["web_appearance"]["chatSounds"]["+12025550161"] == "fluid|tone:content://media/1",
+              "The merged choices weren't saved on the web")
+        older = request("/api/merge", extra_headers={"X-Fluid-Merge-Items": "muteuntil", "X-Fluid-Merge-Groups": "muteuntil,pref"})["web"]
+        check("sound:+12025550161" not in older, "A phone that doesn't know chat sounds was sent them")
+        try:
+            request("/api/protocols/browse", {"account": "irc", "search": ""})
+            raise RuntimeError("Browse asked a server while directory searches are off")
+        except HTTPError as error:
+            check(error.code == 400 and "directory searches are off" in json.loads(error.read())["error"].lower(),
+                  "Browse with directory searches off isn't refused plainly")
+        # Mark unread from here: the server marks messages unread again, and read again.
+        with sqlite3.connect(request.env["FLUID_DB"]) as db:
+            db.execute("INSERT INTO protocol_messages VALUES (?, ?, ?)", ("unread-test-1", 1, json.dumps(
+                {"id": "unread-test-1", "address": "matrix:@kit:example.org", "protocol": "matrix", "type": 1, "read": 1,
+                 "body": "Fictional", "date": 1000})))
+        check(request("/api/protocols/read", {"ids": ["unread-test-1"], "unread": True})["read"] == 1, "Mark unread didn't change the message")
+        check(request("/api/protocols/read", {"ids": ["unread-test-1"]})["read"] == 1, "Reading it again didn't mark it read")
+    print("PASS  0.53: link cleaning, chat sounds, privacy switches, mark unread, decoy stories, disguises, and Settings search")
+
+
 def updates_test():
     """Settings → About and updates (updates.py): how each copy updates, the checksum check, unpacking the server zip,
     and the endpoints (signed-in browsers only, never the phone's token). No network: the release is made up."""
@@ -5894,7 +5996,8 @@ def updates_test():
 
 def settings_icons_test():
     """The phone's Settings categories have the web's icons (SettingsIcons.kt, settings.js SETTINGS_ICONS), path for path."""
-    web = dict(re.findall(r"^\s*(\w+): '([^']+)',", (ROOT / "server/settings.js").read_text(), re.M))
+    icons = (ROOT / "server/settings.js").read_text().split("const SETTINGS_ICONS = {", 1)[1].split("};", 1)[0]
+    web = dict(re.findall(r"^\s*(\w+): '([^']+)',", icons, re.M))
     kotlin = (ROOT / "app/src/main/kotlin/org/fluidmessages/SettingsIcons.kt").read_text()
     phone = dict(re.findall(r'^\s*"(\w+)" to "([^"]+)",', kotlin, re.M))
     check(len(phone) >= 19, "The phone has too few Settings icons")
@@ -6687,6 +6790,7 @@ def main():
         settings_icons_test()
         updates_test()
         platforms_test()
+        release_053_test()
         tor_test()
         quick_setup_test()
         running_status_test()

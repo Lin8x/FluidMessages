@@ -130,7 +130,6 @@ internal object RemoteMedia {
                 connection = TorRoute.open(target) as HttpsURLConnection
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
-                connection.setRequestProperty("User-Agent", "FluidMessages")
                 connection.setRequestProperty("Accept", "image/*, video/*")
                 connection.instanceFollowRedirects = false
                 val code = connection.responseCode

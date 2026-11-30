@@ -51,7 +51,10 @@ function privateFolderHas(address) {
   const noticeBase = noticeSnapshot;
   noticeSnapshot = function noticeWithPrivate(snapshot) {
     privateChats = Array.isArray(snapshot.private_chats) ? snapshot.private_chats : [];
-    if (privacySession !== session) { privacySession = session; loadPrivacy().then(() => showThreads()).catch(() => {}); }
+    if (privacySession !== session) {
+      privacySession = session;
+      loadPrivacy().then(() => { showThreads(); return openInDecoy(); }).catch(() => {});
+    }
     noticeBase(snapshot);
   };
 }
@@ -165,6 +168,20 @@ function privateCloseForm() {
   }, {label: 'Close', back: () => { privateGateMode = ''; privateGate.close = null; showThreads(); }});
   return form;
 }
+
+// Decoy mode → Always open in decoy mode in this browser: a new sign-in or page load opens on the decoy inbox, and
+// leaving the tab goes back to it. The real inbox comes back the usual way: hold the Chats title and enter the
+// private folder passcode. Kept in this browser only.
+const DECOY_ON_OPEN = 'fluid-decoy-on-open';
+function decoyOnOpen() { try { return localStorage.getItem(DECOY_ON_OPEN) === '1'; } catch (error) { return false; } }
+function setDecoyOnOpen(on) { try { if (on) localStorage.setItem(DECOY_ON_OPEN, '1'); else localStorage.removeItem(DECOY_ON_OPEN); } catch (error) { /* stays off */ } }
+async function openInDecoy() {
+  if (!decoyOnOpen() || decoyLike() || !privacyStatus?.private?.set || (typeof sampleOn !== 'undefined' && sampleOn)) return;
+  await quickHide();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && signedIn && privacyStatus) openInDecoy().catch(() => {});
+});
 
 /** Quick hide: this browser switches to the decoy inbox at once. The private folder closes. */
 async function quickHide() {
@@ -646,7 +663,10 @@ async function decoyModePage(context) {
     const now = element('button', 'Turn on decoy mode now');
     now.type = 'button';
     now.addEventListener('click', () => quickHide().catch(showError));
-    turnOn.append(element('p', 'Shows the decoy inbox in this browser right away. Quick hide in the inbox filter does the same.', 'muted'), now);
+    turnOn.append(element('p', 'Shows the decoy inbox in this browser right away. Quick hide in the inbox filter does the same.', 'muted'), now,
+      checkbox('Always open in decoy mode in this browser', decoyOnOpen(), (on) => setDecoyOnOpen(on),
+        'FluidMessages Web opens on the decoy inbox every time, and goes back to it when you leave this tab. To see your real inbox, '
+        + 'touch and hold the Chats title and enter your private folder passcode. Anyone else only ever sees the decoy.'));
   } else {
     turnOn.append(settingsLink('private-folder', 'Decoy mode ends with your private folder passcode, so set one up'));
     turnOn.querySelector('strong').textContent = 'Set up the private folder first';

@@ -22,9 +22,11 @@ public final class SyncJob extends JobService {
         var prefs = SyncPolicy.prefs(context);
         int minutes = SyncPolicy.backgroundMinutes(prefs);
         if (enabled && minutes > 0) {
-            // Android batches periodic jobs and never runs them more often than every 15 minutes.
+            // Android batches periodic jobs and never runs them more often than every 15 minutes. The flex window lets
+            // each run land anywhere in the last third of the period, so checks don't follow a fixed, recognizable beat.
+            long period = Math.max(15, minutes) * 60 * 1000L;
             scheduler.schedule(new JobInfo.Builder(PERIODIC, new ComponentName(context, SyncJob.class))
-                .setPersisted(true).setPeriodic(Math.max(15, minutes) * 60 * 1000L)
+                .setPersisted(true).setPeriodic(period, Math.max(5 * 60 * 1000L, period / 3))
                 .setRequiredNetworkType(SyncPolicy.wifiOnly(prefs) ? JobInfo.NETWORK_TYPE_UNMETERED : JobInfo.NETWORK_TYPE_ANY)
                 .build());
         } else {

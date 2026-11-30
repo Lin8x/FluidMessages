@@ -14,7 +14,56 @@ const family = (protocol) => ['rcs', 'mms', undefined, ''].includes(protocol) ? 
 let enabled = new Set(['sms', 'mms', 'matrix', 'xmpp', 'email', 'irc']);
 const jobStates = {scheduled: 'Queued', claimed: 'Claimed by phone', submitted: 'Submitted by phone',
   failed: 'Phone submission failed', cancelled: 'Cancelled'};
-const drafts = new Map();
+// Unsent drafts stay in this browser only and never reach the server, like the phone's (Drafts.kt). They survive a
+// reload; chats in the private folder keep theirs in memory only, and signing out clears them all.
+// Chats marked unread (Mark unread from here, or Mark as unread on a chat), like email: the dot stays until the chat is
+// opened again, even when your reply is its newest message. Kept in this browser; the messages themselves are marked
+// unread on the server, so the phone sees them too (MarkedUnread.kt).
+const MARKED_KEY = 'fluid-marked-unread';
+const markedUnread = new Set((() => { try { return JSON.parse(localStorage.getItem(MARKED_KEY) || '[]'); } catch (error) { return []; } })()
+  .filter((key) => typeof key === 'string'));
+function saveMarkedUnread() {
+  try { localStorage.setItem(MARKED_KEY, JSON.stringify([...markedUnread].slice(-500))); } catch (error) { /* stays for this page */ }
+}
+function setMarkedUnread(key, on) {
+  if (on) markedUnread.add(key); else markedUnread.delete(key);
+  saveMarkedUnread();
+  if (typeof countTabs === 'function') countTabs();
+  showThreads();
+}
+
+/** Mark unread from here: [message] and every later one from the other person count as unread again, everywhere. */
+function markUnreadFrom(key, message) {
+  const rows = (threads.get(key) || []).filter((row) => row.type === 1 && row.date >= message.date);
+  for (const row of rows) row.read = 0;
+  for (const row of inbox) if (rows.some((item) => item.id === row.id)) row.read = 0;
+  const ids = rows.filter((row) => internet(row.protocol) && row.id).map((row) => row.id);
+  if (ids.length && !(typeof sampleOn !== 'undefined' && sampleOn)) api('protocols/read', {ids, unread: true}).catch(() => {});
+  setMarkedUnread(key, true);
+}
+
+const DRAFTS_KEY = 'fluid-drafts';
+const drafts = new (class LocalDrafts extends Map {
+  load() {
+    try {
+      for (const [key, value] of JSON.parse(localStorage.getItem(DRAFTS_KEY) || '[]')) {
+        if (typeof key === 'string' && typeof value === 'string') super.set(key, value);
+      }
+    } catch (error) { /* no saved drafts */ }
+    return this;
+  }
+  save() {
+    try {
+      const kept = [...this].filter(([key, value]) => value && typeof value === 'string'
+        && !(typeof privateFolderHas === 'function' && privateFolderHas(threadAddress(key))))
+        .slice(-100).map(([key, value]) => [key, value.slice(0, 4000)]);
+      if (kept.length) localStorage.setItem(DRAFTS_KEY, JSON.stringify(kept)); else localStorage.removeItem(DRAFTS_KEY);
+    } catch (error) { /* storage full or blocked: drafts stay in memory */ }
+  }
+  set(key, value) { super.set(key, value); this.save(); return this; }
+  delete(key) { const had = super.delete(key); this.save(); return had; }
+  clear() { super.clear(); try { localStorage.removeItem(DRAFTS_KEY); } catch (error) { /* nothing saved */ } }
+})().load();
 // Signed in with an HttpOnly session cookie, so no token is kept where page scripts could read it.
 let signedIn = false;
 let session = 0;
@@ -31,7 +80,7 @@ let refreshed = false;
 let refreshNumber = 0;
 let lastLook = '';
 // Fun and effects, set in Settings for this server. Everything is on until turned off.
-let prefs = {effects: true, reactionEffects: true, games: true, random: true, gifs: true, linkPreviews: true,
+let prefs = {effects: true, reactionEffects: true, games: true, random: true, gifs: true, linkPreviews: true, cleanLinks: false, directorySearch: true,
   sendGifs: true, sendStickers: true, callMatrix: true, callMeetings: true, meetings: null, ircCalls: false};
 // Chat accounts on this server (Matrix, XMPP, Email, IRC), for empty states and New chat.
 let chatAccounts = [];
@@ -982,6 +1031,7 @@ function select(key) {
 
 // Opening an internet conversation reads it everywhere. Texts are marked read when you open them on the phone.
 function markRead(key) {
+  if (markedUnread.delete(key)) saveMarkedUnread();
   // The sample inbox's fictional unread chats are read on this page only.
   if (typeof sampleOn !== 'undefined' && sampleOn) {
     for (const row of [...(threads.get(key) || []), ...inbox.filter((item) => threadKey(item) === key)]) if (row.type === 1) row.read = 1;
@@ -1026,7 +1076,7 @@ function threadButton(key, messages, showTags) {
   const button = element('button', '', 'thread');
   button.type = 'button';
   button.setAttribute('aria-current', String(address === active));
-  button.dataset.unread = String(message.type === 1 && message.read === 0);
+  button.dataset.unread = String(message.type === 1 && message.read === 0 || markedUnread.has(key));
   const copy = element('span', '', 'thread-copy');
   copy.append(element('strong', threadTitle(key)));
   if (showTags) {
@@ -1486,6 +1536,8 @@ get('schedule').addEventListener('submit', async (event) => {
     return;
   }
   draft = typed.text;
+  // Remove tracking from links (Settings → Privacy and security, link-cleaner.js), when it's on.
+  if (prefs.cleanLinks && typeof cleanLinks === 'function') draft = cleanLinks(draft);
   sendLiteral = !!typed.literal;
   // A chosen effect rides along with the next message: "words\n(sent with Confetti 🎉)".
   const effect = typeof composerEffect === 'function' ? composerEffect() : null;
@@ -1501,7 +1553,7 @@ get('schedule').addEventListener('submit', async (event) => {
     const when = due && get('later').open ? new Date(due).getTime() : Date.now();
     if (active && internet(threadProtocol(active))) await send(body, withEffect(draft), reply ? {kind: 'reply', target: replyId} : null, when);
     else await queueSms(body, address, when);
-    if (typeof sendFeedback === 'function') sendFeedback();
+    if (typeof sendFeedback === 'function') sendFeedback(address);
     if (currentSession === session && current === active) {
       get('body').value = '';
       drafts.delete(current);

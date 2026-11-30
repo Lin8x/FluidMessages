@@ -45,10 +45,6 @@
     <application android:name=".FluidApp" android:label="FluidMessages" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.SENDTO"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:scheme="sms"/>
@@ -57,6 +53,181 @@
                 <data android:scheme="mmsto"/>
             </intent-filter>
         </activity>
+        <!-- The app's icon in your app list, as an alias so it can be swapped for a disguise (Disguises.kt). Exactly one
+             launcher alias is enabled at a time. -->
+        <activity-alias android:name=".Launcher" android:targetActivity=".MainActivity" android:exported="true" android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <!-- disguise:start -->
+        <activity-alias android:name=".disguise.MessagesPlain" android:targetActivity=".MainActivity"
+            android:label="Messages" android:icon="@mipmap/disguise_messages_plain" android:roundIcon="@mipmap/disguise_messages_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.MessagesSolid" android:targetActivity=".MainActivity"
+            android:label="Messages" android:icon="@mipmap/disguise_messages_solid" android:roundIcon="@mipmap/disguise_messages_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.MessagesVivid" android:targetActivity=".MainActivity"
+            android:label="Messages" android:icon="@mipmap/disguise_messages_vivid" android:roundIcon="@mipmap/disguise_messages_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.ChatPlain" android:targetActivity=".MainActivity"
+            android:label="Chat" android:icon="@mipmap/disguise_chat_plain" android:roundIcon="@mipmap/disguise_chat_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.ChatSolid" android:targetActivity=".MainActivity"
+            android:label="Chat" android:icon="@mipmap/disguise_chat_solid" android:roundIcon="@mipmap/disguise_chat_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.ChatVivid" android:targetActivity=".MainActivity"
+            android:label="Chat" android:icon="@mipmap/disguise_chat_vivid" android:roundIcon="@mipmap/disguise_chat_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.PhonePlain" android:targetActivity=".MainActivity"
+            android:label="Phone" android:icon="@mipmap/disguise_phone_plain" android:roundIcon="@mipmap/disguise_phone_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.PhoneSolid" android:targetActivity=".MainActivity"
+            android:label="Phone" android:icon="@mipmap/disguise_phone_solid" android:roundIcon="@mipmap/disguise_phone_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.PhoneVivid" android:targetActivity=".MainActivity"
+            android:label="Phone" android:icon="@mipmap/disguise_phone_vivid" android:roundIcon="@mipmap/disguise_phone_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.CalendarPlain" android:targetActivity=".MainActivity"
+            android:label="Calendar" android:icon="@mipmap/disguise_calendar_plain" android:roundIcon="@mipmap/disguise_calendar_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.CalendarSolid" android:targetActivity=".MainActivity"
+            android:label="Calendar" android:icon="@mipmap/disguise_calendar_solid" android:roundIcon="@mipmap/disguise_calendar_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.CalendarVivid" android:targetActivity=".MainActivity"
+            android:label="Calendar" android:icon="@mipmap/disguise_calendar_vivid" android:roundIcon="@mipmap/disguise_calendar_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.CalculatorPlain" android:targetActivity=".MainActivity"
+            android:label="Calculator" android:icon="@mipmap/disguise_calculator_plain" android:roundIcon="@mipmap/disguise_calculator_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.CalculatorSolid" android:targetActivity=".MainActivity"
+            android:label="Calculator" android:icon="@mipmap/disguise_calculator_solid" android:roundIcon="@mipmap/disguise_calculator_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.CalculatorVivid" android:targetActivity=".MainActivity"
+            android:label="Calculator" android:icon="@mipmap/disguise_calculator_vivid" android:roundIcon="@mipmap/disguise_calculator_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.NotesPlain" android:targetActivity=".MainActivity"
+            android:label="Notes" android:icon="@mipmap/disguise_notes_plain" android:roundIcon="@mipmap/disguise_notes_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.NotesSolid" android:targetActivity=".MainActivity"
+            android:label="Notes" android:icon="@mipmap/disguise_notes_solid" android:roundIcon="@mipmap/disguise_notes_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.NotesVivid" android:targetActivity=".MainActivity"
+            android:label="Notes" android:icon="@mipmap/disguise_notes_vivid" android:roundIcon="@mipmap/disguise_notes_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.ClockPlain" android:targetActivity=".MainActivity"
+            android:label="Clock" android:icon="@mipmap/disguise_clock_plain" android:roundIcon="@mipmap/disguise_clock_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.ClockSolid" android:targetActivity=".MainActivity"
+            android:label="Clock" android:icon="@mipmap/disguise_clock_solid" android:roundIcon="@mipmap/disguise_clock_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.ClockVivid" android:targetActivity=".MainActivity"
+            android:label="Clock" android:icon="@mipmap/disguise_clock_vivid" android:roundIcon="@mipmap/disguise_clock_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.WeatherPlain" android:targetActivity=".MainActivity"
+            android:label="Weather" android:icon="@mipmap/disguise_weather_plain" android:roundIcon="@mipmap/disguise_weather_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.WeatherSolid" android:targetActivity=".MainActivity"
+            android:label="Weather" android:icon="@mipmap/disguise_weather_solid" android:roundIcon="@mipmap/disguise_weather_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.WeatherVivid" android:targetActivity=".MainActivity"
+            android:label="Weather" android:icon="@mipmap/disguise_weather_vivid" android:roundIcon="@mipmap/disguise_weather_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.FilesPlain" android:targetActivity=".MainActivity"
+            android:label="Files" android:icon="@mipmap/disguise_files_plain" android:roundIcon="@mipmap/disguise_files_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.FilesSolid" android:targetActivity=".MainActivity"
+            android:label="Files" android:icon="@mipmap/disguise_files_solid" android:roundIcon="@mipmap/disguise_files_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.FilesVivid" android:targetActivity=".MainActivity"
+            android:label="Files" android:icon="@mipmap/disguise_files_vivid" android:roundIcon="@mipmap/disguise_files_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.GalleryPlain" android:targetActivity=".MainActivity"
+            android:label="Gallery" android:icon="@mipmap/disguise_gallery_plain" android:roundIcon="@mipmap/disguise_gallery_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.GallerySolid" android:targetActivity=".MainActivity"
+            android:label="Gallery" android:icon="@mipmap/disguise_gallery_solid" android:roundIcon="@mipmap/disguise_gallery_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.GalleryVivid" android:targetActivity=".MainActivity"
+            android:label="Gallery" android:icon="@mipmap/disguise_gallery_vivid" android:roundIcon="@mipmap/disguise_gallery_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.SettingsPlain" android:targetActivity=".MainActivity"
+            android:label="Settings" android:icon="@mipmap/disguise_settings_plain" android:roundIcon="@mipmap/disguise_settings_plain"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.SettingsSolid" android:targetActivity=".MainActivity"
+            android:label="Settings" android:icon="@mipmap/disguise_settings_solid" android:roundIcon="@mipmap/disguise_settings_solid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".disguise.SettingsVivid" android:targetActivity=".MainActivity"
+            android:label="Settings" android:icon="@mipmap/disguise_settings_vivid" android:roundIcon="@mipmap/disguise_settings_vivid"
+            android:enabled="false" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <!-- disguise:end -->
         <activity android:name=".CallActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true"
             android:excludeFromRecents="true" android:launchMode="singleTask"
             android:theme="@android:style/Theme.Material.NoActionBar"/>

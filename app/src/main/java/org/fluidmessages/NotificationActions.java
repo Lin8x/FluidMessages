@@ -50,7 +50,7 @@ public final class NotificationActions extends BroadcastReceiver {
                         return;
                     }
                     try {
-                        MessageProtocol.SMS.transport().send(app, new OutgoingMessage(address, List.of(address), text.toString(), null, sim));
+                        MessageProtocol.SMS.transport().send(app, new OutgoingMessage(address, List.of(address), LinkCleaner.apply(prefs, text.toString()), null, sim));
                     } catch (Exception error) {
                         SmsDelivery.notifyReplyFailed(app, "Reply not sent. Open the chat to try again.", address);
                         return;

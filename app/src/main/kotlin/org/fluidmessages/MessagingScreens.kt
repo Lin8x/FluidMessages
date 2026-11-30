@@ -548,6 +548,11 @@ internal class ConversationScreen @JvmOverloads constructor(
     var muted by mutableStateOf("")
     /** Opens the mute page from the header's mark: how long, or Unmute. */
     var openMute: Runnable? = null
+    /**
+     * Mark unread from here, in a message's menu: that message and everything the other person sent after it count as
+     * unread again, and the chat shows its unread dot in the inbox; set by the live chat.
+     */
+    var markUnread: Consumer<ChatLine>? = null
     var draftAttachment by mutableStateOf<Attachment?>(null)
     /** Opens Settings → GIFs and stickers from the picker; set by the live chat. */
     var openGifSettings: Runnable? = null
@@ -954,7 +959,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                     draftAttachment = line.media
                                     remove.accept(line)
                                     composerFocus.requestFocus()
-                                } })
+                                } }, markUnread?.takeIf { !line.outgoing }?.let { act -> { act.accept(line) } })
                             }
                             }
                         }
@@ -1163,6 +1168,7 @@ private fun MessageBubble(
     download: (() -> Unit)? = null,
     retry: (() -> Unit)? = null,
     edit: (() -> Unit)? = null,
+    markUnread: (() -> Unit)? = null,
 ) {
     val motion = palette.appearance.speed
     val entrance = remember { Animatable(if (animate && motion > 0) 0f else 1f) }
@@ -1411,6 +1417,7 @@ private fun MessageBubble(
                         context.startActivity(android.content.Intent.createChooser(text, null))
                     })
                     DropdownMenuItem(text = { Text("Message details") }, onClick = { menu = false; selectedAction = "Message details" })
+                    if (markUnread != null) DropdownMenuItem(text = { Text("Mark unread from here") }, onClick = { menu = false; markUnread() })
                     DropdownMenuItem(text = { Text("Delete for me", color = MaterialTheme.colorScheme.error) },
                         onClick = { menu = false; delete() })
                 }

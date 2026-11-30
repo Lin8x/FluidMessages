@@ -110,6 +110,12 @@ final class GatewayClient {
         try { request(prefs, "protocols/read", new JSONObject().put("ids", new JSONArray(ids))); } catch (Exception ignored) {}
     }
 
+    /** Mark unread from here: the same messages count as unread on FluidMessages Web too. Off the main thread. */
+    static void markUnread(SharedPreferences prefs, List<String> ids) {
+        if (ids.isEmpty() || !CloudBackup.paired(prefs.getString("server", ""), Privacy.token(prefs))) return;
+        try { request(prefs, "protocols/read", new JSONObject().put("ids", new JSONArray(ids)).put("unread", true)); } catch (Exception ignored) {}
+    }
+
     static synchronized boolean refresh(Context context, SharedPreferences prefs) throws Exception {
         if (!CloudBackup.paired(prefs.getString("server", ""), Privacy.token(prefs))
                 || !wanted(prefs) || SystemClock.elapsedRealtime() < nextCheck) return false;

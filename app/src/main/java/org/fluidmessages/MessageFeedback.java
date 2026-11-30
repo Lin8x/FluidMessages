@@ -91,13 +91,22 @@ final class MessageFeedback {
     }
 
     static String notificationChannel(Context context, NotificationManager manager, SharedPreferences prefs) {
-        String choice = selection(prefs, true);
-        String id = switch (choice) {
+        return notificationChannel(context, manager, prefs, null);
+    }
+
+    private static String channelId(String choice) {
+        return switch (choice) {
             case DEFAULT -> "messages";
             case FLUID -> "fluid_chime";
             case SILENT -> "messages_silent";
             default -> "messages_tone_" + UUID.nameUUIDFromBytes(choice.getBytes(StandardCharsets.UTF_8));
         };
+    }
+
+    /** The channel for a message in [address]: the chat's own receive sound (ChatSounds), or the usual one. */
+    static String notificationChannel(Context context, NotificationManager manager, SharedPreferences prefs, String address) {
+        String choice = ChatSounds.receive(prefs, address);
+        String id = channelId(choice);
         String name = switch (choice) {
             case DEFAULT -> "Messages";
             case FLUID -> "Messages with Fluid chime";
@@ -119,9 +128,16 @@ final class MessageFeedback {
             made = "messages";
         }
         // A channel left by an earlier receive chime would show up as a second "Messages" entry in Android's settings.
+        // Channels a chat's own sound still uses stay.
         try {
+            var used = new java.util.HashSet<String>();
+            used.add(made);
+            used.add(channelId(selection(prefs, true)));
+            for (var own : ChatSounds.everything(prefs).values()) {
+                if (ChatSounds.playable(own.getReceive())) used.add(channelId(own.getReceive()));
+            }
             for (NotificationChannel old : manager.getNotificationChannels()) {
-                if (!old.getId().equals(made) && isMessageChannel(old.getId())) manager.deleteNotificationChannel(old.getId());
+                if (!used.contains(old.getId()) && isMessageChannel(old.getId())) manager.deleteNotificationChannel(old.getId());
             }
         } catch (RuntimeException ignored) {}
         return made;

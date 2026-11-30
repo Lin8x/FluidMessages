@@ -52,7 +52,7 @@ public final class SmsDelivery extends BroadcastReceiver {
         var alert = MessageRequests.alertFor(context, preferences, address);
         if (alert == MessageRequests.Alert.NONE) return null;
         return alert == MessageRequests.Alert.QUIET ? quietChannel(manager)
-            : MessageFeedback.notificationChannel(context, manager, preferences);
+            : MessageFeedback.notificationChannel(context, manager, preferences, address);
     }
 
     private static PendingIntent openChat(Context context, String address) {
@@ -83,7 +83,7 @@ public final class SmsDelivery extends BroadcastReceiver {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         var preferences = context.getSharedPreferences("fluid", Context.MODE_PRIVATE);
         if (HiddenChats.addressHidden(preferences, address)) { notifyHidden(context); return; }
-        manager.notify(address.hashCode(), plain(context, MessageFeedback.notificationChannel(context, manager, preferences),
+        manager.notify(address.hashCode(), plain(context, MessageFeedback.notificationChannel(context, manager, preferences, address),
             label, address).build());
     }
 

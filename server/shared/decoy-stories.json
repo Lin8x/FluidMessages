@@ -1,0 +1,47 @@
+{
+  "about": "Made-up everyday chats for decoy mode, on the phone (DecoyStories.kt) and FluidMessages Web (privacy.py). Fictional only. A chat with \"person\": true may take a first name from the phone's contacts; the others are businesses and keep their names. Lines are oldest first; \"me\" is a line you sent.",
+  "chats": [
+    {"name": "Mom", "person": true, "lines": [
+      {"me": false, "text": "Did you get home ok?"},
+      {"me": true, "text": "Yep, just walked in"},
+      {"me": false, "text": "Good. Don’t forget dinner on Sunday"},
+      {"me": true, "text": "I’ll bring dessert 🍰"},
+      {"me": false, "text": "Your aunt is coming too, she asked about you"},
+      {"me": true, "text": "Aw nice, tell her I said hi"}]},
+    {"name": "Chris Delgado", "person": true, "lines": [
+      {"me": false, "text": "Still on for the game Thursday?"},
+      {"me": true, "text": "Yes! I’ll grab snacks"},
+      {"me": false, "text": "Perfect, 7 at my place"},
+      {"me": false, "text": "Bring the good chips this time 😂"},
+      {"me": true, "text": "No promises"}]},
+    {"name": "Priya", "person": true, "lines": [
+      {"me": false, "text": "Can you send me that recipe?"},
+      {"me": true, "text": "The lemon pasta one?"},
+      {"me": false, "text": "Yes that one 😋"},
+      {"me": true, "text": "Sending it tonight"},
+      {"me": false, "text": "You’re the best"}]},
+    {"name": "Jordan (work)", "person": true, "lines": [
+      {"me": false, "text": "Any chance you could cover my shift Saturday morning?"},
+      {"me": true, "text": "What time?"},
+      {"me": false, "text": "8 to 12. I’ll take your Wednesday close"},
+      {"me": true, "text": "Deal"},
+      {"me": false, "text": "Thank you!! I owe you one"}]},
+    {"name": "Sam", "person": true, "lines": [
+      {"me": true, "text": "We’re out of milk and coffee"},
+      {"me": false, "text": "I’ll stop on the way home"},
+      {"me": false, "text": "Oat or regular?"},
+      {"me": true, "text": "Oat please"},
+      {"me": false, "text": "Got it 👍"}]},
+    {"name": "Alex", "person": true, "lines": [
+      {"me": false, "text": "Look at this dog I met today"},
+      {"me": true, "text": "Omg the ears"},
+      {"me": false, "text": "His name was Biscuit"},
+      {"me": true, "text": "Perfect name honestly"}]},
+    {"name": "Sunny Side Dental", "lines": [
+      {"me": false, "text": "Reminder: your cleaning is Tuesday at 2:30 PM. Reply C to confirm."},
+      {"me": true, "text": "C"},
+      {"me": false, "text": "Thanks, you’re confirmed. See you soon!"}]},
+    {"name": "Corner Pharmacy", "lines": [
+      {"me": false, "text": "Your order is ready for pickup. Hours today: 9 AM to 7 PM."}]}
+  ]
+}

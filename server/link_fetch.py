@@ -96,7 +96,7 @@ def fetch(url, limit, accept):
             connection = _Pinned(parts.hostname, port, family, address, 10)
         path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
         try:
-            connection.request("GET", path, headers={"User-Agent": "Mozilla/5.0 (compatible; FluidMessages link preview)",
+            connection.request("GET", path, headers={"User-Agent": tor_route.BROWSER_USER_AGENT,
                                                      "Accept": accept, "Accept-Encoding": "identity"})
             response = connection.getresponse()
             if response.status in (301, 302, 303, 307, 308):

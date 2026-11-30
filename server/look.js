@@ -299,8 +299,25 @@ function vibrateOnce() {
 }
 
 /** After you send (app.js). */
-function sendFeedback() {
-  playTone(false);
+// A chat's own sounds (conversation details → Sounds), "<send>|<receive>", synced with the phone's ChatSounds. Sound
+// names the phone uses (default, tone:…) play this browser's usual sound here.
+const WEB_SOUND_NAMES = new Set([...SEND_SOUNDS, ...RECEIVE_SOUNDS].map(([key]) => key));
+
+function chatSound(address, receive) {
+  const own = String((webLook.chatSounds || {})[address] || '|').split('|')[receive ? 1 : 0];
+  return WEB_SOUND_NAMES.has(own) ? own : null;
+}
+
+function setChatSound(address, receive, value) {
+  const parts = String((webLook.chatSounds || {})[address] || '|').split('|');
+  parts[receive ? 1 : 0] = value || '';
+  const sounds = {...(webLook.chatSounds || {})};
+  if (parts.join('|') === '|') delete sounds[address]; else sounds[address] = parts.join('|');
+  saveWebLook({...webLook, chatSounds: sounds}, true);
+}
+
+function sendFeedback(address) {
+  playTone(false, address ? chatSound(address, false) : null);
   vibrateOnce();
 }
 
@@ -330,7 +347,9 @@ function lookNoticeIncoming(messages) {
   const loud = fresh.filter((message) => !muted(message) && alert(message) === 'loud');
   const hushed = fresh.filter((message) => !muted(message) && alert(message) === 'quiet');
   const chime = loud.length || (webLook.mutedSounds && fresh.some((message) => !blocked(message) && alert(message) === 'loud'));
-  const played = chime ? playTone(true) : false;
+  // The chime is the first loud chat's own sound, when it has one.
+  const first = loud[0] || fresh[0];
+  const played = chime ? playTone(true, first ? chatSound(first.address, true) : null) : false;
   if (loud.length && typeof notifyIncoming === 'function') notifyIncoming(loud, played);
   if (hushed.length && typeof notifyIncoming === 'function') notifyIncoming(hushed, true);
 }

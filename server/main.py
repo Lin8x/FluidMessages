@@ -53,7 +53,8 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/style.css": ("style.css", "text/css"), "/icon.webp": ("icon.webp", "image/webp"),
          "/companion.js": ("companion.js", "text/javascript"), "/call.js": ("shared/call.js", "text/javascript"),
          "/cards.js": ("cards.js", "text/javascript"), "/chess.js": ("shared/chess.js", "text/javascript"),
-         "/welcome.js": ("welcome.js", "text/javascript"),
+         "/welcome.js": ("welcome.js", "text/javascript"), "/link-cleaner.js": ("link-cleaner.js", "text/javascript"),
+         "/disguise-icons.js": ("disguise-icons.js", "text/javascript"), "/disguise.js": ("disguise.js", "text/javascript"),
          "/qr.js": ("qr.js", "text/javascript"), "/two-step.js": ("two-step.js", "text/javascript"),
          "/editor.js": ("editor.js", "text/javascript"), "/media.js": ("media.js", "text/javascript"),
          "/chats.js": ("chats.js", "text/javascript"), "/look.js": ("look.js", "text/javascript"),
@@ -82,7 +83,7 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/icons/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png")}
 # Fun and effects, and counts on the tabs, kept for this server (every browser). The phone's sync snapshot never
 # overwrites them; the settings merge combines them with the phone's (sync_merge.py "fun:" and "pref:" items).
-PREFS = ("effects", "reactionEffects", "games", "random", "gifs", "linkPreviews", "tabCounts", "showCommunityChats")
+PREFS = ("effects", "reactionEffects", "games", "random", "gifs", "linkPreviews", "tabCounts", "showCommunityChats", "directorySearch")
 # Sending GIFs and stickers (Settings → Media, GIFs, and fun), and the ways to call that work from a browser
 # (Settings → Calls): Matrix voice and video, and meeting links. Web-only switches, on unless turned off; the merge has
 # no items for them, so the phone keeps its own.
@@ -91,6 +92,8 @@ PREFS += WEB_SWITCHES
 # Settings → Accounts → IRC: call and meeting-link buttons in IRC chats. Off unless turned on, since many channels ban
 # call and meeting links.
 OFF_PREFS = ("ircCalls",)
+# Settings → Privacy and security → Remove tracking from links (link-cleaner.js). Off until turned on.
+OFF_PREFS += ("cleanLinks",)
 # Whether the Communities page has shown, once, after the first IRC, Matrix, or XMPP account (welcome.js). Off until then.
 OFF_PREFS += ("communitiesIntroSeen",)
 # Whether "What is Tor?" has shown, once, the first time Connect through Tor is turned on (tor.js). Off until then.
@@ -316,6 +319,12 @@ def clean_look_extras(value):
     # Each chat's own theme and colors (conversation details → Theme and wallpaper), like the phone's ChatProfile:
     # a named theme, and outgoing, incoming, and background colors. Kept on this server only; the merge has no item
     # for them, so they never reach the phone. The chat's wallpaper is chatWallpapers, which does sync.
+    # Each chat's own sounds (conversation details → Sounds), "<send>|<receive>"; they sync with the phone (sync_merge).
+    sounds = value.get("chatSounds")
+    if isinstance(sounds, dict):
+        clean["chatSounds"] = {key: item for key, item in list(sounds.items())[:2000]
+                               if isinstance(key, str) and 0 < len(key) <= 300 and isinstance(item, str)
+                               and sync_merge.CHAT_SOUND.fullmatch(item) and item != "|"}
     themes = value.get("chatThemes")
     if isinstance(themes, dict):
         kept = {}
@@ -1950,6 +1959,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/protocols/servers/spaces":
                 return gateway.spaces(data)
             if self.path == "/api/protocols/browse":
+                # Settings → Privacy and security → Server directory searches, off: nothing is asked of the server.
+                if web_prefs(db).get("directorySearch") is False:
+                    raise ValueError("Server directory searches are off in Settings → Privacy and security. You can still join by name.")
                 return gateway.browse(data)
             if self.path == "/api/protocols/join":
                 return gateway.join(db, data)

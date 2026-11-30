@@ -128,7 +128,6 @@ internal object GifFetch {
             connection.connectTimeout = 8_000
             connection.readTimeout = 8_000
             connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "FluidMessages")
             // Some media hosts answer with a web page when HTML is acceptable.
             connection.setRequestProperty("Accept", "image/*")
             try {
@@ -154,7 +153,6 @@ internal object GifFetch {
             connection.connectTimeout = 8_000
             connection.readTimeout = 10_000
             connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) FluidMessages")
             connection.setRequestProperty("Accept", "text/html")
             try {
                 val code = connection.responseCode
@@ -198,7 +196,6 @@ internal object GifFetch {
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
                 connection.instanceFollowRedirects = false
-                connection.setRequestProperty("User-Agent", "FluidMessages")
                 connection.setRequestProperty("Accept", "video/*")
                 try {
                     val code = connection.responseCode

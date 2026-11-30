@@ -23,7 +23,7 @@ import time
 import message_requests
 
 KEY = re.compile(r"(look|fun|pref|folder|muted|muteuntil|favorite|sender|timer|wallpaper|gif|gifoff|pay|sticker|account|protocol"
-                 r"|request|requests):[^\x00-\x1f]{1,300}")
+                 r"|request|requests|sound):[^\x00-\x1f]{1,300}")
 # Settings that follow the phone only while FluidMessages Web uses the phone's settings (Settings → Phone and other
 # devices). With "This web app's own" chosen, each side keeps its own look, fun, inbox choices, and timers.
 SETTINGS_GROUPS = ("look", "fun", "pref", "timer", "wallpaper")
@@ -43,13 +43,18 @@ BOOLS = {"tails", "exactTimes", "combineProtocols"}
 FUN = {"effects": "effects", "reactions": "reactionEffects", "games": "games", "random": "random", "gifs": "gifs",
        "linkPreviews": "linkPreviews"}
 FOLDERS = ("pinned", "archived", "blocked")
+# A chat's own sounds: "<send>|<receive>", each a sound name or empty for the usual one (phone: fluid, default, silent,
+# tone:<content uri>; web: fluid, pop, tick, ding, bubble, silent).
+CHAT_SOUND = re.compile(r"[a-z]{0,10}(?::[^|\x00-\x1f]{1,200})?\|[a-z]{0,10}(?::[^|\x00-\x1f]{1,200})?")
 # Item groups named after a chat's address, which leave a private chat out of the merge.
-ADDRESSED = ("folder", "muted", "muteuntil", "favorite", "sender", "timer", "wallpaper", "request")
+ADDRESSED = ("folder", "muted", "muteuntil", "favorite", "sender", "timer", "wallpaper", "request", "sound")
 # Inbox and messaging choices, "pref:<name>", with the value that means "no item" (the default on both sides):
 # Settings → Messaging → Counts on tabs and Show community chats, the Communities sort, the inbox filter menu (its
 # order, a hidden filter with "-" in front), and Settings → Privacy → Announce setting changes.
-PREFS = {"tabCounts": "on", "showCommunityChats": "on", "communitySort": "recent", "announceSettings": "on", "inboxFilters": None}
-PREF_SWITCHES = ("tabCounts", "showCommunityChats")
+# Also Settings → Privacy → Server directory searches (on) and Remove tracking from links (off, so only "on" is an item).
+PREFS = {"tabCounts": "on", "showCommunityChats": "on", "communitySort": "recent", "announceSettings": "on", "inboxFilters": None,
+         "directorySearch": "on", "cleanLinks": "off"}
+PREF_SWITCHES = ("tabCounts", "showCommunityChats", "directorySearch")
 COMMUNITY_SORTS = ("recent", "name", "joined")
 # The same filters, in the same order, as main.py INBOX_FILTERS and the phone's InboxFilters.ALL (Requests and
 # Automated come from message requests).
@@ -74,7 +79,9 @@ TIMED = "muteuntil"
 # flag, which ask with the X-Fluid-Merge-Requests: 1 header and post "requests": 1. This server still answers
 # "requests": 1 next to "items" for those phones.
 REQUESTS = ("request", "requests")
-OPTIONAL = (TIMED, "pref", "favorite") + REQUESTS
+# "sound:<address>" = "<send>|<receive>": a chat's own sounds (ChatSounds.kt, the web's chatSounds), each side's own
+# names; a name one side doesn't have plays its usual sound there. Optional like the groups above.
+OPTIONAL = (TIMED, "pref", "favorite") + REQUESTS + ("sound",)
 INTERNET = ("matrix", "xmpp", "email", "irc")
 # The phone's CustomMoney.validTemplate: a link an app can open, never javascript:, a file, or an intent.
 PAY_TEMPLATE = re.compile(r"(?!(?:javascript|file|content|intent|data|vbscript):)[a-z][a-z0-9+.-]{1,30}:\S*\{address\}\S*")
@@ -266,6 +273,9 @@ class Merge:
         for address, wallpaper in (look.get("chatWallpapers") or {}).items():
             if wallpaper != "none":
                 items["wallpaper:" + address] = wallpaper
+        for address, sounds in (look.get("chatSounds") or {}).items():
+            if sounds and sounds != "|":
+                items["sound:" + address] = sounds
         prefs = hooks["prefs"](db)
         for name, key in FUN.items():
             if prefs.get(key) is False:
@@ -275,6 +285,8 @@ class Merge:
                 items["pref:" + name] = "off"
         if look.get("announceSettings") is False:
             items["pref:announceSettings"] = "off"
+        if prefs.get("cleanLinks") is True:
+            items["pref:cleanLinks"] = "on"
         if prefs.get("communitySort") in COMMUNITY_SORTS and prefs["communitySort"] != PREFS["communitySort"]:
             items["pref:communitySort"] = prefs["communitySort"]
         filters = inbox_filters_item(prefs.get("inboxFilters") or [])
@@ -379,6 +391,14 @@ class Merge:
                         pass  # A photo stays on the device that has it.
                     else:
                         look[name] = value
+            elif kind == "sound":
+                own = dict(look.get("chatSounds") or {})
+                if value is None or value == "|":
+                    own.pop(name, None)
+                elif CHAT_SOUND.fullmatch(value):
+                    own[name] = value
+                look["chatSounds"] = own
+                touched.add("look")
             elif kind == "wallpaper":
                 walls = dict(look.get("chatWallpapers") or {})
                 if value is None or value == "none":
@@ -394,6 +414,8 @@ class Merge:
                     touched.add("look")
                 elif name in PREF_SWITCHES:
                     prefs[name] = value != "off"
+                elif name == "cleanLinks":
+                    prefs[name] = value == "on"
                 elif name == "communitySort":
                     prefs[name] = value if value in COMMUNITY_SORTS else PREFS[name]
                 elif name == "inboxFilters":

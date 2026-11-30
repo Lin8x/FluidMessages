@@ -49,23 +49,35 @@ const leaveSettingsThen = (run) => () => { showSection('messages'); run(); };
 
 // The phone's groups and categories, in its order and with its names. "FluidMessages Web" on the phone is this
 // app's own "Phone and other devices"; Battery and sync is phone-only.
+// Settings → Help and guides: the practice spaces and guides, on one page (the phone's helpGuides). tor.js adds What is Tor?.
+const HELP_ITEMS = [
+  {id: 'sample', icon: 'sample', title: 'Sample inbox', summary: 'Practice with made-up chats. Nothing is sent.', run: () => startSample()},
+  {id: 'guide', icon: 'guide', title: 'Setup guide', summary: 'A quick tour of what FluidMessages can do', run: leaveSettingsThen(() => showWelcome())},
+  // The page that shows once after the first IRC, Matrix, or XMPP account (welcome.js), any time.
+  {id: 'communities', icon: 'messaging', title: 'Communities', summary: 'Servers with their channels and rooms, beside your chats',
+    run: () => showCommunitiesIntro()},
+];
+
+function helpPage() {
+  const card = settingsCard('');
+  for (const item of HELP_ITEMS) card.append(settingsRow(item, {}, ''));
+  return [card];
+}
+
+// Five groups, the most used first, like the phone's (MainActivity.settings), with a search box above them
+// (drawSettingsList) that finds any setting by name or by everyday words (SETTINGS_WORDS).
 const SETTINGS_GROUPS = [
-  // What this server keeps going right now (running.js), like the phone's Running now.
-  ['Status', [
-    {id: 'running', icon: 'running', title: 'Running on this server', page: () => runningPage(),
-      summary: () => typeof runningSummaryLine === 'function' ? runningSummaryLine() : 'What this server keeps going right now'}]],
-  ['Look and feel', [
+  ['Look and sound', [
     {id: 'appearance', icon: 'palette', title: 'Themes and appearance', summary: 'Colors, wallpapers, bubbles, and motion', page: (settings) => [appearanceSection(settings)]},
     {id: 'messaging', icon: 'messaging', title: 'Messaging', summary: 'Timestamps, inbox filters, communities, sending, and gestures', page: messagingPage},
     // The phone's page of the same name. Sounds, their volume, and this browser's notifications (notify.js).
     {id: 'sounds', icon: 'sounds', title: 'Sounds and notifications', page: (settings) => soundsPage(settings),
       summary: () => typeof notifySummary === 'function' ? notifySummary() : 'Send and receive sounds, volume, notifications, and tab counts'}]],
-  ['Accounts and calls', [
+  ['Chats and accounts', [
     {id: 'accounts', icon: 'account', title: 'Accounts', summary: 'Sign in to Matrix, XMPP, Email, or IRC to chat there too', page: accountsPage},
     {id: 'ways', icon: 'ways', title: 'Chat services', page: waysPage,
       summary: () => gatewayEnabled.length ? 'Turn services on or off, and combine one person’s chats' : 'All off · read-only, nothing is sent'},
-    {id: 'calls', icon: 'calls', title: 'Calls', summary: 'Matrix voice and video, and meeting links', page: callsPage}]],
-  ['In chats', [
+    {id: 'calls', icon: 'calls', title: 'Calls', summary: 'Matrix voice and video, and meeting links', page: callsPage},
     {id: 'media', icon: 'media', title: 'Media, GIFs, and fun', summary: 'GIFs, stickers, photo quality, links, effects, and games',
       page: (settings) => [...mediaSettingsSection(), ...funSections(settings)]},
     {id: 'payments', icon: 'payments', title: 'Payments', summary: () => 'Default: ' + moneyLook(defaultAsset()).title, page: paymentsPage}]],
@@ -73,23 +85,41 @@ const SETTINGS_GROUPS = [
     {id: 'privacy', icon: 'privacy', title: 'Privacy and security', page: privacyPage, summary: () => {
       const {chats: codes, kinds} = lockCounts(webChats);
       return (codes ? codes + (codes === 1 ? ' chat code' : ' chat codes') : 'No chat codes') + (kinds ? ' · ' + kinds + (kinds === 1 ? ' kind' : ' kinds') + ' locked' : '')
-        + ' · blocked chats, disappearing messages, erase';
+        + ' · decoy mode, tab name and icon, erase';
     }}]],
-  ['Storage and devices', [
-    {id: 'backups', icon: 'backups', title: 'Backups', summary: 'Save and restore chat settings and messages (.fmb)', page: backupsPage},
+  ['Phone and devices', [
     {id: 'devices', icon: 'devices', title: 'Phone and other devices', page: (settings, context) => [devicesSection(settings, context.rerender)],
       // The phone's last sync shows here, as on the phone's FluidMessages Web row, since phones have no top bar for it.
       summary: (settings) => (settings.phone.paired ? (phonePaired() ? 'Phone synced ' + clock(updated) : 'Phone connected') : 'Connect your phone')
-        + ' · password and sign-ins'}]],
+        + ' · password and sign-ins'},
+    {id: 'backups', icon: 'backups', title: 'Backups', summary: 'Save and restore chat settings and messages (.fmb)', page: backupsPage},
+    // What this server keeps going right now (running.js), like the phone's Running now.
+    {id: 'running', icon: 'running', title: 'Running on this server', page: () => runningPage(),
+      summary: () => typeof runningSummaryLine === 'function' ? runningSummaryLine() : 'What this server keeps going right now'}]],
   ['Help', [
-    {id: 'sample', icon: 'sample', title: 'Sample inbox', summary: 'Practice with made-up chats. Nothing is sent.', run: () => startSample()},
-    {id: 'guide', icon: 'guide', title: 'Setup guide', summary: 'A quick tour of what FluidMessages can do', run: leaveSettingsThen(() => showWelcome())},
-    // The page that shows once after the first IRC, Matrix, or XMPP account (welcome.js), any time.
-    {id: 'communities', icon: 'messaging', title: 'Communities', summary: 'Servers with their channels and rooms, beside your chats',
-      run: () => showCommunitiesIntro()},
+    {id: 'help', icon: 'guide', title: 'Help and guides', summary: 'Sample inbox, setup guide, communities, and Tor', page: helpPage},
     {id: 'about', icon: 'about', title: 'About and updates', summary: 'FluidMessages Web on your server', page: aboutPage},
     {id: 'reset', icon: 'reset', title: 'Reset or erase', summary: 'Start over with default settings, or remove everything', page: resetPage}]],
 ];
+
+// Everyday words Settings' search also matches, by page id (the phone's settingsSearch).
+const SETTINGS_WORDS = {
+  appearance: 'theme color colour dark light mode wallpaper background bubble font size motion animation',
+  messaging: 'timestamps time inbox filters swipe gestures communities tabs send enter',
+  sounds: 'sound tone volume notification alert chime tab counts',
+  accounts: 'matrix xmpp jabber email mail irc sign in login account server',
+  ways: 'services sms texts combine merge protocols turn off',
+  calls: 'call voice video meeting links jitsi zoom',
+  media: 'gif sticker photo picture quality link previews effects games confetti',
+  payments: 'pay money monero bitcoin paypal venmo request',
+  privacy: 'privacy security private folder decoy fake pretend tab name icon disguise tracking links utm directory encryption chat codes lock block disappearing erase emergency',
+  devices: 'phone pair pairing qr code find my computer connect password sign in two step sessions',
+  backups: 'backup restore export import fmb',
+  running: 'running background status',
+  help: 'help guide sample practice demo setup tour communities tor',
+  about: 'about version update updates check',
+  reset: 'reset defaults erase everything start over delete',
+};
 // Pages reached from inside another page.
 const SETTINGS_SUBPAGES = [
   {id: 'erase', icon: 'erase', title: 'Erase everything on this server', parent: 'privacy', page: erasePage},
@@ -103,7 +133,7 @@ const SETTINGS_SUBPAGES = [
   {id: 'encryption', icon: 'privacy', title: 'Encryption', parent: 'privacy', page: () => encryptionPage()}];
 
 function settingsItem(id) {
-  return SETTINGS_GROUPS.flatMap(([, items]) => items).concat(SETTINGS_SUBPAGES).find((item) => item.id === id);
+  return SETTINGS_GROUPS.flatMap(([, items]) => items).concat(SETTINGS_SUBPAGES, HELP_ITEMS).find((item) => item.id === id);
 }
 
 const settingsPane = (() => {
@@ -177,19 +207,50 @@ function settingsRow(item, settings, current) {
   return row;
 }
 
+let settingsQuery = '';
+
+/** Every page Settings' search can find: the groups' pages, their sub-pages, and Help and guides. */
+function settingsSearchable() {
+  return SETTINGS_GROUPS.flatMap(([, items]) => items).concat(HELP_ITEMS, SETTINGS_SUBPAGES.filter((item) => item.title));
+}
+
 function drawSettingsList(settings, current) {
   const list = settingsPane.list;
   const heading = element('h1', 'Settings');
   heading.tabIndex = -1;
-  list.replaceChildren(heading);
-  for (const [group, items] of SETTINGS_GROUPS) {
-    const box = element('div', '', 'settings-group');
-    box.append(element('h2', group, 'settings-group-title'));
-    const rows = element('div', '', 'settings-rows');
-    for (const item of items) rows.append(settingsRow(item, settings, current));
-    box.append(rows);
-    list.append(box);
-  }
+  const search = Object.assign(element('input', '', 'settings-search'), {type: 'search', placeholder: 'Search settings',
+    value: settingsQuery, autocomplete: 'off'});
+  search.setAttribute('aria-label', 'Search settings');
+  const groups = element('div', '', 'settings-groups');
+  const draw = () => {
+    groups.replaceChildren();
+    const words = settingsQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) {
+      const found = settingsSearchable().filter((item) => {
+        const text = (item.title + ' ' + (SETTINGS_WORDS[item.id] || '') + ' ' + (typeof item.summary === 'string' ? item.summary : '')).toLowerCase();
+        return words.every((word) => text.includes(word));
+      });
+      const box = element('div', '', 'settings-group');
+      box.append(element('h2', found.length ? found.length + (found.length === 1 ? ' setting' : ' settings') : 'Nothing matches “' + settingsQuery.trim() + '”',
+        'settings-group-title'));
+      const rows = element('div', '', 'settings-rows');
+      for (const item of found) rows.append(settingsRow({...item, summary: item.summary ?? ''}, settings, current));
+      box.append(rows);
+      groups.append(box);
+      return;
+    }
+    for (const [group, items] of SETTINGS_GROUPS) {
+      const box = element('div', '', 'settings-group');
+      box.append(element('h2', group, 'settings-group-title'));
+      const rows = element('div', '', 'settings-rows');
+      for (const item of items) rows.append(settingsRow(item, settings, current));
+      box.append(rows);
+      groups.append(box);
+    }
+  };
+  search.addEventListener('input', () => { settingsQuery = search.value.slice(0, 60); draw(); });
+  draw();
+  list.replaceChildren(heading, search, groups);
   if (!current) requestAnimationFrame(() => heading.focus({preventScroll: true}));
 }
 
@@ -568,7 +629,26 @@ async function privacyPage(settings, context) {
   const requests = typeof requestSettingsLink === 'function' ? [requestSettingsLink()] : [];
   // Network: Connect through Tor (tor.js).
   const tor = typeof torSettingsLink === 'function' ? [await torSettingsLink()] : [];
-  return [...own, ...requests, ...tor, chatCodesSection(), encryption, privateNoteSection(), blockedSection(context), disappearingSection(settings), erase];
+  const disguise = typeof disguiseSection === 'function' ? [disguiseSection()] : [];
+  return [...own, ...disguise, ...requests, linksPrivacySection(), ...tor, chatCodesSection(), encryption, privateNoteSection(), blockedSection(context),
+    disappearingSection(settings), erase];
+}
+
+/** Privacy and security → Links and network: Remove tracking from links, Server directory searches, and what blends in. */
+function linksPrivacySection() {
+  const card = settingsCard('Links and network');
+  const save = (key) => async (value) => {
+    prefs = {...prefs, [key]: value};
+    try { companionSettings = await api('settings', {prefs: {[key]: value}}); } catch (error) { showError(error); }
+  };
+  card.append(
+    checkbox('Remove tracking from links', !!prefs.cleanLinks, save('cleanLinks'),
+      'Links you send lose the parts that only track who clicked, like utm_source or fbclid. The page they open stays the same.'),
+    checkbox('Server directory searches', prefs.directorySearch !== false, save('directorySearch'),
+      'Browse on an IRC, Matrix, or XMPP server asks it for its public rooms. Off: nothing is asked, and you join by name.'),
+    element('p', 'Blending in: every connection this server makes looks like an ordinary browser, with no app name or language, '
+      + 'and unsent drafts stay in this browser only.', 'hint'));
+  return card;
 }
 
 // Storage and devices → Backups: the phone's .fmb format, unchanged. A web backup holds this server's conversation

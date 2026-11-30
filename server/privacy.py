@@ -22,6 +22,7 @@ The passcodes are checked by auth.Auth, rate-limited with the password, and neve
 """
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -33,28 +34,18 @@ SERVICES = ("sms", "matrix", "xmpp", "email", "irc")
 TEXTS = ("sms", "mms", "rcs", "")
 MAX_ALLOWED = 60
 MAX_PRIVATE, MAX_DECOY_CHATS, MAX_DECOY_LINES = 2000, 12, 30
-# Fictional chats for decoy mode, in the phone's decoy style: a name and a few ordinary lines, each from them or
-# from you. 555-01xx numbers are reserved for fiction.
-DEFAULT_DECOYS = [
-    {"name": "Mom", "lines": [
-        {"me": False, "text": "Did you get home ok?"},
-        {"me": True, "text": "Yep, just walked in"},
-        {"me": False, "text": "Good. Don’t forget dinner on Sunday"},
-        {"me": True, "text": "I’ll bring dessert 🍰"}]},
-    {"name": "Chris Delgado", "lines": [
-        {"me": False, "text": "Still on for the game Thursday?"},
-        {"me": True, "text": "Yes! I’ll grab snacks"},
-        {"me": False, "text": "Perfect, 7 at my place"}]},
-    {"name": "Priya", "lines": [
-        {"me": False, "text": "Can you send me that recipe?"},
-        {"me": True, "text": "The lemon pasta one?"},
-        {"me": False, "text": "Yes that one 😋"},
-        {"me": True, "text": "Sending it tonight"}]},
-    {"name": "Sunny Side Dental", "lines": [
-        {"me": False, "text": "Reminder: your cleaning is Tuesday at 2:30 PM. Reply C to confirm."},
-        {"me": True, "text": "C"},
-        {"me": False, "text": "Thanks, you’re confirmed. See you soon!"}]},
-]
+# Fictional chats for decoy mode, the same as the phone's (server/shared/decoy-stories.json): a name and a few ordinary
+# lines, each from them or from you. 555-01xx numbers are reserved for fiction.
+def _stories():
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "shared", "decoy-stories.json"), encoding="utf-8") as file:
+            return [{"name": chat["name"], "lines": [{"me": line["me"] is True, "text": line["text"]} for line in chat["lines"]]}
+                    for chat in json.load(file)["chats"]][:MAX_DECOY_CHATS]
+    except (OSError, ValueError, KeyError, TypeError):
+        return [{"name": "Mom", "lines": [{"me": False, "text": "Did you get home ok?"}, {"me": True, "text": "Yep, just walked in"}]}]
+
+
+DEFAULT_DECOYS = _stories()
 SHORT_CODE = "72240"
 
 

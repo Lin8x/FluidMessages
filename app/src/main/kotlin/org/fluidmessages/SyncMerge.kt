@@ -45,7 +45,8 @@ internal object SyncMerge {
      * message requests ("request:<address>" and "requests:<setting>", MessageRequests).
      */
     val requestGroups = listOf("request", "requests")
-    val optionalGroups = listOf("muteuntil", "pref", "favorite") + requestGroups
+    /** …and a chat's own sounds ("sound:<address>" = "<send>|<receive>", ChatSounds). */
+    val optionalGroups = listOf("muteuntil", "pref", "favorite") + requestGroups + "sound"
 
     /**
      * The groups both sides understand, from FluidMessages Web's answer: its "items", or "mute_until" from before; and
@@ -162,7 +163,8 @@ internal object SyncMerge {
         "chromeOpacity" to "Toolbar opacity", "speed" to "Motion", "exactTimes" to "Exact times",
         "combineProtocols" to "Combine linked conversations", "tagMode" to "Inbox protocol tags", "encryptionMode" to "Encryption labels")
     private val prefNames = mapOf("tabCounts" to "Counts on tabs", "showCommunityChats" to "Show community chats",
-        "communitySort" to "Communities order", "inboxFilters" to "Inbox filters", "announceSettings" to "Announce setting changes")
+        "communitySort" to "Communities order", "inboxFilters" to "Inbox filters", "announceSettings" to "Announce setting changes",
+        "directorySearch" to "Server directory searches", "cleanLinks" to "Remove tracking from links")
     private val funNames = mapOf("effects" to "Message effects", "reactions" to "Reaction effects", "games" to "Games",
         "random" to "Random picks", "gifs" to "Pictures and GIFs from links", "linkPreviews" to "Link previews")
 
@@ -184,6 +186,7 @@ internal object SyncMerge {
             "sender" -> "Automated senders" to person(name)
             "timer" -> "Disappearing messages" to if (name == "*") "Default timer" else person(name)
             "wallpaper" -> "Chat wallpaper" to person(name)
+            "sound" -> "Chat sounds" to person(name)
             "gif" -> "GIF sites" to name
             "gifoff" -> "GIF sites" to name.replaceFirstChar { it.titlecase(Locale.ROOT) }
             "pay" -> "Payments" to if (name == "*") "Default way to pay" else name

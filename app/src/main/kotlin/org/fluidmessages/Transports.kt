@@ -75,6 +75,8 @@ internal data class OutgoingMessage @JvmOverloads constructor(
     /** Typed with a leading //: a line that starts with / goes out as written, never as a command or action. */
     val literal: Boolean = false,
 ) {
+    /** The same message with other text (LinkCleaner). */
+    fun withText(text: String) = copy(text = text)
     val photo: Uri? get() = attachment?.takeIf { it.kind == AttachmentKind.PHOTO }?.uri
 
     /**

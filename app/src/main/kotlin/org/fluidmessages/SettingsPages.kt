@@ -44,6 +44,17 @@ data class SettingsAction @JvmOverloads constructor(val label: String, val detai
                                                     val icon: String? = null)
 data class SettingsSection(val label: String, val entries: List<SettingsAction>)
 
+/**
+ * Something Settings' search finds: [label] and where it lives ([where], like "Privacy and security"), with everyday
+ * words people might type for it ([words], like "dark mode" for Themes), and what opens it.
+ */
+data class SettingsSearch(val label: String, val where: String, val words: String, val action: Runnable, val icon: String? = null) {
+    fun matches(query: String): Boolean {
+        val text = "$label $where $words".lowercase()
+        return query.lowercase().split(' ').filter { it.isNotBlank() }.all { it in text }
+    }
+}
+
 object SettingsPages {
     @JvmStatic
     fun mount(root: LinearLayout, prefs: SharedPreferences, sections: List<SettingsSection>) {
@@ -68,6 +79,32 @@ object SettingsPages {
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+
+    /**
+     * The Settings home page: a search box above the groups. Typing shows every setting that matches, from any page
+     * ([search]), and clearing it brings the groups back.
+     */
+    @JvmStatic
+    fun mountHome(root: LinearLayout, prefs: SharedPreferences, sections: List<SettingsSection>, search: List<SettingsSearch>) {
+        val view = ComposeView(root.context)
+        view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        view.setContent {
+            val appearance = Appearance.read(prefs)
+            AppTheme(appearance) {
+                var query by remember { mutableStateOf("") }
+                val found = remember(query) { if (query.isBlank()) emptyList() else search.filter { it.matches(query.trim()) } }
+                val shown = if (query.isBlank()) sections else listOf(SettingsSection(
+                    if (found.isEmpty()) "Nothing matches “${query.trim()}”" else if (found.size == 1) "1 setting" else "${found.size} settings",
+                    found.map { SettingsAction(it.label, it.where, it.action, icon = it.icon) }))
+                SettingsCards(shown) {
+                    OutlinedTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true,
+                        placeholder = { Text("Search settings") }, shape = RoundedCornerShape(16.dp),
+                        trailingIcon = if (query.isEmpty()) null else ({ TextButton(onClick = { query = "" }) { Text("Clear") } }))
+                }
+            }
+        }
+        root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun mountCards(root: LinearLayout, prefs: SharedPreferences, sections: List<SettingsSection>,

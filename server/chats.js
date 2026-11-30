@@ -412,6 +412,12 @@ function threadMenu(key, button) {
     });
     row.append(item);
   }
+  // Mark as unread or read, like email (app.js markedUnread).
+  const marked = markedUnread.has(key);
+  const unreadItem = element('button', marked ? 'Mark as read' : 'Mark as unread');
+  unreadItem.type = 'button';
+  unreadItem.addEventListener('click', () => { row.remove(); if (marked) markRead(key); setMarkedUnread(key, !marked); });
+  row.append(unreadItem);
   // Move to private folder, once it's set up (privacy.js).
   const hide = typeof privateMenuItem === 'function' ? privateMenuItem(key, row) : null;
   if (hide) row.append(hide);
@@ -691,6 +697,16 @@ function detailsExtras(key, {block = true} = {}) {
       ['archived', 'Archive conversation', 'In Archived', 'Move this chat out of your inbox']]) {
       const set = inFolder(address, folder);
       row.append(checkbox(title, set, () => { toggleChat(address, folder); draw(); }, set ? onDetail : offDetail));
+    }
+    // This chat's own sounds (look.js chatSound), or the usual ones from Settings → Sounds and notifications.
+    if (typeof setChatSound === 'function') {
+      for (const [receive, label, list] of [[false, 'Sound when you send', SEND_SOUNDS], [true, 'Sound for new messages', RECEIVE_SOUNDS]]) {
+        const own = chatSound(address, receive) || '';
+        row.append(lookChoice(label, own, [['', 'The usual sound'], ...list], (value) => {
+          setChatSound(address, receive, value);
+          if (value) playTone(receive, value);
+        }));
+      }
     }
     const hide = typeof privateDetailsButton === 'function' ? privateDetailsButton(address) : null;
     if (hide) row.append(hide);
@@ -1078,6 +1094,7 @@ function moreMessageActions(message, row, {action, quick, more, sendable}) {
     if (navigator.share) action('Share', () => navigator.share({text: message.body}).catch(() => {}));
   }
   action('Message details', () => messageDetails(message));
+  if (message.type === 1 && active) action('Mark unread from here', () => markUnreadFrom(active, message));
   const removable = sampleOn || (internet(message.protocol) && /^[A-Za-z0-9_-]{1,120}$/.test(message.id || ''));
   if (removable && typeof confirmButton === 'function') {
     more.append(confirmButton('Delete for me', 'Tap again to delete', async () => {

@@ -303,7 +303,7 @@ final class FileServers {
             byte[] payload = body.getBytes(StandardCharsets.UTF_8);
             String request = method + " " + target.path() + " HTTP/1.1\r\nHost: " + target.host()
                 + (target.port() == 443 ? "" : ":" + target.port()) + "\r\nAuthorization: " + target.auth()
-                + "\r\nUser-Agent: FluidMessages\r\nConnection: close\r\n" + (depth == null ? "" : "Depth: " + depth + "\r\n")
+                + "\r\nUser-Agent: " + TorRoute.USER_AGENT + "\r\nConnection: close\r\n" + (depth == null ? "" : "Depth: " + depth + "\r\n")
                 + (payload.length > 0 ? "Content-Type: application/xml; charset=utf-8\r\n" : "")
                 + "Content-Length: " + payload.length + "\r\n\r\n";
             var out = socket.getOutputStream();

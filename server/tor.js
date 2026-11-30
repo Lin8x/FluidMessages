@@ -208,14 +208,9 @@ function torIntroPage(back) {
 }
 
 SETTINGS_SUBPAGES.push({id: 'tor-intro', icon: 'privacy', title: TOR_INTRO.title, parent: 'tor', page: () => torIntroPage('tor')});
-// Settings → Help → What is Tor?, just before About and updates.
-{
-  const help = SETTINGS_GROUPS.find(([name]) => name === 'Help')?.[1];
-  const item = {id: 'what-is-tor', icon: 'privacy', title: TOR_INTRO.title, summary: 'How Tor hides where you connect from, and its downsides',
-    page: () => torIntroPage('')};
-  const at = help ? help.findIndex((entry) => entry.id === 'about') : -1;
-  if (at >= 0) help.splice(at, 0, item); else help?.push(item);
-}
+// Settings → Help and guides → What is Tor?
+HELP_ITEMS.push({id: 'what-is-tor', icon: 'privacy', title: TOR_INTRO.title, summary: 'How Tor hides where you connect from, and its downsides',
+  parent: 'help', page: () => torIntroPage('')});
 
 // Tor per chat, as on the phone (TorChat.kt): an onion beside a chat's other marks (the plug, the muted bell) while
 // its connection goes through Tor right now, the same in the chat's header, and in its details' Connection section

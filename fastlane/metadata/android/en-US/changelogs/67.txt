@@ -1,0 +1,6 @@
+- Settings is simpler: a search box finds any setting, five groups instead of eight, and the guides on one Help and guides page.
+- Each chat can have its own send and new-message sounds (chat details → Sounds).
+- Mark unread from here, in a message's menu, and Mark as unread on a chat, like email.
+- App icon and name: show up as Messages, Calendar, Calculator and more, in plain, solid or vivid styles to match your phone.
+- Decoy mode fills itself with everyday chats that look current, can use names from your contacts, and can always open in decoy mode.
+- Privacy: remove tracking from links you send, turn off server directory searches, and every connection looks like an ordinary browser.

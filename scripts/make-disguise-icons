@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Makes the app's disguise icons and their launcher entries (Settings → Privacy and security → App icon and name).
+
+    ./scripts/make-disguise-icons [--preview out.html]
+
+Each disguise is an everyday app name with an original icon, in three styles so one fits in on any phone's home screen:
+  plain   a white tile with a colored symbol, like Google's own apps
+  solid   a colored tile with a white symbol, like Samsung's One UI
+  vivid   a gradient tile with a white symbol, like Xiaomi, OPPO, OnePlus and vivo
+Launchers cut every adaptive icon to their own shape (circle, squircle, rounded square), so the shape always matches.
+The symbols are Material Design icons (Apache License 2.0), not any app's logo, and the names are generic.
+
+Writes app/src/main/res/drawable/disguise_*.xml, app/src/main/res/mipmap-anydpi-v26/disguise_*.xml, and the
+<activity-alias> entries between the disguise markers in AndroidManifest.xml. Disguises.kt lists the same table.
+"""
+import argparse
+import pathlib
+import re
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RES = ROOT / "app/src/main/res"
+
+# id, label, color, Material symbol path (24 x 24)
+APPS = [
+    ("messages", "Messages", "#1A73E8", "M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 11H7V9h2v2zm4 0h-2V9h2v2zm4 0h-2V9h2v2z"),
+    ("chat", "Chat", "#12A150", "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"),
+    ("phone", "Phone", "#188038", "M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1C10.61 21 3 13.39 3 4c0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"),
+    ("calendar", "Calendar", "#3367D6", "M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13zM7 10h5v5H7z"),
+    ("calculator", "Calculator", "#E8710A", "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5.97 4.06L14.09 6l1.41 1.41L16.91 6l1.06 1.06-1.41 1.41 1.41 1.41-1.06 1.06-1.41-1.4-1.41 1.41-1.06-1.06 1.41-1.41-1.41-1.42zm-6.78.66h5v1.5h-5v-1.5zM11.5 16h-2v2H8v-2H6v-1.5h2v-2h1.5v2h2V16zm6.5 1.25h-5v-1.5h5v1.5zm0-2.5h-5v-1.5h5v1.5z"),
+    ("notes", "Notes", "#F2A600", "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"),
+    ("clock", "Clock", "#5C6BC0", "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"),
+    ("weather", "Weather", "#F57C00", "M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"),
+    ("files", "Files", "#1967D2", "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"),
+    ("gallery", "Gallery", "#D93071", "M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"),
+    ("settings", "Settings", "#5F6368", "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"),
+]
+STYLES = ["plain", "solid", "vivid"]
+# The symbol fills the middle of the 108dp adaptive icon, inside the 66dp area every launcher shows.
+SCALE, OFFSET = 2.1, (108 - 24 * 2.1) / 2
+
+
+def shade(color, amount):
+    """[color] lighter (amount > 0, toward white) or darker (< 0, toward black)."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    out = [round(c + (255 - c) * amount) if amount > 0 else round(c * (1 + amount)) for c in rgb]
+    return "#%02X%02X%02X" % tuple(max(0, min(255, c)) for c in out)
+
+
+def background(style, color):
+    if style == "plain":
+        return '<shape xmlns:android="http://schemas.android.com/apk/res/android">\n    <solid android:color="#FFFFFF"/>\n</shape>\n'
+    if style == "solid":
+        return f'<shape xmlns:android="http://schemas.android.com/apk/res/android">\n    <solid android:color="{color}"/>\n</shape>\n'
+    return (f'<shape xmlns:android="http://schemas.android.com/apk/res/android">\n'
+            f'    <gradient android:angle="315" android:startColor="{shade(color, .28)}" android:endColor="{shade(color, -.22)}"/>\n</shape>\n')
+
+
+def foreground(path, fill):
+    return (f'<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"\n'
+            f'    android:viewportWidth="108" android:viewportHeight="108">\n'
+            f'    <group android:scaleX="{SCALE}" android:scaleY="{SCALE}" android:translateX="{OFFSET:.1f}" android:translateY="{OFFSET:.1f}">\n'
+            f'        <path android:fillColor="{fill}" android:pathData="{path}"/>\n'
+            f'    </group>\n</vector>\n')
+
+
+def adaptive(name):
+    return ('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+            f'    <background android:drawable="@drawable/{name}_bg"/>\n    <foreground android:drawable="@drawable/{name}_fg"/>\n'
+            # Android 13's themed icons use the symbol alone, colored by the wallpaper.
+            f'    <monochrome android:drawable="@drawable/{name}_mono"/>\n</adaptive-icon>\n')
+
+
+def alias_class(app, style):
+    return "disguise." + app.capitalize() + style.capitalize()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--preview", help="also write an HTML page showing every icon")
+    args = parser.parse_args()
+    (RES / "drawable").mkdir(exist_ok=True)
+    (RES / "mipmap-anydpi-v26").mkdir(exist_ok=True)
+    aliases = []
+    tiles = []
+    for app, label, color, path in APPS:
+        for style in STYLES:
+            name = f"disguise_{app}_{style}"
+            (RES / "drawable" / f"{name}_bg.xml").write_text(background(style, color))
+            (RES / "drawable" / f"{name}_fg.xml").write_text(foreground(path, color if style == "plain" else "#FFFFFF"))
+            (RES / "drawable" / f"{name}_mono.xml").write_text(foreground(path, "#FFFFFF"))
+            (RES / "mipmap-anydpi-v26" / f"{name}.xml").write_text(adaptive(name))
+            aliases.append(f'        <activity-alias android:name=".{alias_class(app, style)}" android:targetActivity=".MainActivity"\n'
+                           f'            android:label="{label}" android:icon="@mipmap/{name}" android:roundIcon="@mipmap/{name}"\n'
+                           f'            android:enabled="false" android:exported="true">\n'
+                           f'            <intent-filter><action android:name="android.intent.action.MAIN"/>'
+                           f'<category android:name="android.intent.category.LAUNCHER"/></intent-filter>\n'
+                           f'        </activity-alias>\n')
+            fill = color if style == "plain" else "#FFFFFF"
+            bg = "#FFFFFF" if style == "plain" else color if style == "solid" else f"linear-gradient(135deg, {shade(color, .28)}, {shade(color, -.22)})"
+            tiles.append(f'<figure><div class="tile" style="background:{bg}"><svg viewBox="0 0 24 24"><path fill="{fill}" d="{path}"/></svg></div>'
+                         f'<figcaption>{label}<br><small>{style}</small></figcaption></figure>')
+    # FluidMessages Web's tab name and icon (server/disguise.js) uses the same table.
+    import json
+    (ROOT / "server/disguise-icons.js").write_text(
+        "'use strict';\n// Made by scripts/make-disguise-icons from the same table as the phone's app icons (Disguises.kt). Don't edit.\n"
+        "const DISGUISE_APPS = " + json.dumps([{"id": app, "label": label, "color": color, "path": path} for app, label, color, path in APPS])
+        + ";\nconst DISGUISE_STYLES = " + json.dumps(STYLES) + ";\n"
+        "const DISGUISE_SHADES = " + json.dumps({app: [shade(color, .28), shade(color, -.22)] for app, _, color, _ in APPS}) + ";\n")
+    manifest = ROOT / "app/src/main/AndroidManifest.xml"
+    text = manifest.read_text()
+    start, end = "        <!-- disguise:start -->\n", "        <!-- disguise:end -->\n"
+    block = start + "".join(aliases) + end
+    text = re.sub(re.escape(start) + ".*?" + re.escape(end), lambda _: block, text, flags=re.S) if start in text else text
+    manifest.write_text(text)
+    print("Wrote %d disguises (%d apps x %d styles)." % (len(aliases), len(APPS), len(STYLES)))
+    if args.preview:
+        pathlib.Path(args.preview).write_text(
+            '<!doctype html><meta charset="utf-8"><title>Disguise icons</title><style>body{font:14px system-ui;background:#eee;padding:16px}'
+            'main{display:grid;grid-template-columns:repeat(3,110px);gap:14px}figure{margin:0;text-align:center}'
+            '.tile{width:72px;height:72px;border-radius:22px;margin:auto;display:grid;place-items:center;box-shadow:0 1px 3px #0003}'
+            '.tile svg{width:40px;height:40px}</style><main>' + "".join(tiles) + "</main>")
+
+
+if __name__ == "__main__":
+    main()

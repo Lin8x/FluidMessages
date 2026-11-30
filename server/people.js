@@ -1342,7 +1342,10 @@ function unreadIncoming(message, quiet = quietChats(), now = Date.now()) {
 function unreadChats() {
   const quiet = quietChats();
   const now = Date.now();
-  return new Set(inbox.filter((message) => unreadIncoming(message, quiet, now)).map(threadKey));
+  const keys = new Set(inbox.filter((message) => unreadIncoming(message, quiet, now)).map(threadKey));
+  // Chats marked unread count too (app.js markedUnread).
+  if (typeof markedUnread !== 'undefined') for (const key of markedUnread) if (!quiet.has(threadAddress(key))) keys.add(key);
+  return keys;
 }
 
 function countTabs() {
@@ -1359,6 +1362,7 @@ function countTabs() {
     }
     if (unreadIncoming(message, quiet, now)) unread.add(threadKey(message));
   }
+  if (typeof markedUnread !== 'undefined') for (const key of markedUnread) if (!quiet.has(threadAddress(key))) unread.add(key);
   // Channels and rooms shown only under Communities count there instead (servers.js).
   if (typeof chatsShows === 'function' && !showCommunityChats()) for (const key of unread) if (!chatsShows(key, false)) unread.delete(key);
   tabCount.calls = section === 'calls' ? 0 : missed;
@@ -1393,7 +1397,9 @@ function updateTabBadges() {
     button.setAttribute('aria-label', name + (count ? ', ' + count + ' ' + noun : ''));
   }
   if (sampleOn) return;
-  const total = on ? tabCount.calls + tabCount.messages : 0;
+  // A tab disguised as another app (disguise.js) shows no count, which would give it away.
+  const disguised = typeof disguiseChoice === 'function' && !!disguiseChoice();
+  const total = on && !disguised ? tabCount.calls + tabCount.messages : 0;
   const title = document.title.replace(/^\(\d+\+?\) /, '');
   document.title = total ? '(' + (total > 99 ? '99+' : total) + ') ' + title : title;
   if (total === tabCount.shown) return;

@@ -265,6 +265,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         // Message requests, and automated chats kept out of the inbox or blocked, don't count (MessageRequests).
         var asks = new InboxRequests(this, prefs, contacts, data, this::rowAddress);
         Set<String> quiet = new HashSet<>(Mutes.mutedAddresses(prefs));
+        Set<String> marked = MarkedUnread.all(prefs);
         for (JSONObject message : data) {
             if (Thread.currentThread().isInterrupted()) break;
             String raw = message.optString("address");
@@ -276,7 +277,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             String thread = combine ? number : number + "\u001f" + format.family().name();
             boolean hidden = raw.startsWith(Privacy.DECOY) || vault && HiddenChats.rowHidden(prefs, message);
             boolean onServer = community.computeIfAbsent(number, ignored -> !communityServer(number, format, direct, serverIds).isEmpty());
-            rows.add(new BadgeMessage(thread, number, message.optInt("read", 1) == 0, hidden, onServer));
+            rows.add(new BadgeMessage(thread, number, message.optInt("read", 1) == 0 || marked.contains(number), hidden, onServer));
         }
         return TabBadges.unreadSplit(rows, quiet, list("archived"), list("blocked"), Communities.show(prefs));
     }
@@ -347,7 +348,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         // The step's key is saved too, so a step added or removed since doesn't shift where setup reopens.
         if (state != null && state.containsKey("setupStep"))
             onboarding(OnboardingScreen.stepIndex(state.getString("setupKey"), state.getInt("setupStep")));
-        else if (prefs.getBoolean("onboarded", false)) open(getIntent());
+        else if (prefs.getBoolean("onboarded", false)) { if (state == null) openInDecoy(); open(getIntent()); }
         else onboarding(0);
         getContentResolver().registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer);
         registerReceiver(protocolChanges, new IntentFilter(MmsTransport.CHANGED), Context.RECEIVER_NOT_EXPORTED);
@@ -441,8 +442,26 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         super.onStop();
     }
 
+    /**
+     * Settings → Privacy and security → Decoy mode → Always open in decoy mode: after leaving the app, and on a fresh
+     * start, FluidMessages opens on the decoy inbox. The real one comes back the usual way: hold the Messages title and
+     * enter the private folder passcode, or type the passcode into search. Returns whether decoy mode just started.
+     */
+    private boolean openInDecoy() {
+        if (!DecoyStories.openInDecoy(prefs) || !Privacy.vaultExists(prefs) || Privacy.decoyMode(prefs)) return false;
+        Privacy.setDecoyMode(prefs, true);
+        if (Privacy.decoys(prefs).isEmpty()) DecoyStories.fill(this, prefs); else DecoyStories.freshen(prefs);
+        Privacy.forget();
+        invalidateRows();
+        folder = "Inbox";
+        updateQuickHide();
+        DecoyTile.refresh(this);
+        return true;
+    }
+
     /** Locks everything again after you leave the app: hidden chats close, and a locked chat on screen goes back to the inbox. */
     private void leftApp() {
+        if (openInDecoy()) { inbox(); return; }
         unlocked = false;
         boolean wasOpen = Privacy.vaultOpen() || emptyHidden || !Privacy.openedScopes().isEmpty();
         emptyHidden = false;
@@ -475,8 +494,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "contact", "chatAppearance", "decoy" -> contactBack.run();
             case "contactEditor", "webContacts" -> { if (contactEditorBack != null) contactEditorBack.run(); else phone(); }
             case "sample" -> inbox();
-            case "theme", "backups", "messaging", "about", "protocols", "privacy", "reset", "calls", "gifs", "payments", "sounds", "communities-intro" -> settings();
-            case "tor-intro", "battery" -> settings();
+            case "theme", "backups", "messaging", "about", "protocols", "privacy", "reset", "calls", "gifs", "payments", "sounds" -> settings();
+            case "communities-intro" -> helpGuides();
+            case "battery", "helpGuides", "running" -> settings();
+            // The guides open from Help and guides.
+            case "tor-intro" -> helpGuides();
+            case "disguise" -> privacySettings();
             case "recording", "meetingLinks" -> callsSettings();
             case "recordings" -> recordingSettings();
             case "locks", "hiddenChats", "decoyMode", "encryption", "requestsSettings", "tor", "quickSetup" -> privacySettings();
@@ -2072,6 +2095,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         java.util.function.BiConsumer<String, Runnable> add = (label, run) -> { labels.add(label); runs.add(run); };
         String name = threadTitle(number);
         add.accept(list("pinned").contains(number) ? "Unpin" : "Pin", () -> toggle("pinned", number));
+        // Like email: the dot comes back until the chat is opened again (MarkedUnread).
+        if (MarkedUnread.has(prefs, number)) add.accept("Mark as read", () -> { MarkedUnread.clear(prefs, number); refreshTabBadges(); inbox(); });
+        else add.accept("Mark as unread", () -> { MarkedUnread.mark(prefs, number); refreshTabBadges(); inbox(); });
         long muteEnds = Mutes.endsFor(prefs, number);
         add.accept(muteEnds < 0 ? "Mute…" : Mutes.label(muteEnds) + " · change or unmute", () -> openChatMute(number, this::inbox));
         add.accept(list("archived").contains(number) ? "Unarchive" : "Archive", () -> toggle("archived", number));
@@ -2307,7 +2333,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     boolean community = !server.isEmpty();
                     // Communities lists only channels and rooms; Chats leaves them out when they're set to show only there.
                     if (communities ? !community : !Communities.showsInChats(community, showCommunity || scope != InboxFilters.Scope.INBOX)) continue;
-                    boolean unread = TabBadges.unreadThread(message.optInt("read", 1) == 0, number, muted);
+                    boolean unread = TabBadges.unreadThread(message.optInt("read", 1) == 0 || MarkedUnread.has(prefs, number), number, muted);
                     var facts = new InboxFilters.Chat(filterId.equals("groups") || filterId.equals("direct") ? isGroupChat(number) : false,
                         // One-to-one chats only, as on FluidMessages Web: a group with a favorite in it isn't theirs.
                         !favorites.isEmpty() && InboxFiltersKt.favoriteChat(number, favorites) && !isGroupChat(number),
@@ -2968,6 +2994,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         conversationScreen.setMuted(Mutes.label(Mutes.endsFor(prefs, number)));
         ConversationScreen screen = conversationScreen;
         conversationScreen.setOpenMute(() -> openChatMute(number, () -> screen.setMuted(Mutes.label(Mutes.endsFor(prefs, number)))));
+        conversationScreen.setMarkUnread(this::markUnreadFrom);
         // "/" command hints, the Disconnected · Reconnect bar, and rejoining a channel that isn't kept joined (ChatExtras).
         String commandFamily = PhoneChat.family(prefs, number, format);
         conversationScreen.setCommandFamily(ChatCommands.isChat(commandFamily) ? commandFamily : "");
@@ -3073,6 +3100,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             if (typed instanceof TypedLine.Command command) { runCommand(format, outgoing, command); return true; }
             if (typed instanceof TypedLine.Text line && line.getLiteral()) outgoing = PhoneChat.literal(outgoing, line.getText());
         }
+        // Remove tracking from links (LinkCleaner), when it's on.
+        String cleaned = LinkCleaner.apply(prefs, outgoing.getText());
+        if (cleaned != null && !cleaned.equals(outgoing.getText())) outgoing = outgoing.withText(cleaned);
         var message = outgoing.forTransport(format);
         var transport = format.transport();
         // Only send encrypted messages (QuickSetup): the same state as the chat's colored lock decides.
@@ -3213,6 +3243,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 var store = ProtocolStore.get(this);
                 List<ChatLine> entries = new ArrayList<>();
                 List<JSONObject> unread = new ArrayList<>();
+                List<JSONObject> shown = new ArrayList<>();
                 for (int i = all.size() - 1; i >= 0; i--) {
                     if (Thread.currentThread().isInterrupted()) return;
                     JSONObject entry = all.get(i);
@@ -3222,6 +3253,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     if (PhoneChat.hidden(prefs, entry)) continue; // Joins and leaves, while hidden.
                     int kind = entry.getInt("type");
                     if (kind == Telephony.Sms.MESSAGE_TYPE_INBOX && entry.optInt("read", 1) == 0) unread.add(entry);
+                    shown.add(entry);
                     long date = displayedTimestamp(entry);
                     String status = entry.optString("status", switch (kind) {
                         case Telephony.Sms.MESSAGE_TYPE_FAILED -> "Couldn’t send";
@@ -3242,7 +3274,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                         entry.optBoolean("event"), entry.optBoolean("encrypted_text"),
                         Disappearing.expiry(prefs, entry, entry.optString("address")), entry.optBoolean("mention")));
                 }
+                chatRows = shown;
                 // Seeing the conversation reads it: clear the unread dot here, in Android's inbox, and on the companion.
+                if (looking) MarkedUnread.clear(prefs, chatAddress);
                 if (looking && !unread.isEmpty()) markRead(chatAddress, unread);
                 if (!Thread.currentThread().isInterrupted()) runOnUiThread(() -> {
                     if (conversationScreen != screen || version != chatVersion || isDestroyed()) return;
@@ -3262,6 +3296,53 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     /** Off the main thread. Marks received texts and protocol messages read and clears their notification. */
+    /** The open chat's messages as last shown (fillChat), for Mark unread from here. */
+    private volatile List<JSONObject> chatRows = List.of();
+
+    /**
+     * Mark unread from here: [line] and every message the other person sent after it count as unread again, here, in
+     * Android's own inbox, and on FluidMessages Web. Back in the inbox the chat shows its dot until it's opened again.
+     */
+    private void markUnreadFrom(ChatLine line) {
+        String chatAddress = address;
+        var rows = chatRows;
+        long from = Long.MAX_VALUE;
+        for (JSONObject row : rows) if (row.optString("id").equals(line.getId())) from = row.optLong("date");
+        if (chatAddress == null || from == Long.MAX_VALUE) return;
+        long since = from;
+        MarkedUnread.mark(prefs, chatAddress);
+        new Thread(() -> {
+            var texts = new ArrayList<String>();
+            var companion = new ArrayList<String>();
+            var store = ProtocolStore.get(this);
+            for (JSONObject row : rows) {
+                if (row.optInt("type") != Telephony.Sms.MESSAGE_TYPE_INBOX || row.optLong("date") < since) continue;
+                if (row.has("protocol")) {
+                    try {
+                        var stored = store.find(row.getString("id"));
+                        if (stored == null) continue;
+                        store.put(stored.put("read", 0));
+                        if (!stored.optBoolean("direct") && !stored.getString("id").startsWith("mms-")) companion.add(stored.getString("id"));
+                    } catch (Exception ignored) {}
+                } else if (!row.optBoolean("hidden")) {
+                    texts.add(String.valueOf(row.optLong("id")));
+                }
+            }
+            if (!texts.isEmpty() && hasRole()) {
+                var values = new android.content.ContentValues();
+                values.put("read", 0);
+                values.put("seen", 0);
+                try {
+                    getContentResolver().update(Telephony.Sms.CONTENT_URI, values,
+                        "_id IN (" + String.join(",", java.util.Collections.nCopies(texts.size(), "?")) + ")", texts.toArray(new String[0]));
+                } catch (RuntimeException ignored) {}
+            }
+            invalidateRows();
+            if (!companion.isEmpty()) GatewayClient.markUnread(prefs, companion);
+            runOnUiThread(() -> { refreshTabBadges(); inbox(); });
+        }, "fluid-unread").start();
+    }
+
     private void markRead(String chatAddress, List<JSONObject> rows) {
         var texts = new ArrayList<String>();
         var companion = new ArrayList<String>();
@@ -3308,7 +3389,38 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
     private void feedback(View target) {
         MessageFeedback.vibrate(target, prefs);
-        MessageFeedback.play(this, prefs, false);
+        // The open chat's own send sound (ChatSounds), or the usual one.
+        MessageFeedback.play(this, prefs, ChatSounds.send(prefs, address), false);
+    }
+
+    private static final String[] TONE_VALUES = {"", MessageFeedback.FLUID, MessageFeedback.DEFAULT, MessageFeedback.SILENT};
+    private static final String[] TONE_LABELS = {"The usual sound", "Fluid", "Your phone's default", "Silent"};
+
+    private static String toneLabel(String value) {
+        if (value == null || value.isEmpty()) return "Usual";
+        for (int i = 1; i < TONE_VALUES.length; i++) if (TONE_VALUES[i].equals(value)) return TONE_LABELS[i];
+        return ChatSounds.playable(value) ? "A phone tone" : "FluidMessages Web's " + value;
+    }
+
+    private String chatSoundsLabel(String key) {
+        var own = ChatSounds.read(prefs, key);
+        if (own.isEmpty()) return "Usual sounds · choose this chat's own";
+        return "Sending: " + toneLabel(own.getSend()) + " · New messages: " + toneLabel(own.getReceive());
+    }
+
+    /** Chat details → Sounds: this chat's own send and new-message sounds, or the usual ones (ChatSounds). */
+    private void chatSounds(String key, Runnable back) {
+        SecurityDialogs.options(this, prefs, "Sounds for this chat", "Pick which sound to change. The usual sounds are in "
+            + "Settings → Sounds and notifications.", List.of("When you send", "New messages"), which -> {
+            boolean receive = which == 1;
+            SecurityDialogs.options(this, prefs, receive ? "New messages" : "When you send", "", Arrays.asList(TONE_LABELS), pick -> {
+                var own = ChatSounds.read(prefs, key);
+                String value = TONE_VALUES[pick].isEmpty() ? null : TONE_VALUES[pick];
+                ChatSounds.write(prefs, key, receive ? new ChatSounds.Choice(own.getSend(), value) : new ChatSounds.Choice(value, own.getReceive()));
+                if (value != null) MessageFeedback.play(this, prefs, value, receive);
+                back.run();
+            });
+        });
     }
 
     private void contactDetails(String key, String original, Runnable done) {
@@ -3449,6 +3561,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 if (Mutes.endsFor(prefs, key) >= 0) toast("Its whole server is still muted. Unmute the server from its card above the inbox.");
                 returnToDetails.run();
             }));
+            // This chat's own send and new-message sounds (ChatSounds), when it should sound different.
+            actions.add(action("Sounds", chatSoundsLabel(key), () -> chatSounds(key, returnToDetails)));
             for (String setting : List.of("pinned", "archived")) {
                 boolean active = list(setting).contains(key);
                 String label = setting.equals("pinned") ? "Pin conversation" : "Archive conversation";
@@ -4050,6 +4164,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 : "Keep chats out of your inbox, behind your fingerprint or a passcode", this::hiddenChatsSettings));
             tools.add(action("Decoy mode", "If someone else is using your phone, show only pretend chats and the ones you choose",
                 this::decoySettings));
+            tools.add(action("App icon and name", Disguises.current(prefs).isEmpty() ? "FluidMessages · look like an everyday app instead"
+                : "Shows as " + Disguises.label(Disguises.current(prefs)), this::disguiseSettings));
         }
         if (!tools.isEmpty()) sections.add(new SettingsSection("Keep things private", tools));
         var asks = MessageRequests.settings(prefs);
@@ -4080,7 +4196,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 prefs.edit().putBoolean(PrivateKeyboard.PREF, !PrivateKeyboard.enabled(prefs)).apply();
                 privacySettings();
             }))));
-        sections.add(new SettingsSection("Network", List.of(action("Connect through Tor", TorSettingsPage.summary(prefs), this::torSettings))));
+        sections.add(new SettingsSection("Links and network", List.of(
+            toggleRow("Remove tracking from links", "Links you send lose the parts that only track who clicked, like "
+                + "utm_source or fbclid. The page they open stays the same.", LinkCleaner.enabled(prefs), () -> {
+                    prefs.edit().putBoolean(LinkCleaner.PREF, !LinkCleaner.enabled(prefs)).apply();
+                    privacySettings();
+                }),
+            toggleRow("Server directory searches", "Browse on an IRC, Matrix, or XMPP server asks it for its public rooms. "
+                + "Off: nothing is asked, and you join by name.", LinkCleaner.directorySearch(prefs), () -> {
+                    prefs.edit().putBoolean(LinkCleaner.DIRECTORY_SEARCH, !LinkCleaner.directorySearch(prefs)).apply();
+                    privacySettings();
+                }),
+            action("Connect through Tor", TorSettingsPage.summary(prefs), this::torSettings),
+            new SettingsAction("Blending in", "Every connection this app makes looks like an ordinary phone browser, with no "
+                + "app name, language, or device details, and background checks don't run on a fixed schedule. Drafts "
+                + "never leave this phone.", () -> {}, true, null))));
         SettingsPages.mount(root, prefs, sections);
     }
 
@@ -4212,12 +4342,33 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             return;
         }
         sections.add(new SettingsSection("Turn on", List.of(action("Turn on decoy mode now", "Shows the decoy inbox right away",
-            this::startDecoyMode), action("Add the Quick hide tile", "One tap from your phone's quick settings, even outside the app",
+            this::startDecoyMode),
+            toggleRow("Always open in decoy mode", "FluidMessages opens on the decoy inbox every time, and goes back to it whenever "
+                + "you leave the app. To see your real inbox, hold the Messages title at the top of the inbox and enter your "
+                + "private folder passcode, or type the passcode into search. Anyone else only ever sees the decoy.",
+                DecoyStories.openInDecoy(prefs), () -> {
+                    prefs.edit().putBoolean(DecoyStories.OPEN_IN_DECOY, !DecoyStories.openInDecoy(prefs)).apply();
+                    decoySettings();
+                }),
+            action("Add the Quick hide tile", "One tap from your phone's quick settings, even outside the app",
             () -> DecoyTile.offer(this)))));
         int allowed = Privacy.decoyAllowed(prefs).size();
         List<SettingsAction> decoys = new ArrayList<>();
         decoys.add(action("Real chats that stay visible", allowed == 0 ? "None · only pretend chats show" : allowed + " chosen",
             this::chooseDecoyAllowed));
+        decoys.add(action(DecoyStories.present(prefs) ? "Refresh the ready-made chats" : "Add ready-made chats",
+            "Everyday chats with family, friends, work, and a couple of businesses, so the decoy inbox looks lived in. "
+                + "Their times move each time decoy mode starts.", () -> { DecoyStories.fill(this, prefs); invalidateRows(); decoySettings(); }));
+        decoys.add(toggleRow("Use names from my contacts", "The ready-made chats take first names from your contacts, so they look "
+            + "like yours. Nothing leaves this phone.", DecoyStories.useContactNames(prefs), () -> {
+                prefs.edit().putBoolean(DecoyStories.CONTACT_NAMES, !DecoyStories.useContactNames(prefs)).apply();
+                if (DecoyStories.present(prefs)) DecoyStories.fill(this, prefs);
+                if (DecoyStories.useContactNames(prefs) && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, PICKER_CONTACT_PERMISSION);
+                }
+                invalidateRows();
+                decoySettings();
+            }));
         decoys.add(action("New pretend chat", "Looks like a normal chat. Nothing is ever sent.", () -> editDecoy(null, this::decoySettings)));
         var names = new LinkedHashSet<String>();
         for (var row : Privacy.decoys(prefs)) names.add(row.optString("address").substring(Privacy.DECOY.length()));
@@ -4226,8 +4377,47 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         subpage("decoyMode", "Decoy mode", sections);
     }
 
+    private static final int DISGUISE_PICTURE = 64;
+    private String pendingShortcutName;
+
+    /** Settings → Privacy and security → App icon and name (Disguises): look like an everyday app in the app list. */
+    private void disguiseSettings() {
+        render("disguise");
+        heading("App icon and name", "Privacy and security", this::privacySettings);
+        Disguises.mount(root, prefs, this::recolorWindow, id -> {
+            Disguises.apply(this, prefs, id);
+            toast(id.isEmpty() ? "Back to FluidMessages" : "Now shows as " + Disguises.label(id));
+            disguiseSettings();
+        }, this::customShortcut);
+    }
+
+    /** Any name and picture: a home screen shortcut, since Android fixes app list names at install. */
+    private void customShortcut() {
+        SecurityDialogs.form(this, prefs, "Any name and picture", "Adds a shortcut to your home screen with the name you type and a "
+            + "picture from your phone. Close the picture picker to keep the current icon. It opens FluidMessages.",
+            List.<String[]>of(new String[]{"Name", "", "Recipes", "text"}),
+            "Choose a picture", null, values -> {
+                String name = values[0].trim();
+                if (name.isEmpty() || name.length() > 25) return "Type a name of up to 25 letters.";
+                pendingShortcutName = name;
+                try { startActivityForResult(new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*"), DISGUISE_PICTURE); }
+                catch (ActivityNotFoundException error) { toast("No picture picker on this phone"); }
+                return null;
+            }, null);
+    }
+
+    private void pinShortcut(String name, android.graphics.drawable.Icon icon) {
+        var shortcuts = getSystemService(android.content.pm.ShortcutManager.class);
+        if (shortcuts == null || !shortcuts.isRequestPinShortcutSupported()) { toast("Your home screen doesn't take shortcuts"); return; }
+        var intent = new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        shortcuts.requestPinShortcut(new android.content.pm.ShortcutInfo.Builder(this, "custom-" + Long.toHexString(System.nanoTime()))
+            .setShortLabel(name).setLongLabel(name).setIcon(icon).setIntent(intent).build(), null);
+    }
+
     private void startDecoyMode() {
         Privacy.setDecoyMode(prefs, true);
+        // A decoy inbox with nothing in it would give it away: the ready-made chats fill it, with fresh times each time.
+        if (Privacy.decoys(prefs).isEmpty()) DecoyStories.fill(this, prefs); else DecoyStories.freshen(prefs);
         Privacy.forget();
         invalidateRows();
         folder = "Inbox";
@@ -4698,43 +4888,90 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         render("settings");
         heading("Settings", "Inbox", this::inbox);
         boolean locked = prefs.getBoolean("lock", false);
-        SettingsPages.mount(root, prefs, List.of(
-            new SettingsSection("Status", List.of(
-                action("running", "Running now", RunningNowPage.summary(this), this::runningNow))),
-            new SettingsSection("Look and feel", List.of(
+        // Five groups, the most used first, and a search box above them that finds any setting by name or by everyday
+        // words (SettingsPages.mountHome). The guides live on one Help and guides page.
+        SettingsPages.mountHome(root, prefs, List.of(
+            new SettingsSection("Look and sound", List.of(
                 action("palette", "Themes and appearance", "Colors, wallpapers, bubbles, and motion", this::theme),
-                action("messaging", "Messaging", "Timestamps, inbox filters, communities, and gestures", this::messagingSettings))),
-            new SettingsSection("Sounds and notifications", List.of(
+                action("messaging", "Messaging", "Timestamps, inbox filters, communities, and gestures", this::messagingSettings),
                 action("sounds", "Sounds and notifications", soundsDetail(), this::soundsSettings))),
-            new SettingsSection("Accounts and calls", List.of(
+            new SettingsSection("Chats and accounts", List.of(
                 action("account", "Accounts", "Sign in to Matrix, XMPP, Email, or IRC to chat there too", this::accounts),
                 action("ways", "Chat services", MessageProtocol.anyEnabled(prefs) ? "Turn services on or off, and combine one person's chats"
                     : "All off · read-only, nothing is sent", this::protocolSettings),
                 action("calls", "Calls", Calling.anyAllowed(prefs) ? "Recent calls and meeting links" : "All off · you can't place calls",
-                    this::callsSettings))),
-            new SettingsSection("In chats", List.of(
+                    this::callsSettings),
                 action("media", "Media, GIFs, and fun", "GIFs, stickers, photo quality, links, effects, and games", this::gifSettings),
                 action("payments", "Payments", "Default: " + MoneyKt.defaultMoney(prefs).getName(), this::paymentSettings))),
             new SettingsSection("Privacy", List.of(
-                action("privacy", "Privacy and security", (locked ? "App lock on" : "App lock off") + " · encryption, the private folder, locks",
-                    this::privacySettings))),
-            new SettingsSection("Storage and devices", List.of(
-                action("backups", "Backups", "Save and restore your messages and settings", this::backups),
+                action("privacy", "Privacy and security", (locked ? "App lock on" : "App lock off")
+                    + " · encryption, private folder, decoy mode, app icon", this::privacySettings))),
+            new SettingsSection("Phone and devices", List.of(
                 action("devices", "FluidMessages Web", prefs.getBoolean(CompanionTls.CHANGED, false) ? "Its certificate changed · pair again"
                     : CloudBackup.paired(this) ? "On · your messages in a browser" : "Off · your messages in a browser",
                     this::companion),
-                action("battery", "Battery and sync", BatteryPage.summary(prefs), this::batterySettings))),
+                action("backups", "Backups", "Save and restore your messages and settings", this::backups),
+                action("battery", "Battery and sync", BatteryPage.summary(prefs), this::batterySettings),
+                action("running", "Running now", RunningNowPage.summary(this), this::runningNow))),
             new SettingsSection("Help", List.of(
+                action("guide", "Help and guides", "Sample inbox, setup guide, Nearby, offline, Tor, and communities", this::helpGuides),
+                action("about", "About and updates", "Version and updates", this::about),
+                action("reset", "Reset or erase", "Start over with default settings, or remove everything", this::resetPage)))),
+            settingsSearch());
+    }
+
+    /** Settings → Help and guides: every guide and practice space in one place. */
+    private void helpGuides() {
+        render("helpGuides");
+        heading("Help and guides", "Settings", this::settings);
+        SettingsPages.mount(root, prefs, List.of(
+            new SettingsSection("Practice", List.of(
                 action("sample", "Sample inbox", "Practice with made-up chats and calls. Nothing is sent.", this::sampleInbox),
-                action("guide", "Setup guide", "A quick tour of what FluidMessages can do", () -> onboarding(0)),
+                action("guide", "Setup guide", "A quick tour of what FluidMessages can do", () -> onboarding(0)))),
+            new SettingsSection("Guides", List.of(
                 action("messaging", "Communities", "Servers with their channels and rooms, beside your chats", this::communitiesIntro),
                 action("offline", OfflineGuide.TITLE, "Texts, Nearby, and other ways to reach people when the internet is down",
                     () -> nearby("guide:settings")),
                 action("nearby", NearbyIntro.TITLE, "Message friends close by with no internet or cell signal",
                     () -> nearby("intro:settings")),
-                action("privacy", TorIntro.TITLE, "How Tor hides where you connect from, and its downsides", this::torIntro),
-                action("about", "About and updates", "Version and updates", this::about),
-                action("reset", "Reset or erase", "Start over with default settings, or remove everything", this::resetPage)))));
+                action("privacy", TorIntro.TITLE, "How Tor hides where you connect from, and its downsides", this::torIntro)))));
+    }
+
+    /** What Settings' search can find: every page, and the settings people look for most, with everyday words for them. */
+    private List<SettingsSearch> settingsSearch() {
+        String look = "Look and sound", chats = "Chats and accounts", privacy = "Privacy and security", devices = "Phone and devices",
+            help = "Help and guides";
+        return List.of(
+            new SettingsSearch("Themes and appearance", look, "theme color colour dark light mode wallpaper background bubble font size motion animation", this::theme, "palette"),
+            new SettingsSearch("Messaging", look, "timestamps time inbox filters swipe gestures communities tabs counts send enter", this::messagingSettings, "messaging"),
+            new SettingsSearch("Sounds and notifications", look, "sound tone ringtone volume vibrate vibration haptics notification preview alert", this::soundsSettings, "sounds"),
+            new SettingsSearch("Accounts", chats, "matrix xmpp jabber email mail irc sign in login account server", this::accounts, "account"),
+            new SettingsSearch("Chat services", chats, "services sms mms rcs texts combine merge protocols turn off", this::protocolSettings, "ways"),
+            new SettingsSearch("Calls", chats, "call voice video meeting links jitsi zoom", this::callsSettings, "calls"),
+            new SettingsSearch("Media, GIFs, and fun", chats, "gif sticker photo picture quality link previews effects games confetti", this::gifSettings, "media"),
+            new SettingsSearch("Payments", chats, "pay money monero bitcoin paypal venmo request", this::paymentSettings, "payments"),
+            new SettingsSearch("Privacy and security", privacy, "privacy security app lock fingerprint face pin screen lock", this::privacySettings, "privacy"),
+            new SettingsSearch("Quick setup", privacy, "quick setup privacy level simple standard", this::quickSetup, "privacy"),
+            new SettingsSearch("Chat locks", privacy, "lock chat code passcode hide preview", this::locksSettings, "privacy"),
+            new SettingsSearch("Emergency erase passcode", privacy, "emergency erase wipe distress duress passcode", this::chooseDistress, "erase"),
+            new SettingsSearch("Private folder", privacy, "private folder hidden hide chats vault secret", this::hiddenChatsSettings, "privacy"),
+            new SettingsSearch("Decoy mode", privacy, "decoy fake pretend hide quick hide always open", this::decoySettings, "privacy"),
+            new SettingsSearch("App icon and name", privacy, "disguise icon name hide app calculator calendar launcher", this::disguiseSettings, "palette"),
+            new SettingsSearch("Requests and spam", privacy, "requests spam unknown senders block filter automated", this::requestSettings, "privacy"),
+            new SettingsSearch("Encryption", privacy, "encryption encrypt end to end key lock secure", this::encryptionSettings, "privacy"),
+            new SettingsSearch("Remove tracking from links", privacy, "tracking links utm clean url parameters directory search fingerprint", this::privacySettings, "privacy"),
+            new SettingsSearch("Connect through Tor", privacy, "tor onion orbot proxy anonymous network", this::torSettings, "privacy"),
+            new SettingsSearch("Disappearing messages", privacy, "disappearing self destruct timer delete automatically", this::privacySettings, "privacy"),
+            new SettingsSearch("FluidMessages Web", devices, "computer web browser desktop pair pairing qr find my computer companion sync", this::companion, "devices"),
+            new SettingsSearch("Backups", devices, "backup restore export import cloud drive onedrive s3 webdav nextcloud", this::backups, "backups"),
+            new SettingsSearch("Battery and sync", devices, "battery sync background wifi data saver", this::batterySettings, "battery"),
+            new SettingsSearch("Running now", devices, "running background status what is running", this::runningNow, "running"),
+            new SettingsSearch("Sample inbox", help, "sample practice demo try", this::sampleInbox, "sample"),
+            new SettingsSearch("Setup guide", help, "setup guide tour onboarding welcome", () -> onboarding(0), "guide"),
+            new SettingsSearch(NearbyIntro.TITLE, help, "nearby bluetooth wifi direct no internet offline mesh", () -> nearby("intro:settings"), "nearby"),
+            new SettingsSearch(OfflineGuide.TITLE, help, "offline no internet outage emergency", () -> nearby("guide:settings"), "offline"),
+            new SettingsSearch("About and updates", help, "about version update signing key verify license", this::about, "about"),
+            new SettingsSearch("Reset or erase", help, "reset defaults erase everything start over delete", this::resetPage, "reset"));
     }
 
     /** Settings → Status → Running now (RunningNowPage): what runs in the background; each row opens its setting. */
@@ -5830,6 +6067,26 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 if (pendingInstaller != null) pendingInstaller.delete();
                 pendingInstaller = null;
                 updateStatus("Installation permission was not granted.");
+            }
+        } else if (request == DISGUISE_PICTURE) {
+            if (result != RESULT_OK && pendingShortcutName != null) {
+                pinShortcut(pendingShortcutName, android.graphics.drawable.Icon.createWithResource(this, Disguises.icon(this, Disguises.current(prefs))));
+            } else if (result == RESULT_OK && data != null && data.getData() != null && pendingShortcutName != null) {
+                String name = pendingShortcutName;
+                var picked = data.getData();
+                new Thread(() -> {
+                    android.graphics.Bitmap picture = null;
+                    try (var input = getContentResolver().openInputStream(picked)) {
+                        var decoded = android.graphics.BitmapFactory.decodeStream(input);
+                        if (decoded != null) {
+                            int side = Math.min(decoded.getWidth(), decoded.getHeight());
+                            var square = android.graphics.Bitmap.createBitmap(decoded, (decoded.getWidth() - side) / 2, (decoded.getHeight() - side) / 2, side, side);
+                            picture = android.graphics.Bitmap.createScaledBitmap(square, 432, 432, true);
+                        }
+                    } catch (Exception ignored) {}
+                    var finished = picture;
+                    runOnUiThread(() -> { if (finished == null) toast("That picture couldn't be used"); else pinShortcut(name, android.graphics.drawable.Icon.createWithAdaptiveBitmap(finished)); });
+                }, "fluid-disguise-picture").start();
             }
         } else if (request == CONTACT_PHOTO) {
             if (result == RESULT_OK && data != null && data.getData() != null && contactEditorState != null) {

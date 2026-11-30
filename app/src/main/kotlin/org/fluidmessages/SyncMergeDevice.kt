@@ -35,7 +35,7 @@ internal object PhoneSyncItems {
     private val stickerId = Regex("[A-Za-z0-9_-]{1,80}")
     /** Messaging item → phone setting, each on by default. */
     private val switches = mapOf("tabCounts" to TabBadges.PREF, "showCommunityChats" to Communities.SHOW_PREF,
-        "announceSettings" to MainActivity.ANNOUNCE_SETTINGS)
+        "announceSettings" to MainActivity.ANNOUNCE_SETTINGS, "directorySearch" to LinkCleaner.DIRECTORY_SEARCH)
     private val defaultFilters = InboxFilters.encode(InboxFilters.parse(emptyList()))
 
     /** Chats that never leave this phone: the private folder and decoys. */
@@ -70,10 +70,14 @@ internal object PhoneSyncItems {
                 if (wallpaper.isNotEmpty() && wallpaper != "none") chat("wallpaper", address, if (WallpaperPhotos.isPhoto(wallpaper)) "photo" else wallpaper)
             }
         }
+        // A chat's own sounds (ChatSounds)
+        for ((address, own) in ChatSounds.everything(prefs)) chat("sound", address, own.encode())
         // Fun
         for ((item, setting) in funKeys) if (!prefs.getBoolean(setting, true)) items["fun:$item"] = "off"
         // Messaging: counts on tabs, community chats and their order, the inbox filter menu, announcing changes
         for ((item, setting) in switches) if (!prefs.getBoolean(setting, true)) items["pref:$item"] = "off"
+        // Remove tracking from links is off by default, so only "on" is an item.
+        if (LinkCleaner.enabled(prefs)) items["pref:cleanLinks"] = "on"
         Communities.sort(prefs).takeIf { it != Communities.Sort.RECENT }?.let { items["pref:communitySort"] = it.id }
         InboxFilters.encode(InboxFilters.read(prefs)).takeIf { it != defaultFilters }?.let { items["pref:inboxFilters"] = it.joinToString(",") }
         // Favorites, by number or chat address (FavoriteItems)
@@ -175,8 +179,10 @@ internal object PhoneSyncItems {
                         profile.background(), profile.outgoing(), profile.incoming()).save(prefs, name)
                 }
                 "fun" -> funKeys[name]?.let { edit.putBoolean(it, value != "off") }
+                "sound" -> if (!privateChat(prefs, name)) afterwards += { ChatSounds.write(prefs, name, ChatSounds.decode(value)) }
                 "pref" -> when (name) {
                     in switches -> edit.putBoolean(switches.getValue(name), value != "off")
+                    "cleanLinks" -> edit.putBoolean(LinkCleaner.PREF, value == "on")
                     "communitySort" -> edit.putString(Communities.SORT_PREF, Communities.Sort.parse(value).id)
                     // A filter this phone doesn't know is dropped and the rest keep their order (InboxFilters.parse).
                     "inboxFilters" -> if (value == null) edit.remove(InboxFilters.PREF)

@@ -300,6 +300,7 @@ class Gateway(ChatFeatures):
         self.accounts = accounts or AccountStore(self.files / "accounts.json", legacy=config, environ={})
         self.tls = ssl.create_default_context()
         self.http = build_opener(tor_route.HTTPSHandler(context=self.tls), NoRedirect())
+        self.http.addheaders = [("User-Agent", tor_route.BROWSER_USER_AGENT)]
         self.wake = threading.Event()
         self.clients = {}
         # Each XMPP chat's OMEMO lock, as its connection last reported it: (account, chat) → {"color", "words"}.
@@ -595,17 +596,20 @@ class Gateway(ChatFeatures):
 
     @staticmethod
     def mark_read(db, data):
-        """Marks received messages read, by id or for a whole conversation, so every device clears the unread dot."""
+        """Marks received messages read, by id or for a whole conversation, so every device clears the unread dot. With
+        "unread": true it marks them unread again (Mark unread from here), so every device shows the dot."""
         ids, address = data.get("ids", []), data.get("address", "")
+        unread = data.get("unread") is True
         if not isinstance(ids, list) or len(ids) > 2000 or any(not isinstance(item, str) or len(item) > 120 for item in ids) \
                 or not isinstance(address, str) or len(address) > 300 or not ids and not address:
             raise ValueError("Invalid read request")
         wanted, changed = set(ids), 0
         for key, payload in db.execute("SELECT id, payload FROM protocol_messages").fetchall():
             item = json.loads(payload)
-            if item.get("type") != 1 or item.get("read", 1) == 1 or not (key in wanted or address and item["address"] == address):
+            if item.get("type") != 1 or item.get("read", 1) == (0 if unread else 1) \
+                    or not (key in wanted or address and item["address"] == address):
                 continue
-            item["read"] = 1
+            item["read"] = 0 if unread else 1
             db.execute("UPDATE protocol_messages SET payload=? WHERE id=?", (json.dumps(item), key))
             changed += 1
         return {"read": changed}
