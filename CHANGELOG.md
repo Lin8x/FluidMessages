@@ -6,6 +6,12 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.55.0 (2026-11-29)
+
+- Backups are smaller and harder to crack: the new .fmb format packs with xz and locks with Argon2id and AES-256-GCM. Every older backup still restores.
+- More places for backups: Dropbox, WebDAV and Nextcloud, SFTP, SMB, FTP, Backblaze B2, Cloudflare R2, Wasabi, MinIO, any S3 storage, and plain HTTP upload, through FluidMessages Web.
+- Keep the last backups (10 by default), Test connection for every destination, quick starts for Nextcloud, Synology and Hetzner, and a damaged file is caught before restoring.
+
 ## 0.54.0 (2026-11-29)
 
 - Telegram: sign in through FluidMessages Web and your Telegram chats show in your inbox, with their own color and filter. Telegram isn't an open standard and can change at any time, so it may stop working until an update.

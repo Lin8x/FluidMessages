@@ -10,8 +10,8 @@ android {
         applicationId 'org.fluidmessages'
         minSdk 33
         targetSdk 35
-        versionCode 68
-        versionName '0.54.0'
+        versionCode 69
+        versionName '0.55.0'
         // F-Droid builds (./gradlew assembleRelease -Pfdroid=true) leave updates to F-Droid: no update checks or downloads.
         buildConfigField 'boolean', 'FDROID', String.valueOf(project.findProperty('fdroid') == 'true')
         // App store builds (./gradlew bundleRelease -Pstore=true, and F-Droid's) leave updates to the store too.
@@ -65,6 +65,9 @@ dependencies {
     // OMEMO on the phone (OmemoCore.java) uses its X25519 and Ed25519 (Bouncy Castle License, MIT-style). Smack's
     // OpenPGP support already brings this same version into the APK; it's named here so OMEMO doesn't rely on that.
     implementation 'org.bouncycastle:bcprov-jdk15on:1.65'
+    // Backups (BackupFormat.kt): xz compression from XZ for Java (0BSD, about 150 KB of APK). Their Argon2id key comes from
+    // the Bouncy Castle above; no other crypto library.
+    implementation 'org.tukaani:xz:1.10'
     // Backups to file servers: SFTP (JSch) and FTP/FTPS (Apache Commons Net). WebDAV uses Android's own HTTPS.
     implementation 'com.github.mwiede:jsch:2.28.8'
     implementation 'commons-net:commons-net:3.13.0'
