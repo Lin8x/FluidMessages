@@ -11,10 +11,12 @@ REPO=Lin8x/FluidMessages
 PRINT=0
 if [[ "${1:-}" == "--print" ]]; then PRINT=1; shift; fi
 if [[ "${1:-}" == "--all" ]]; then
-  for tag in $(gh release list -R "$REPO" --limit 500 --json tagName -q '.[].tagName'); do "$0" "$tag"; done
+  # App releases only (v1.2.3), not the TDLib library release.
+  for tag in $(gh release list -R "$REPO" --limit 500 --json tagName -q '.[].tagName' | grep -E '^v[0-9]'); do "$0" "$tag"; done
   exit 0
 fi
 TAG="${1:?usage: release-buttons <tag> | --all}"
+[[ "$TAG" =~ ^v[0-9] ]] || { echo "release-buttons: $TAG isn't an app release, so it gets no buttons." >&2; exit 0; }
 
 ASSETS=$(gh release view "$TAG" -R "$REPO" --json assets -q '.assets[].name')
 BODY=$(gh release view "$TAG" -R "$REPO" --json body -q .body)
