@@ -1,5 +1,5 @@
 name: Android APK
-# On every push and pull request: lint, the Android unit tests, the debug APK, and scripts/test-local (the server,
+# On every push and pull request: lint, TDLib (scripts/fetch-tdlib), the Android unit tests, the debug APK, and scripts/test-local (the server,
 # web app, sync and packaging checks, against real servers). Gradle's cache keeps runs fast (setup-gradle).
 on: [push, pull_request, workflow_dispatch]
 jobs:
@@ -21,9 +21,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: ./scripts/lint.sh
+      # TDLib for the phone's own Telegram connection: downloaded from this repository's release and checked against the
+      # SHA-256 in app/tdlib.properties (Gradle would run it too; doing it first shows a failed download plainly).
+      - run: ./scripts/fetch-tdlib
       - run: ./gradlew assembleDebug testDebugUnitTest
-      - run: ./scripts/test-local --apk app/build/outputs/apk/debug/app-debug.apk
+      - run: ./scripts/test-local --apk app/build/outputs/apk/debug/app-universal-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: FluidMessages-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-universal-debug.apk

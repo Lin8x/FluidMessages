@@ -113,8 +113,9 @@ internal object TorChat {
                 .substringBefore('/').substringBefore(':'))
             MessageProtocol.XMPP -> listOf(host(fields["host"]).ifEmpty { host(fields["jid"]).substringAfter('@').substringBefore('/') })
             MessageProtocol.EMAIL -> listOf(host(fields["imap_host"]), host(fields["smtp_host"]))
-            // Telegram connects to its own data centers by address, never a host name you set: FluidMessages Web
-            // routes it through Tor for you (tor_route), so the phone has no hosts to switch.
+            // Telegram connects to its own data centers by address, never a host name you set. This phone's Telegram
+            // (DirectTelegram) asks TorRoute under one name for all of Telegram, so one switch covers every chat.
+            MessageProtocol.TELEGRAM -> listOf(DirectTelegram.HOST)
             else -> emptyList()
         }
         return found.filter { it.isNotEmpty() }.distinct()
@@ -225,6 +226,8 @@ internal object TorChat {
             Handler.PHONE -> {
                 TorRoute.choose(prefs, now.hosts, through)
                 DirectProtocols.restart(context)
+                // Telegram keeps its connection across restarts, so it takes the new route in place.
+                if (DirectTelegram.HOST in now.hosts) DirectProtocols.telegram()?.reconnectNow()
             }
             Handler.WEB -> {
                 val reply = GatewayClient.post(prefs, "tor/connection", JSONObject().put("account", now.account).put("on", through))

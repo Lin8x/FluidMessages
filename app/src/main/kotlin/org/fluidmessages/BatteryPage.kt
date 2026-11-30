@@ -94,7 +94,6 @@ internal object BatteryPage {
 
     fun now(context: Context, prefs: SharedPreferences) = Now(
         paired = CloudBackup.paired(context),
-        // Telegram goes through FluidMessages Web for now, so it never stays connected from this phone yet.
         stayConnected = listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC, MessageProtocol.TELEGRAM)
             .filter { DirectProtocols.on(prefs, it) && DirectProtocols.stayConnected(prefs, it) }.map { it.label },
         discoverable = DirectProtocols.on(prefs, MessageProtocol.NEARBY) && MessageProtocol.NEARBY.enabled(prefs)

@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Telegram through FluidMessages Web: its place in every list (the same order as the server's), its colors, the
- * sign-in checks, and that the phone never connects to it itself yet.
+ * Telegram: its place in every list (the same order as the server's), its colors, the sign-in checks, and that this
+ * phone can connect to it itself (DirectTelegram; more in TelegramDirectTest).
  */
 class TelegramTest {
     @Test fun comesAfterIrcEverywhere() {
@@ -31,15 +31,16 @@ class TelegramTest {
         assertTrue("protocolTELEGRAM" in Backup.PROTOCOLS && TelegramSettings.SECRET_DEFAULT in Backup.PROTOCOLS)
     }
 
-    @Test fun neverConnectedFromThisPhoneYet() {
-        assertFalse(DirectProtocols.supported(MessageProtocol.TELEGRAM))
-        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC, MessageProtocol.NEARBY))
+    @Test fun connectsFromThisPhone() {
+        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
+                MessageProtocol.TELEGRAM, MessageProtocol.NEARBY))
             assertTrue(protocol.name, DirectProtocols.supported(protocol))
-        // Even with a leftover switch and account saved, Telegram is never "on this phone" (so never DirectIrc).
+        // On this phone once its switch is on and an account is saved; FluidMessages Web then leaves Telegram out.
         val prefs = FixedPrefs(mapOf(DirectProtocols.key(MessageProtocol.TELEGRAM) to true, "direct.account.TELEGRAM" to "sealed"))
-        assertFalse(DirectProtocols.on(prefs, MessageProtocol.TELEGRAM))
-        assertFalse(DirectProtocols.anyOn(prefs))
-        // It goes through FluidMessages Web: words and replies, groups, encrypted on the way only.
+        assertTrue(DirectProtocols.on(prefs, MessageProtocol.TELEGRAM))
+        assertTrue(DirectProtocols.anyOn(prefs))
+        assertFalse(DirectProtocols.on(FixedPrefs(mapOf(DirectProtocols.key(MessageProtocol.TELEGRAM) to true)), MessageProtocol.TELEGRAM))
+        // Cloud chats: words and replies, groups, encrypted on the way only (Secret Chats are end to end, per chat).
         val capabilities = MessageProtocol.TELEGRAM.transport().capabilities
         assertTrue(capabilities.groups && capabilities.nativeReplies)
         assertEquals(Encryption.IN_TRANSIT, capabilities.encryption)
@@ -49,13 +50,14 @@ class TelegramTest {
         assertEquals("telegramSecretDefault", TelegramSettings.SECRET_DEFAULT)
         assertTrue(TelegramSettings.secretDefault(FixedPrefs(emptyMap())))
         assertFalse(TelegramSettings.secretDefault(FixedPrefs(mapOf(TelegramSettings.SECRET_DEFAULT to false))))
-        assertTrue(TelegramSettings.SECRET_LINE.contains("later update"))
+        assertFalse(TelegramSettings.SECRET_LINE.contains("later update"))
+        assertTrue(TelegramSettings.SECRET_LINE.contains("this phone"))
     }
 
     @Test fun showsTheSharedDisclaimer() {
         assertEquals("Telegram isn’t an open standard: its servers and rules belong to one company and can change at any time, " +
             "so Telegram in FluidMessages may stop working until an update. Secret Chats work on the phone only.", TelegramSettings.DISCLAIMER)
-        assertTrue(TelegramSettings.NEEDS_WEB.startsWith("Telegram needs FluidMessages Web for now"))
+        assertTrue(TelegramSettings.NEEDS_WEB.contains("this phone"))
     }
 
     @Test fun colorsAreAppendedAndReadable() {
@@ -121,7 +123,8 @@ class TelegramTest {
         assertEquals("", QuickSetup.sendRefused(true, MessageProtocol.TELEGRAM, Encryption.FLUIDMESSAGES))
         assertTrue(QuickSetup.serviceMark(true, MessageProtocol.TELEGRAM).startsWith("Can't encrypt"))
         assertEquals(TorChat.Choice(true, ""), TorChat.choice(MessageProtocol.TELEGRAM, TorChat.Handler.WEB, false, "", "Telegram"))
-        assertTrue(TorChat.hosts(MessageProtocol.TELEGRAM, mapOf("phone" to "+12025550123")).isEmpty())
+        // One name for all of Telegram on this phone, so its Tor switch covers every Telegram chat.
+        assertEquals(listOf(DirectTelegram.HOST), TorChat.hosts(MessageProtocol.TELEGRAM, mapOf("phone" to "+12025550123")))
     }
 }
 

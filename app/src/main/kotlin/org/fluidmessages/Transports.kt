@@ -235,8 +235,8 @@ internal object Transports {
         // IRC has no reliable file transfer, so files go out as a link from the companion's sharing destination.
         MessageProtocol.IRC to CompanionTransport(MessageProtocol.IRC, TransportCapabilities(
             attachments = true, groups = true, nativeReplies = false, nativeReactions = false, encryption = Encryption.IN_TRANSIT)),
-        // Telegram's cloud chats through FluidMessages Web: words and replies for now. Secret Chats (end to end)
-        // come with the phone's own Telegram connection.
+        // Telegram's cloud chats through FluidMessages Web: words and replies for now. From this phone (DirectTelegram)
+        // files work too (MainActivity's routing), and Secret Chats are end to end (MainActivity.protection).
         MessageProtocol.TELEGRAM to CompanionTransport(MessageProtocol.TELEGRAM, TransportCapabilities(
             attachments = false, groups = true, nativeReplies = true, nativeReactions = false, encryption = Encryption.IN_TRANSIT)),
     )

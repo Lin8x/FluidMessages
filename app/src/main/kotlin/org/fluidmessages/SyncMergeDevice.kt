@@ -39,9 +39,9 @@ internal object PhoneSyncItems {
         "announceSettings" to MainActivity.ANNOUNCE_SETTINGS, "directorySearch" to LinkCleaner.DIRECTORY_SEARCH)
     private val defaultFilters = InboxFilters.encode(InboxFilters.parse(emptyList()))
 
-    /** Chats that never leave this phone: the private folder and decoys. */
+    /** Chats that never leave this phone: the private folder, decoys, and Telegram Secret Chats. */
     fun privateChat(prefs: SharedPreferences, address: String) =
-        address.startsWith(Privacy.DECOY) || HiddenChats.addressHidden(prefs, address)
+        address.startsWith(Privacy.DECOY) || HiddenChats.addressHidden(prefs, address) || DirectTelegram.secretChat(prefs, address)
 
     fun stickers(context: Context): Map<String, File> =
         File(context.filesDir, "stickers").listFiles()?.filter { it.isFile && stickerId.matches(it.nameWithoutExtension) }

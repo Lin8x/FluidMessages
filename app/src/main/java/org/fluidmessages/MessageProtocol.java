@@ -13,8 +13,8 @@ enum MessageProtocol {
     XMPP("XMPP", "Federated chat"),
     EMAIL("Email", "IMAP and SMTP"),
     IRC("IRC", "Channels and direct messages"),
-    /** Telegram's cloud chats, through FluidMessages Web for now. Secret Chats need the phone's own client (later). */
-    TELEGRAM("Telegram", "Cloud chats through FluidMessages Web"),
+    /** Telegram: cloud chats through FluidMessages Web or this phone; Secret Chats on this phone only (DirectTelegram). */
+    TELEGRAM("Telegram", "Chats, groups, channels, and Secret Chats"),
     /** FluidMessages phones close by, with no internet: same Wi-Fi now (DirectNearby). Off until you turn it on. */
     NEARBY("Nearby", "Friends close by, no internet needed");
 

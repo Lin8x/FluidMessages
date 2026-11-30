@@ -14,11 +14,17 @@ FluidMessages is two apps:
 
 | Way | Install | Update | Remove |
 |---|---|---|---|
-| APK | [`FluidMessages.apk`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages.apk) | Settings → About and updates | Uninstall like any app |
-| Obtainium | Add `https://github.com/Lin8x/FluidMessages`, APK filter `^FluidMessages-[0-9.]+\.apk$` | Automatic | Uninstall in Obtainium |
+| APK | [`FluidMessages.apk`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages.apk) (most phones) | Settings → About and updates | Uninstall like any app |
+| APK, older 32-bit phone | [`FluidMessages-armeabi-v7a.apk`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-armeabi-v7a.apk) | Settings → About and updates | Uninstall like any app |
+| APK, emulator or Chromebook | [`FluidMessages-x86_64.apk`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-x86_64.apk) | Settings → About and updates | Uninstall like any app |
+| Obtainium | Add `https://github.com/Lin8x/FluidMessages`, APK filter `^FluidMessages-[0-9.]+\.apk$` (older 32-bit phones: `^FluidMessages-[0-9.]+-armeabi-v7a\.apk$`) | Automatic | Uninstall in Obtainium |
 | F-Droid | Metadata is in [`docs/fdroid`](fdroid); listing coming soon | | |
 
-Android 13 or newer.
+Android 13 or newer. Each phone needs the APK for its processor type. `FluidMessages.apk` is for almost every phone
+from the last several years (arm64-v8a). If it says "App not installed" or "not compatible", your phone is an older
+32-bit one: use `FluidMessages-armeabi-v7a.apk`. The update check in the app downloads the right one by itself.
+FluidMessages 0.55 and earlier were one APK for every phone; an older 32-bit phone updating from one of those downloads
+`FluidMessages-armeabi-v7a.apk` once by hand.
 
 ## Windows (10 and 11, x64)
 

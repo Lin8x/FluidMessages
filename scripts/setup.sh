@@ -28,4 +28,6 @@ if [[ -z "${ANDROID_HOME:-}" ]]; then
   exit 0
 fi
 need java "Install a JDK 17 (for example Temurin)."
-./gradlew -q :app:dependencies >/dev/null && echo "Android: dependencies downloaded. Build with ./scripts/build.sh android"
+# TDLib for the phone's own Telegram connection: downloaded once (about 50 MB), checked against app/tdlib.properties.
+./scripts/fetch-tdlib
+./gradlew -q :app:dependencies >/dev/null && echo "Android: dependencies and TDLib downloaded. Build with ./scripts/build.sh android"

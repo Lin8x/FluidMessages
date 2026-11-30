@@ -236,6 +236,15 @@
         </receiver>
         <receiver android:name=".SmsResult" android:exported="false"/>
         <receiver android:name=".NotificationActions" android:exported="false"/>
+        <!-- Telegram's pushes through a UnifiedPush app, when one is installed (TelegramPush). No Google services. -->
+        <receiver android:name=".TelegramPush" android:exported="true" android:enabled="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.MESSAGE"/>
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED"/>
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT"/>
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED"/>
+            </intent-filter>
+        </receiver>
         <receiver android:name=".DisappearingAlarm" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

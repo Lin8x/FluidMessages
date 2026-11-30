@@ -11,8 +11,9 @@ import java.util.Locale
  * email or XMPP), best guess first. group marks a room or channel, network an IRC network typed as nick@irc.network,
  * and guess a bare word that might be an IRC nickname or just part of a name.
  *
- * Telegram is never detected from typed text: its chats are numeric ids (user:…, chat:…, channel:…) that arrive from
- * FluidMessages Web, so a new Telegram chat starts in Telegram itself for now. protocol() and label() still know it.
+ * Telegram is never detected from typed text: its chats are numeric ids (user:…, chat:…, channel:…, secret:…), and a
+ * @username could be anything. A new Telegram chat starts from a contact's details (Link an address → Telegram) when
+ * this phone connects Telegram itself (TelegramRules.typed). protocol() and label() still know it.
  */
 internal data class TypedAddress(val service: String, val target: String, val group: Boolean = false,
                                  val network: String = "", val guess: Boolean = false)

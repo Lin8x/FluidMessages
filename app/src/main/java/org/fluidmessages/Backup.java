@@ -180,6 +180,9 @@ final class Backup {
     /**
      * MMS and internet message history, with small attachments embedded (up to 2 MB each and 24 MB in
      * all). Larger files are listed but stay on the companion or phone, and show as not downloaded.
+     *
+     * Telegram Secret Chats are left out: Telegram keeps them on one device on purpose, and a backup can be copied
+     * to FluidMessages Web, a file server, or another phone. Their messages stay only on this phone.
      */
     private static JSONObject exportProtocols(Context context, SharedPreferences preferences) throws Exception {
         var store = ProtocolStore.get(context);
@@ -187,6 +190,7 @@ final class Backup {
         var files = new JSONObject();
         long budget = FILE_BUDGET;
         for (JSONObject message : store.read()) {
+            if (DirectTelegram.secretRecord(preferences, message)) continue;
             messages.put(message);
             String id = message.getString("id");
             for (var file : new java.io.File[]{message.optBoolean("photo") ? store.photoFile(id) : null,
@@ -214,7 +218,7 @@ final class Backup {
         for (int i = 0; messages != null && i < messages.length(); i++) {
             var message = messages.optJSONObject(i);
             if (message == null || !message.optString("id").matches("[A-Za-z0-9_-]{1,100}") || !message.has("date")
-                    || store.find(message.getString("id")) != null) continue;
+                    || message.optBoolean("secret") || store.find(message.getString("id")) != null) continue;
             String id = message.getString("id");
             String photo = files == null ? "" : files.optString("photo:" + id);
             String file = files == null ? "" : files.optString("file:" + id);

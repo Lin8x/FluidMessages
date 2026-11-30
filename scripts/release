@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes the current version of FluidMessages: builds and tests it, commits and tags it, pushes to GitHub,
-# and creates a GitHub release with the Android app (.apk), its app bundle for app stores (.aab), and the FluidMessages Web server (.zip, for Docker or
+# and creates a GitHub release with the Android app (.apk, one per processor type), its app bundle for app stores (.aab), and the FluidMessages Web server (.zip, for Docker or
 # self-hosting). GitHub Actions then adds the FluidMessages Web desktop apps to the same release: Windows (.exe, and
 # .msix for the Microsoft Store), macOS (.dmg), and Linux (.AppImage), built on each system
 # (.github/workflows/desktop.yml). The script waits for them, retries a failed build once, and only finishes when every
@@ -67,18 +67,23 @@ echo "Releasing FluidMessages $VERSION from branch $BRANCH"
 
 # Build a fresh APK and run the local checks; stop on any failure.
 run ./scripts/test-local --build
-# The published APK is a release build (not debuggable), signed with the release key and its rotation proof
-# (scripts/make-release-key, scripts/sign-apk). It must match the key the app and docs/verify.md call official.
+# The published APKs are release builds (not debuggable), one per processor type (app/build.gradle splits), each signed
+# with the release key and its rotation proof (scripts/make-release-key, scripts/sign-apk). They must match the key the
+# app and docs/verify.md call official. arm64-v8a, which almost every phone uses, keeps the names from before the split
+# (FluidMessages-1.2.3.apk, FluidMessages.apk), so Obtainium's ^FluidMessages-[0-9.]+\.apk$ and old links get it; the
+# others carry their type: FluidMessages-1.2.3-armeabi-v7a.apk and FluidMessages-1.2.3-x86_64.apk.
 run ./gradlew -q assembleRelease
-APK=app/build/outputs/apk/release/app-release-unsigned.apk
 ASSET="dist/FluidMessages-$VERSION.apk"
+ASSETS=("$ASSET" "dist/FluidMessages-$VERSION-armeabi-v7a.apk" "dist/FluidMessages-$VERSION-x86_64.apk")
+UNSIGNED=(app/build/outputs/apk/release/app-{arm64-v8a,armeabi-v7a,x86_64}-release-unsigned.apk)
 run mkdir -p dist
-if ((DRY)); then echo "would run: scripts/sign-apk $APK $ASSET"; else
-  SIGNER=$(./scripts/sign-apk "$APK" "$ASSET") || fail "Couldn't sign the APK."
-  OFFICIAL=$(sed -n 's/.*const val OFFICIAL = "\([0-9a-f]*\)".*/\1/p' app/src/main/kotlin/org/fluidmessages/SigningKey.kt)
-  [[ -n "$SIGNER" && "$SIGNER" == "$OFFICIAL" ]] || fail "The APK's signing key ($SIGNER) isn't the official one in SigningKey.kt ($OFFICIAL)."
-  echo "Signed with the official release key $SIGNER"
-fi
+OFFICIAL=$(sed -n 's/.*const val OFFICIAL = "\([0-9a-f]*\)".*/\1/p' app/src/main/kotlin/org/fluidmessages/SigningKey.kt)
+for i in 0 1 2; do
+  if ((DRY)); then echo "would run: scripts/sign-apk ${UNSIGNED[$i]} ${ASSETS[$i]}"; continue; fi
+  SIGNER=$(./scripts/sign-apk "${UNSIGNED[$i]}" "${ASSETS[$i]}") || fail "Couldn't sign ${UNSIGNED[$i]}."
+  [[ -n "$SIGNER" && "$SIGNER" == "$OFFICIAL" ]] || fail "${ASSETS[$i]}'s signing key ($SIGNER) isn't the official one in SigningKey.kt ($OFFICIAL)."
+done
+((DRY)) || echo "Signed the APKs with the official release key $OFFICIAL"
 
 # The app bundle for app stores (Google Play, Galaxy Store): a store build (-Pstore=true), which leaves updates to the
 # store, signed with the release key (the upload key on Google Play). Built after the APK is signed, since it rebuilds
@@ -168,20 +173,22 @@ fi
 # The same files under names without the version, so links like
 # https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages.apk always get the newest one.
 run cp "$ASSET" dist/FluidMessages.apk
+run cp "${ASSETS[1]}" dist/FluidMessages-armeabi-v7a.apk
+run cp "${ASSETS[2]}" dist/FluidMessages-x86_64.apk
 run cp "$WEB" dist/FluidMessages-Server.zip
-STABLE=(dist/FluidMessages.apk dist/FluidMessages-Server.zip)
+STABLE=(dist/FluidMessages.apk dist/FluidMessages-armeabi-v7a.apk dist/FluidMessages-x86_64.apk dist/FluidMessages-Server.zip)
 # SHA-256 of every file uploaded here, in sha256sum's format, so `sha256sum -c SHA256SUMS.txt` checks a download.
 SUMS=dist/SHA256SUMS.txt
 if ((DRY)); then echo "would run: write $SUMS"; else
-  (cd dist && sha256sum "${ASSET#dist/}" "${AAB#dist/}" "${WEB#dist/}" "${STABLE[@]#dist/}") > "$SUMS"
+  (cd dist && sha256sum "${ASSETS[@]#dist/}" "${AAB#dist/}" "${WEB#dist/}" "${STABLE[@]#dist/}") > "$SUMS"
 fi
 if [[ -n "$NOTES" ]]; then
-  run gh release create "$TAG" "$ASSET" "$AAB" "$WEB" "${STABLE[@]}" "$SUMS" --title "FluidMessages $VERSION" --notes "$NOTES"
+  run gh release create "$TAG" "${ASSETS[@]}" "$AAB" "$WEB" "${STABLE[@]}" "$SUMS" --title "FluidMessages $VERSION" --notes "$NOTES"
 else
-  run gh release create "$TAG" "$ASSET" "$AAB" "$WEB" "${STABLE[@]}" "$SUMS" --title "FluidMessages $VERSION" --generate-notes
+  run gh release create "$TAG" "${ASSETS[@]}" "$AAB" "$WEB" "${STABLE[@]}" "$SUMS" --title "FluidMessages $VERSION" --generate-notes
 fi
 if ((DRY)); then echo "Dry run only: nothing was built, committed, pushed, or published."; exit 0; fi
-echo "Published $TAG with $ASSET, $AAB, and $WEB."
+echo "Published $TAG with ${ASSETS[*]}, $AAB, and $WEB."
 if ((! WAIT)); then echo "GitHub Actions is adding the Windows, macOS, and Linux apps to the release in a few minutes."; exit 0; fi
 
 # Waiting for the desktop apps, then signing and the package managers: scripts/release-finish, which also finishes a

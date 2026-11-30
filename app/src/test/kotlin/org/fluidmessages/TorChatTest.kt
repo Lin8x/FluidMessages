@@ -87,7 +87,9 @@ class TorChatTest {
         assertEquals(listOf("imap.example.org", "smtp.example.org"),
             TorChat.hosts(MessageProtocol.EMAIL, mapOf("imap_host" to "imap.example.org", "smtp_host" to "smtp.example.org")))
         assertEquals(listOf("mail.example.org"), TorChat.hosts(MessageProtocol.EMAIL, mapOf("imap_host" to "mail.example.org", "smtp_host" to "mail.example.org")))
-        for (protocol in internet) assertTrue(TorChat.hosts(protocol, emptyMap()).isEmpty())
+        for (protocol in internet - MessageProtocol.TELEGRAM) assertTrue(TorChat.hosts(protocol, emptyMap()).isEmpty())
+        // Telegram has no server name to set: one name stands for all of it on this phone (DirectTelegram.HOST).
+        assertEquals(listOf(DirectTelegram.HOST), TorChat.hosts(MessageProtocol.TELEGRAM, emptyMap()))
         assertTrue(TorChat.hosts(MessageProtocol.SMS, mapOf("server" to "x")).isEmpty())
     }
 }

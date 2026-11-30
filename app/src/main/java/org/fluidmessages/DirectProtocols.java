@@ -28,9 +28,10 @@ import org.json.JSONObject;
  * Links are stored on the phone, and messages go into the same history as companion messages, so the
  * conversation screens, replies, reactions, and attachments work the same way.
  *
- * Battery: Email and Matrix check on the Battery and sync schedule. IRC and XMPP need an open connection;
+ * Battery: Email and Matrix check on the Battery and sync schedule. IRC, XMPP, and Telegram need an open connection;
  * by default it stays open only while FluidMessages is on screen. "Stay connected" keeps it open in a
- * foreground service with an ongoing notification, which uses noticeably more battery.
+ * foreground service with an ongoing notification, which uses noticeably more battery. Telegram can also be woken by
+ * Telegram's own pushes through a UnifiedPush app (TelegramPush), without Google's services.
  */
 final class DirectProtocols {
     static final String ROUTES = "directRoutes";
@@ -65,6 +66,8 @@ final class DirectProtocols {
         }
         /** Takes back one of your sent messages for everyone, where the protocol allows it. */
         default void retract(Context context, JSONObject route, JSONObject record) throws Exception {}
+        /** These messages were read on this phone (Telegram tells your other devices and the sender). */
+        default void read(Context context, JSONObject route, List<JSONObject> records) {}
     }
 
     private DirectProtocols() {}
@@ -73,13 +76,10 @@ final class DirectProtocols {
 
     static String key(MessageProtocol protocol) { return "direct." + protocol.name(); }
 
-    /**
-     * Whether the phone can connect to this service itself. Telegram can't yet: it goes through FluidMessages Web
-     * until the phone's own Telegram connection (with Secret Chats) arrives, so it is never "direct".
-     */
+    /** Whether the phone can connect to this service itself. Telegram runs on TDLib (DirectTelegram), with Secret Chats. */
     static boolean supported(MessageProtocol protocol) {
         return switch (protocol) {
-            case MATRIX, XMPP, EMAIL, IRC, NEARBY -> true;
+            case MATRIX, XMPP, EMAIL, IRC, TELEGRAM, NEARBY -> true;
             default -> false;
         };
     }
@@ -105,7 +105,7 @@ final class DirectProtocols {
         var prefs = prefs(context);
         var previous = account(context, protocol);
         // Leaving a password blank keeps the saved one, as on the companion.
-        if (previous != null) for (String secret : new String[]{"imap_password", "smtp_password", "password", "sasl_password", "nickserv_password", "access_token"}) {
+        if (previous != null) for (String secret : new String[]{"imap_password", "smtp_password", "password", "sasl_password", "nickserv_password", "access_token", "api_hash"}) {
             if (account.optString(secret).isEmpty() && !previous.optString(secret).isEmpty()) account.put(secret, previous.getString(secret));
         }
         prefs.edit().putString("direct.account." + protocol.name(), seal(account.toString()))
@@ -130,9 +130,18 @@ final class DirectProtocols {
     }
 
     static void removeAccount(Context context, MessageProtocol protocol) {
+        if (protocol == MessageProtocol.TELEGRAM) {
+            // Telegram: close this phone's TDLib, end the session at Telegram, and delete its database. Off the main thread.
+            DirectTelegram running;
+            synchronized (DirectProtocols.class) { running = clients.remove(protocol) instanceof DirectTelegram client ? client : null; }
+            if (running != null) running.stopAndWait();
+            DirectTelegram.signOut(context, account(context, protocol));
+            prefs(context).edit().remove(TelegramPush.ENDPOINT).apply();
+        }
         prefs(context).edit().remove("direct.account." + protocol.name()).remove(key(protocol)).remove(key(protocol) + ".always")
             .remove(key(protocol) + ".reconnect").apply();
         restart(context);
+        if (protocol == MessageProtocol.TELEGRAM) TelegramPush.sync(context);
     }
 
     // Links
@@ -168,10 +177,19 @@ final class DirectProtocols {
             case EMAIL, XMPP -> target.matches("[^@\\s<>]{1,64}@[A-Za-z0-9.-]{1,253}");
             case MATRIX -> target.matches("[@!][^\\s:]{1,255}:[A-Za-z0-9.:-]{1,255}");
             case IRC -> target.matches("[#&][^\\s,\\x07]{1,49}|[A-Za-z\\[\\]\\\\`_^{|}][A-Za-z0-9\\[\\]\\\\`_^{|}-]{0,31}");
+            case TELEGRAM -> TelegramRules.valid(target) || TelegramRules.typed(target) != null;
             default -> false;
         };
         if (!valid) throw new IllegalArgumentException("Enter a valid " + protocol.label + " address");
         if (protocol == MessageProtocol.MATRIX && target.startsWith("@")) target = DirectMatrix.directRoom(context, target);
+        // Telegram: a @username or phone number becomes the chat's id; one-to-one chats start as Secret Chats by default.
+        if (protocol == MessageProtocol.TELEGRAM && !TelegramRules.valid(target)) {
+            var telegram = telegram();
+            if (telegram == null) throw new IllegalStateException("Telegram isn’t connected. Open FluidMessages and try again.");
+            target = telegram.resolve(target, TelegramSettings.secretDefault(prefs(context)));
+            if (TelegramRules.secret(target)) title = TelegramRules.secretTitle(title);
+            group = TelegramRules.group(target);
+        }
         var prefs = prefs(context);
         var items = routes(prefs);
         var kept = new JSONArray();
@@ -188,7 +206,7 @@ final class DirectProtocols {
         kept.put(new JSONObject().put("address", address).put("protocol", protocol.name().toLowerCase(Locale.ROOT))
             .put("target", protocol == MessageProtocol.EMAIL || protocol == MessageProtocol.XMPP ? target.toLowerCase(Locale.ROOT) : target)
             .put("title", title).put("group", group || protocol == MessageProtocol.IRC && target.matches("[#&].*"))
-            .put("direct", true));
+            .put("direct", true).put("secret", protocol == MessageProtocol.TELEGRAM && TelegramRules.secret(target)));
         prefs.edit().putString(ROUTES, kept.toString()).apply();
         restart(context);
     }
@@ -199,11 +217,18 @@ final class DirectProtocols {
      */
     static synchronized JSONObject linkQuietly(Context context, MessageProtocol protocol, String target, String title,
                                               boolean group, JSONObject extra) throws Exception {
+        return linkQuietly(context, protocol, target, title, group, extra, null);
+    }
+
+    /** With [address]: the conversation to use, such as the one FluidMessages Web had for the same chat. */
+    static synchronized JSONObject linkQuietly(Context context, MessageProtocol protocol, String target, String title,
+                                              boolean group, JSONObject extra, String address) throws Exception {
         var existing = routeForTarget(context, protocol, target);
         if (existing != null) return existing;
         var prefs = prefs(context);
         var items = routes(prefs);
-        var route = new JSONObject().put("address", protocol.name().toLowerCase(Locale.ROOT) + "-"
+        if (address != null && route(prefs, address, protocol) != null) address = null;
+        var route = new JSONObject().put("address", address != null ? address : protocol.name().toLowerCase(Locale.ROOT) + "-"
                 + Integer.toHexString(target.toLowerCase(Locale.ROOT).hashCode()) + Long.toHexString(System.nanoTime() & 0xfff))
             .put("protocol", protocol.name().toLowerCase(Locale.ROOT)).put("target", target).put("title", title)
             .put("group", group).put("direct", true);
@@ -441,18 +466,22 @@ final class DirectProtocols {
         var prefs = prefs(app);
         boolean service = false;
         for (MessageProtocol protocol : new MessageProtocol[]{MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
-                MessageProtocol.NEARBY}) {
+                MessageProtocol.TELEGRAM, MessageProtocol.NEARBY}) {
             // A protocol turned off for messages stays connected when it's still allowed for calls.
             var account = on(prefs, protocol) && (protocol.enabled(prefs) || Calling.keepsConnected(prefs, protocol)) ? account(app, protocol) : null;
             var existing = clients.get(protocol);
             boolean always = account != null && stayConnected(prefs, protocol);
             // Never a second IRC connection beside FluidMessages Web's with the same nick.
-            boolean wanted = account != null && (foreground || always) && !deferredToWeb(prefs, protocol, account)
+            // Telegram also runs for a minute after a push from Telegram (TelegramPush), with FluidMessages closed.
+            boolean woken = protocol == MessageProtocol.TELEGRAM && DirectTelegram.awake();
+            boolean wanted = account != null && (foreground || always || woken) && !deferredToWeb(prefs, protocol, account)
                 && (protocol == MessageProtocol.NEARBY || NetworkGate.internetAllowed(prefs));  // Nearby only: no internet.
             service |= always && wanted;
             // IRC follows channel changes on its open connection, so a new channel or direct chat never reconnects.
             // Nearby reads its people as it goes, so adding someone doesn't restart it either.
+            // Telegram finds its chats itself, so new links never restart it either.
             String signature = account == null ? "" : protocol == MessageProtocol.IRC || protocol == MessageProtocol.NEARBY
+                || protocol == MessageProtocol.TELEGRAM
                 ? account.toString() : account.toString() + routes(prefs);
             if (existing instanceof DirectIrc irc && wanted && signature.equals(existing.toString())) irc.syncChannels();
             if (existing != null && (!wanted || !signature.equals(existing.toString()))) {
@@ -469,12 +498,17 @@ final class DirectProtocols {
                     case EMAIL -> new DirectEmail(signature);
                     case NEARBY -> new DirectNearby(signature);
                     case IRC -> new DirectIrc(signature);
-                    // Telegram (and anything new) is never direct yet: it goes through FluidMessages Web.
+                    case TELEGRAM -> new DirectTelegram(signature);
                     default -> null;
                 };
                 if (client == null) continue;
                 clients.put(protocol, client);
                 client.start(app, account);
+                if (client instanceof DirectTelegram telegram) {
+                    for (String payload : pendingPushes) telegram.push(payload);
+                    pendingPushes.clear();
+                    new Thread(() -> TelegramPush.sync(app), "fluid-telegram-unifiedpush").start();
+                }
             }
         }
         ProtocolService.update(app, service || SipAgent.alwaysOn(prefs));
@@ -669,6 +703,44 @@ final class DirectProtocols {
         } catch (Exception ignored) { done = false; }
         finally { MmsTransport.changed(app); }
         return done;
+    }
+
+    /** The phone's own Telegram connection; null when it isn't running. */
+    static DirectTelegram telegram() {
+        synchronized (DirectProtocols.class) { return clients.get(MessageProtocol.TELEGRAM) instanceof DirectTelegram client ? client : null; }
+    }
+
+    private static final java.util.List<String> pendingPushes = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * A push from Telegram through UnifiedPush (TelegramPush): Telegram runs for a minute, reads it, and fetches what's
+     * new, even with FluidMessages closed and Stay connected off. Then it stops again unless something else wants it.
+     */
+    static void pushed(Context context, String payload) {
+        var app = context.getApplicationContext();
+        if (!on(prefs(app), MessageProtocol.TELEGRAM)) return;
+        DirectTelegram.wake(60_000);
+        var running = telegram();
+        if (running != null) running.push(payload);
+        else if (pendingPushes.size() < 20) pendingPushes.add(payload);
+        restart(app);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> restart(app), 65_000);
+    }
+
+    /** Messages read on this phone in a chat this phone connects itself: the service hears about it too. */
+    static void read(Context context, List<JSONObject> rows) {
+        var prefs = prefs(context);
+        var byAddress = new java.util.LinkedHashMap<String, List<JSONObject>>();
+        for (var row : rows) {
+            if (!row.optBoolean("direct") || MessageProtocol.parse(row.optString("protocol")) != MessageProtocol.TELEGRAM) continue;
+            byAddress.computeIfAbsent(row.optString("address"), key -> new ArrayList<>()).add(row);
+        }
+        for (var entry : byAddress.entrySet()) {
+            var route = route(prefs, entry.getKey(), MessageProtocol.TELEGRAM);
+            DirectClient client;
+            synchronized (DirectProtocols.class) { client = clients.get(MessageProtocol.TELEGRAM); }
+            if (route != null && client != null) client.read(context, route, entry.getValue());
+        }
     }
 
     /** The phone's own XMPP connection, for XMPP calls; null when XMPP isn't connected from this phone. */

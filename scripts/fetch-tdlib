@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Downloads TDLib for Android (Telegram's client library) from this repository's GitHub release named in
+# app/tdlib.properties, checks its SHA-256, and unpacks it into app/build/tdlib: java/ (org.drinkless.tdlib's Client and
+# TdApi) and jniLibs/<processor>/libtdjni.so for arm64-v8a, armeabi-v7a, and x86_64. Gradle runs this before building
+# (the fetchTdlib task), so you rarely run it yourself. Safe to run again: it does nothing when the right TDLib is there.
+#
+#   ./scripts/fetch-tdlib            download (or reuse the cached download) and unpack
+#   ./scripts/fetch-tdlib --check    only check app/tdlib.properties and what's unpacked; download nothing
+#
+# The download is kept in ~/.cache/fluidmessages (or $XDG_CACHE_HOME), so a clean build doesn't download it again.
+# FLUID_TDLIB_ZIP=/path/to/tdlib-android-….zip uses a copy you already have; its SHA-256 is still checked.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PROPS=app/tdlib.properties
+OUT=app/build/tdlib
+ABIS=(arm64-v8a armeabi-v7a x86_64)
+REPO=Lin8x/FluidMessages
+fail() { echo "fetch-tdlib: $*" >&2; exit 1; }
+prop() { sed -n "s/^$1=\([^[:space:]]*\)[[:space:]]*$/\1/p" "$PROPS" | tail -1; }
+
+[[ -f "$PROPS" ]] || fail "$PROPS is missing."
+COMMIT=$(prop commit) RELEASE=$(prop release) ASSET=$(prop asset) SHA=$(prop sha256)
+# The same rules as TdlibPinTest: a full commit, and the release and file named after its first 12 characters.
+[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "commit in $PROPS isn't a full 40-character commit."
+[[ "$RELEASE" == "tdlib-android-${COMMIT:0:12}" ]] || fail "release in $PROPS should be tdlib-android-${COMMIT:0:12}."
+[[ "$ASSET" == "$RELEASE.zip" ]] || fail "asset in $PROPS should be $RELEASE.zip."
+[[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || fail "sha256 in $PROPS isn't a SHA-256 (64 lowercase hex digits)."
+
+ready() {
+  [[ "$(cat "$OUT/.sha256" 2>/dev/null)" == "$SHA" && -f "$OUT/java/org/drinkless/tdlib/Client.java" \
+    && -f "$OUT/java/org/drinkless/tdlib/TdApi.java" ]] || return 1
+  local abi; for abi in "${ABIS[@]}"; do [[ -s "$OUT/jniLibs/$abi/libtdjni.so" ]] || return 1; done
+}
+if [[ "${1:-}" == "--check" ]]; then
+  ready && { echo "TDLib ${COMMIT:0:12} is in $OUT."; exit 0; }
+  fail "TDLib ${COMMIT:0:12} isn't unpacked in $OUT yet. Run ./scripts/fetch-tdlib"
+fi
+[[ -z "${1:-}" ]] || fail "unknown option $1 (use --check, or nothing)."
+ready && exit 0
+
+sha_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/fluidmessages"
+ZIP="${FLUID_TDLIB_ZIP:-$CACHE/$ASSET}"
+if [[ ! -f "$ZIP" || "$(sha_of "$ZIP")" != "$SHA" ]]; then
+  [[ -z "${FLUID_TDLIB_ZIP:-}" ]] || fail "$FLUID_TDLIB_ZIP doesn't have the SHA-256 in $PROPS."
+  mkdir -p "$CACHE"
+  PART="$ZIP.part"
+  rm -f "$PART"
+  echo "Downloading TDLib ${COMMIT:0:12} for Android (about 50 MB)…" >&2
+  URL="https://github.com/$REPO/releases/download/$RELEASE/$ASSET"
+  if command -v curl >/dev/null; then
+    curl -fsSL --retry 3 --proto '=https' --tlsv1.2 -o "$PART" "$URL" || rm -f "$PART"
+  fi
+  if [[ ! -s "$PART" ]] && command -v gh >/dev/null; then
+    gh release download "$RELEASE" -R "$REPO" -p "$ASSET" -O "$PART" --clobber || rm -f "$PART"
+  fi
+  [[ -s "$PART" ]] || fail "couldn't download $URL. Check your internet connection, or set FLUID_TDLIB_ZIP to a copy."
+  GOT=$(sha_of "$PART")
+  [[ "$GOT" == "$SHA" ]] || { rm -f "$PART"; fail "the download's SHA-256 is $GOT, not $SHA from $PROPS. Nothing was unpacked."; }
+  mv -f "$PART" "$ZIP"
+fi
+
+command -v unzip >/dev/null || fail "unzip is needed (for example: sudo apt install unzip)."
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/fluid-tdlib.XXXXXX")
+trap 'rm -rf "$TMP"' EXIT
+# Only the Java sources and the three processors' libraries; the javadoc and 32-bit x86 (no Android 13 phone) stay out.
+PATTERNS=(tdlib/java/org/drinkless/tdlib/Client.java tdlib/java/org/drinkless/tdlib/TdApi.java)
+for abi in "${ABIS[@]}"; do PATTERNS+=("tdlib/libs/$abi/libtdjni.so"); done
+unzip -q -o "$ZIP" "${PATTERNS[@]}" -d "$TMP" || fail "$ZIP couldn't be unpacked."
+rm -rf "$OUT"
+mkdir -p "$OUT/java/org/drinkless/tdlib"
+cp "$TMP"/tdlib/java/org/drinkless/tdlib/{Client,TdApi}.java "$OUT/java/org/drinkless/tdlib/"
+for abi in "${ABIS[@]}"; do mkdir -p "$OUT/jniLibs/$abi" && cp "$TMP/tdlib/libs/$abi/libtdjni.so" "$OUT/jniLibs/$abi/"; done
+echo "$SHA" > "$OUT/.sha256"
+ready || fail "TDLib didn't unpack as expected into $OUT."
+echo "TDLib ${COMMIT:0:12} is ready in $OUT." >&2

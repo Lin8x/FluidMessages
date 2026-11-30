@@ -110,7 +110,7 @@ internal fun AccountGuide(protocol: MessageProtocol, start: (Map<String, String>
                 }
             }
         }
-        // Telegram: one company's service, through FluidMessages Web for now, in the same words as FluidMessages Web.
+        // Telegram: one company's service, in the same words as FluidMessages Web.
         if (protocol == MessageProtocol.TELEGRAM) item { TelegramDisclaimer() }
         // IRC: registering a nickname for networks that ask you to sign in, and where its password goes.
         if (guide.signIn.size > 1) item {
@@ -171,7 +171,7 @@ private fun ServicePicture(protocol: MessageProtocol, tint: Color, quiet: Color,
                 drawLine(tint, Offset(w * .76f, h * .64f), Offset(w * .73f, h * .78f), line * 1.6f, StrokeCap.Round)
                 for (x in listOf(.78f, .82f, .86f)) drawCircle(ink, h * .022f, Offset(w * x, h * .51f))
             }
-            // Telegram: chats kept in a cloud, reaching a computer (FluidMessages Web) and, later, a phone with a lock.
+            // Telegram: chats kept in a cloud, reaching a computer (FluidMessages Web), and a phone with a lock (Secret Chats).
             MessageProtocol.TELEGRAM -> {
                 val cloud = Offset(w * .5f, h * .3f)
                 for ((dx, dy, r) in listOf(Triple(-.12f, .06f, .14f), Triple(0f, -.02f, .19f), Triple(.13f, .06f, .14f))) {
@@ -183,7 +183,7 @@ private fun ServicePicture(protocol: MessageProtocol, tint: Color, quiet: Color,
                 drawLine(quiet, Offset(w * .4f, h * .52f), Offset(w * .24f, h * .66f), line, StrokeCap.Round)
                 drawRoundRect(quiet, Offset(w * .08f, h * .64f), Size(w * .26f, h * .24f), CornerRadius(h * .03f), style = Stroke(line))
                 drawLine(quiet, Offset(w * .15f, h * .94f), Offset(w * .27f, h * .94f), line, StrokeCap.Round)
-                // A phone on the right, joined by a dashed line (coming later), with a small lock on it.
+                // A phone on the right, joined by a dashed line (Secret Chats skip the cloud), with a small lock on it.
                 drawLine(quiet.copy(alpha = .6f), Offset(w * .6f, h * .52f), Offset(w * .74f, h * .62f), line, StrokeCap.Round,
                     pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(line * 2, line * 2)))
                 drawRoundRect(quiet, Offset(w * .74f, h * .58f), Size(w * .1f, h * .38f), CornerRadius(h * .04f), style = Stroke(line))

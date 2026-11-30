@@ -37,7 +37,7 @@ internal object MessageRequests {
     private val deleted = Regex("deleted:([0-9]{1,15})")
     private val serviceNick = Regex("(?i)(nick|chan|memo|oper|host|bot|help|info|stat|sasl|alis|global|group|hist|op)serv|global|\\*.*")
     private val mailService = Regex("(?i)(mailer-daemon|postmaster|mail-daemon)@.*")
-    private val telegramChat = Regex("(user|chat|channel):[0-9]{1,20}")
+    private val telegramChat = Regex("(user|chat|channel|secret):[0-9]{1,20}")
 
     data class Settings(
         val texts: Boolean = false,
@@ -96,7 +96,7 @@ internal object MessageRequests {
             "XMPP" -> '@' !in value
             "MATRIX" -> ':' !in value || value.removePrefix("@").substringBefore(':').lowercase() in setOf("server", "notices", "server-notices", "_server")
             "EMAIL" -> mailService.matches(value)
-            // A Telegram chat is always a numeric id (user:…, chat:…, channel:…); anything else is the service itself.
+            // A Telegram chat is always a numeric id (user:…, chat:…, channel:…, and secret:… on this phone); anything else is the service itself.
             "TELEGRAM" -> !telegramChat.matches(value)
             else -> false
         }

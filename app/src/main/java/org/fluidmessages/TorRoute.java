@@ -350,7 +350,7 @@ final class TorRoute {
         var context = app;
         if (context == null) return false;
         var prefs = context.getSharedPreferences("fluid", Context.MODE_PRIVATE);
-        for (MessageProtocol protocol : List.of(MessageProtocol.IRC, MessageProtocol.XMPP, MessageProtocol.MATRIX)) {
+        for (MessageProtocol protocol : List.of(MessageProtocol.IRC, MessageProtocol.XMPP, MessageProtocol.MATRIX, MessageProtocol.TELEGRAM)) {
             if (DirectProtocols.on(prefs, protocol) && DirectProtocols.stayConnected(prefs, protocol)) return true;
         }
         return false;

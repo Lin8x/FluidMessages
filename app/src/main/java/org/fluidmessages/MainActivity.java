@@ -2757,7 +2757,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
      */
     private Set<MessageProtocol> reachableProtocols(boolean ready) {
         var result = new LinkedHashSet<MessageProtocol>();
-        // Telegram isn't here: its chats are ids that come from FluidMessages Web, never an address you type.
+        // Telegram isn't here: its chats are ids, never an address typed in New message. A contact's Link an address starts one.
         for (var format : List.of(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC)) {
             if (!format.enabled(prefs)) continue;
             boolean has = DirectProtocols.on(prefs, format) || GatewayClient.hasAccount(prefs, format);
@@ -2961,9 +2961,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 prefs.edit().putString("protocolRoute." + number, next.name()).apply();
                 chat(number, next.family() == format.family() ? format : next);
             }, format.transport().unavailable(this, prefs, number), format.transport().getCapabilities().getAttachments()
-                || (format == MessageProtocol.SMS && MessageProtocol.MMS.enabled(prefs)), savedRoute(number),
+                || (format == MessageProtocol.SMS && MessageProtocol.MMS.enabled(prefs))
+                // Telegram from this phone sends photos and files; through FluidMessages Web it's words for now.
+                || (format == MessageProtocol.TELEGRAM && DirectProtocols.on(prefs, format) && DirectProtocols.route(prefs, number, format) != null),
+            savedRoute(number),
             protection(number, format), GatewayClient.via(prefs, number, format), fromLine(number, format), this::compose,
-            format == MessageProtocol.NEARBY ? DirectNearby.notice(prefs, number) : "");
+            format == MessageProtocol.NEARBY ? DirectNearby.notice(prefs, number)
+                : format == MessageProtocol.TELEGRAM && DirectTelegram.secretChat(prefs, number) ? TelegramRules.SECRET_NOTICE : "");
         conversationScreen = new ConversationScreen(root, prefs, profile, name, initials(name), format.label, false,
             phone && !number.startsWith("mms:") ? SenderStyle.forAddress(prefs, number) : SenderStyle.SMS,
             phone ? simLabel() : null, this::inbox, () -> contactDetails(number, number, () -> chat(number, format)),
@@ -3348,6 +3352,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private void markRead(String chatAddress, List<JSONObject> rows) {
         var texts = new ArrayList<String>();
         var companion = new ArrayList<String>();
+        var direct = new ArrayList<JSONObject>();
         var store = ProtocolStore.get(this);
         var notifications = getSystemService(android.app.NotificationManager.class);
         notifications.cancel(chatAddress.hashCode());
@@ -3363,11 +3368,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                     if (stored == null) continue;
                     store.put(stored.put("read", 1));
                     if (!stored.optBoolean("direct") && !stored.getString("id").startsWith("mms-")) companion.add(stored.getString("id"));
+                    else if (stored.optBoolean("direct")) direct.add(stored);
                 } catch (Exception ignored) {}
             } else {
                 texts.add(String.valueOf(row.optLong("id")));
             }
         }
+        // Chats this phone connects itself (Telegram) tell the service they were read.
+        if (!direct.isEmpty()) DirectProtocols.read(this, direct);
         if (!texts.isEmpty() && hasRole()) {
             var values = new android.content.ContentValues();
             values.put("read", 1);
@@ -3435,7 +3443,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void linkAddress(String key, String name, Runnable done) {
-        var formats = List.of(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC);
+        // Telegram, when this phone connects it: a @username or phone number starts the chat (a Secret Chat by default).
+        var formats = DirectProtocols.on(prefs, MessageProtocol.TELEGRAM)
+            ? List.of(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC, MessageProtocol.TELEGRAM)
+            : List.of(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC);
         String[] labels = formats.stream().map(format -> format.label).toArray(String[]::new);
         SecurityDialogs.options(this, prefs, "Link an address", "", Arrays.asList(labels), which -> {
             var format = formats.get(which);
@@ -3443,6 +3454,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 case MATRIX -> "@maya:example.org";
                 case XMPP -> "maya@example.org or room@conference.example.org";
                 case EMAIL -> "maya@example.org";
+                case TELEGRAM -> TelegramSettings.secretDefault(prefs) ? "@maya_chen or +1 202 555 0123 · starts a Secret Chat"
+                    : "@maya_chen or +1 202 555 0123";
                 default -> "nickname or #channel";
             };
             // Suggestions come from this phone's own chats on that service; what's typed never leaves the phone to search.
@@ -4011,6 +4024,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             var direct = DirectProtocols.route(prefs, key, MessageProtocol.XMPP);
             if (direct != null && !direct.optBoolean("group") && PhoneOmemo.locked(this, direct.optString("target"))) return Encryption.END_TO_END;
         }
+        // Telegram Secret Chats are end-to-end encrypted; cloud chats are encrypted on the way to Telegram only.
+        if (format == MessageProtocol.TELEGRAM && DirectTelegram.secretChat(prefs, key)) return Encryption.END_TO_END;
         return format.transport().getCapabilities().getEncryption();
     }
 

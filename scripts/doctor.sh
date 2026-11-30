@@ -31,6 +31,9 @@ if command -v java >/dev/null; then
   jv=$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)
   if [[ -n "$jv" ]] && ((jv >= 17)); then ok "Java $jv"; else warn "Java ${jv:-?}: install JDK 17 or newer."; fi
 else warn "Java is missing: install JDK 17 (for example Temurin)."; fi
+if ./scripts/fetch-tdlib --check >/dev/null 2>&1; then ok "TDLib (Telegram) is unpacked in app/build/tdlib"
+else note "TDLib isn't downloaded yet: the first build does it, or run ./scripts/fetch-tdlib (needs curl or gh, and unzip)."; fi
+command -v unzip >/dev/null && ok "unzip (unpacks TDLib)" || warn "unzip is missing: the Android build can't unpack TDLib. Install unzip."
 command -v adb >/dev/null || [[ -x "$SDK/platform-tools/adb" ]] && ok "adb" || note "adb isn't on PATH (only needed for ./scripts/test-emulator.sh)."
 
 echo "Releases and packaging"

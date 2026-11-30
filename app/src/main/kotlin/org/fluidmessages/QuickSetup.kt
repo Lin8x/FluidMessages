@@ -261,8 +261,8 @@ internal object QuickSetup {
         return ON + when (protocol) {
             MessageProtocol.SMS, MessageProtocol.MMS, MessageProtocol.RCS -> "This text isn't encrypted, so sending here is off.$FLUID_FIX"
             MessageProtocol.IRC -> "IRC can't encrypt messages, so sending here is off.$FLUID_FIX"
-            MessageProtocol.TELEGRAM -> "Telegram cloud chats aren't end-to-end encrypted, so sending here is off. Secret Chats come " +
-                "with the phone's own Telegram connection in a later update.$FLUID_FIX"
+            MessageProtocol.TELEGRAM -> "Telegram cloud chats aren't end-to-end encrypted, so sending here is off. Start a Secret Chat " +
+                "with them from this phone's Telegram instead.$FLUID_FIX"
             MessageProtocol.EMAIL -> "Email isn't encrypted end to end, so sending here is off.$FLUID_FIX"
             MessageProtocol.MATRIX -> "This Matrix room isn't encrypted, so sending here is off. A room admin can turn on encryption.$FLUID_FIX"
             MessageProtocol.XMPP -> "This XMPP chat isn't encrypted with OMEMO right now, so sending here is off. Check OMEMO in this chat's details."

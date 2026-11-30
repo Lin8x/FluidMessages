@@ -18,13 +18,14 @@ gh release download "$TAG" -p SHA256SUMS.txt -D dist --clobber >/dev/null
 
 # The release isn't done until every download is on it. GitHub Actions builds the Windows, macOS, and Linux apps;
 # wait for them, retry a failed build once, and check that every file is attached.
-EXPECTED=("FluidMessages-$VERSION.apk" "FluidMessages-$VERSION.aab" "FluidMessages-Server-$VERSION.zip"
+EXPECTED=("FluidMessages-$VERSION.apk" "FluidMessages-$VERSION-armeabi-v7a.apk" "FluidMessages-$VERSION-x86_64.apk"
+  "FluidMessages-$VERSION.aab" "FluidMessages-Server-$VERSION.zip"
   "FluidMessages-Web-$VERSION-Windows.exe" "FluidMessages-Web-$VERSION-Windows.msix"
   "FluidMessages-Web-$VERSION-macOS.dmg" "FluidMessages-Web-$VERSION-Linux-x86_64.AppImage"
   "FluidMessages-Web-$VERSION-Linux-amd64.deb" "FluidMessages-Web-$VERSION-Linux-x86_64.rpm"
   "FluidMessages-Web-$VERSION-Windows.msi" "FluidMessages-Web-$VERSION-Windows-portable.zip"
   "FluidMessages-Web-$VERSION-macOS-Intel.dmg" "FluidMessages-Web-$VERSION-Linux-x86_64.tar.gz"
-  FluidMessages.apk FluidMessages-Server.zip FluidMessages-Web-Windows.exe FluidMessages-Web-Windows.msix
+  FluidMessages.apk FluidMessages-armeabi-v7a.apk FluidMessages-x86_64.apk FluidMessages-Server.zip FluidMessages-Web-Windows.exe FluidMessages-Web-Windows.msix
   FluidMessages-Web-macOS.dmg FluidMessages-Web-Linux-x86_64.AppImage FluidMessages-Web-Linux-amd64.deb
   FluidMessages-Web-Linux-x86_64.rpm FluidMessages-Web-Windows.msi FluidMessages-Web-Windows-portable.zip
   FluidMessages-Web-macOS-Intel.dmg FluidMessages-Web-Linux-x86_64.tar.gz)

@@ -133,9 +133,9 @@ private fun Accounts(prefs: SharedPreferences, openCompanion: Runnable, start: E
             AccountGuide(current.protocol, ::form, { form(emptyMap()) }, close)
             return
         }
-        // Telegram signs in step by step on FluidMessages Web, with its own page (TelegramAccount).
+        // Telegram signs in step by step, on FluidMessages Web or this phone, with its own page (TelegramAccount).
         if (current.protocol == MessageProtocol.TELEGRAM) {
-            TelegramAccount(prefs, current.existing, openCompanion, close) { updated ->
+            TelegramAccount(prefs, current.existing, current.add, openCompanion, close) { updated ->
                 accounts = updated
                 finish()
             }
@@ -183,9 +183,9 @@ private fun Accounts(prefs: SharedPreferences, openCompanion: Runnable, start: E
                 }
                 if (shown == 0) Text(if (accounts == null) "Checking…" else "Not set up", Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Telegram goes through FluidMessages Web only, for now.
-                if (protocol == MessageProtocol.TELEGRAM) Text(if (paired) "Through FluidMessages Web. " + TelegramSettings.PHONE_LATER
-                    else TelegramSettings.NEEDS_WEB, Modifier.padding(horizontal = 15.dp, vertical = 4.dp),
+                // Telegram: Secret Chats need this phone's own connection.
+                if (protocol == MessageProtocol.TELEGRAM && direct == null) Text(if (paired) TelegramSettings.WEB_LINE
+                    else "Connect from this phone, with Secret Chats, or set up FluidMessages Web.", Modifier.padding(horizontal = 15.dp, vertical = 4.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 if (shown > 0) HorizontalDivider(Modifier.padding(start = 15.dp))
                 TextButton(enabled = accounts != null, onClick = {
@@ -203,7 +203,7 @@ private fun Accounts(prefs: SharedPreferences, openCompanion: Runnable, start: E
                     Text(ServiceGuides.of(protocol).title, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (protocol == MessageProtocol.TELEGRAM) {
-                    // Saved now, used once the phone's own Telegram connection (with Secret Chats) arrives.
+                    // New one-to-one chats started from FluidMessages on this phone's Telegram become Secret Chats.
                     HorizontalDivider(Modifier.padding(start = 15.dp))
                     TelegramSecretSwitch(prefs)
                 }
@@ -528,7 +528,7 @@ private fun checkDirect(protocol: MessageProtocol, fields: JSONObject) {
         MessageProtocol.MATRIX -> listOf("homeserver", "user_id", "access_token")
         MessageProtocol.XMPP -> listOf("jid", "password")
         MessageProtocol.IRC -> listOf("server", "nick")
-        // Telegram is never connected from this phone yet (DirectProtocols.supported).
+        // Telegram signs in on its own page (TelegramAccount), never with this form.
         else -> throw IllegalArgumentException("${protocol.label} works through FluidMessages Web for now.")
     }
     for (key in required) if (fields.optString(key).isBlank()) {
@@ -546,7 +546,7 @@ private fun checkDirect(protocol: MessageProtocol, fields: JSONObject) {
 
 /** The battery notice. "Continue" stays off until the person turns on "I understand". */
 @Composable
-private fun BatteryConsent(protocol: MessageProtocol, dismiss: () -> Unit, accept: () -> Unit) {
+internal fun BatteryConsent(protocol: MessageProtocol, dismiss: () -> Unit, accept: () -> Unit) {
     var understood by remember { mutableStateOf(false) }
     // Shown in the form itself, under "Connect through", rather than as a dialog.
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large) {
@@ -554,9 +554,11 @@ private fun BatteryConsent(protocol: MessageProtocol, dismiss: () -> Unit, accep
             Text("Connect ${protocol.label} from this phone?", style = MaterialTheme.typography.titleMedium)
             Text(when (protocol) {
                 MessageProtocol.IRC, MessageProtocol.XMPP -> "${protocol.label} needs an open connection to receive messages. On this phone that keeps the radio awake while FluidMessages is open, or all the time if you choose Stay connected, which drains the battery noticeably faster."
+                MessageProtocol.TELEGRAM -> "Telegram needs an open connection to receive messages. On this phone that keeps the radio awake while FluidMessages is open, or all the time if you choose Stay connected, which drains the battery noticeably faster. With a UnifiedPush app installed, Telegram's pushes wake it instead."
                 else -> "Your phone will check ${protocol.label} itself on your Battery and sync schedule, which uses more battery and data than letting FluidMessages Web do it."
             })
-            Text("Your account details are encrypted on this phone and aren’t included in backups.",
+            Text(if (protocol == MessageProtocol.TELEGRAM) "Your account and Telegram’s database are encrypted on this phone and aren’t included in backups."
+                else "Your account details are encrypted on this phone and aren’t included in backups.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             SettingsSwitch("I understand this uses more battery", "", understood) { understood = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

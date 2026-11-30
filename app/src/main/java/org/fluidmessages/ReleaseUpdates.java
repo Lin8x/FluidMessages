@@ -72,6 +72,32 @@ final class ReleaseUpdates {
     }
 
     static Result release(String installedVersion, JSONObject response) throws Exception {
+        return release(installedVersion, response, java.util.List.of(android.os.Build.SUPPORTED_ABIS));
+    }
+
+    /** The processor types release APKs are built for (app/build.gradle splits), best first for a phone that has several. */
+    static final java.util.List<String> ABIS = java.util.List.of("arm64-v8a", "armeabi-v7a", "x86_64");
+
+    /**
+     * The release files that install on a phone with these processor types (Build.SUPPORTED_ABIS, its best first), in
+     * the order to try them. arm64-v8a keeps the names from before the split (FluidMessages-1.2.3.apk and
+     * FluidMessages.apk), so Obtainium's filter and old links still find it; the others carry their type in the name
+     * (FluidMessages-1.2.3-armeabi-v7a.apk). A debug build of the release, when there is one, is universal.
+     * Empty when no release APK runs on this phone.
+     */
+    static java.util.List<String> assetNames(String version, java.util.List<String> supported) {
+        var names = new java.util.ArrayList<String>();
+        for (String abi : supported) {
+            if (!ABIS.contains(abi)) continue;
+            if (abi.equals("arm64-v8a")) { names.add("FluidMessages-" + version + ".apk"); names.add("FluidMessages.apk"); }
+            else { names.add("FluidMessages-" + version + "-" + abi + ".apk"); names.add("FluidMessages-" + abi + ".apk"); }
+            break;
+        }
+        if (!names.isEmpty()) names.add("FluidMessages-" + version + "-debug.apk");
+        return names;
+    }
+
+    static Result release(String installedVersion, JSONObject response, java.util.List<String> supported) throws Exception {
         String tag = response.optString("tag_name");
         int[] latest = version(tag);
         int[] current = version(installedVersion);
@@ -81,8 +107,9 @@ final class ReleaseUpdates {
         String version = String.format(Locale.ROOT, "%d.%d.%d", latest[0], latest[1], latest[2]);
         if (Arrays.compare(latest, current) <= 0) return new Result(null, "You’re up to date.");
         var assets = response.optJSONArray("assets");
-        if (assets != null) for (String name : new String[]{"FluidMessages-" + version + ".apk", "FluidMessages.apk",
-                "FluidMessages-" + version + "-debug.apk"}) {
+        var names = assetNames(version, supported);
+        if (names.isEmpty()) return new Result(null, "There's no FluidMessages download for this phone's processor.");
+        if (assets != null) for (String name : names) {
             for (int i = 0; i < assets.length(); i++) {
                 var asset = assets.optJSONObject(i);
                 if (asset == null || !name.equals(asset.optString("name"))) continue;

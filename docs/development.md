@@ -20,7 +20,7 @@ Step-by-step command-line instructions, starting from a fresh computer, are in [
 
 ```sh
 ./gradlew assembleDebug
-adb install app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/debug/app-universal-debug.apk
 ```
 
 To build the desktop app for the computer you're on, run these two commands:

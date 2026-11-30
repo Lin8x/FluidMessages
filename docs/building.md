@@ -28,7 +28,22 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 ```
 
 No NDK is needed. Gradle itself is downloaded by the included wrapper (`./gradlew`, Gradle 8.11.1), and all
-libraries come from Google's Maven repository and Maven Central.
+libraries come from Google's Maven repository and Maven Central, except TDLib (below). You also need `unzip`, and
+`curl` or the GitHub CLI (`gh`).
+
+**TDLib**, Telegram's own client library, runs the phone's Telegram connection. It's built from source in GitHub
+Actions (`.github/workflows/tdlib-android.yml`) at the commit in `app/tdlib.properties` and published as a release
+of this repository. The first build downloads it (about 50 MB, kept in `~/.cache/fluidmessages`), checks its SHA-256
+against `app/tdlib.properties`, and unpacks it into `app/build/tdlib`. To do that step yourself, or offline with a
+copy you already have:
+
+```sh
+./scripts/fetch-tdlib
+```
+
+```sh
+FLUID_TDLIB_ZIP=/path/to/tdlib-android-fb93d5345229.zip ./scripts/fetch-tdlib
+```
 
 ### 2. Get the source
 
@@ -53,8 +68,8 @@ If your SDK is somewhere other than `~/Android/Sdk`, either keep `ANDROID_HOME` 
 ./gradlew assembleDebug
 ```
 
-The APK is `app/build/outputs/apk/debug/app-debug.apk`. Install it with
-`adb install app/build/outputs/apk/debug/app-debug.apk`, or copy it to the phone and open it.
+The APK is `app/build/outputs/apk/debug/app-universal-debug.apk`, which runs on every phone and emulator. Install it with
+`adb install app/build/outputs/apk/debug/app-universal-debug.apk`, or copy it to the phone and open it.
 
 **A release APK** (unsigned, so you sign it with your own key):
 
@@ -62,7 +77,10 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. Install it with
 ./gradlew assembleRelease
 ```
 
-The APK is `app/build/outputs/apk/release/app-release-unsigned.apk`.
+Release builds make one APK per processor type, so each is smaller: `app-arm64-v8a-release-unsigned.apk` (almost every
+phone), `app-armeabi-v7a-release-unsigned.apk` (older 32-bit phones), and `app-x86_64-release-unsigned.apk`
+(emulators and some Chromebooks), all in `app/build/outputs/apk/release/`. Sign the one for your phone. Not sure which?
+`adb shell getprop ro.product.cpu.abi` says.
 
 **The F-Droid variant**, which leaves updates to the app store and uses the Orbot app for Tor instead of the built-in
 Tor (this is how F-Droid and other app stores build it):
@@ -82,7 +100,7 @@ keytool -genkeypair -keystore my.jks -alias me -keyalg RSA -keysize 4096 -validi
 ```
 
 ```sh
-"$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+"$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk aligned.apk
 ```
 
 ```sh

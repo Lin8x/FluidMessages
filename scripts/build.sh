@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 VERSION=$(cat server/version.txt)
 mkdir -p dist
 system=$(uname -s)
-android() { ./gradlew -q assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "dist/FluidMessages-$VERSION-debug.apk" && echo "Built dist/FluidMessages-$VERSION-debug.apk"; }
+android() { ./gradlew -q assembleDebug && cp app/build/outputs/apk/debug/app-universal-debug.apk "dist/FluidMessages-$VERSION-debug.apk" && echo "Built dist/FluidMessages-$VERSION-debug.apk"; }
 server() {
   python3 - "dist/FluidMessages-Server-$VERSION.zip" <<'PY'
 import pathlib, sys, zipfile

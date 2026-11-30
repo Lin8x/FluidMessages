@@ -2,7 +2,10 @@
 # Signs an unsigned release APK with the FluidMessages release key, with the key rotation proof (lineage) so phones
 # that installed a build signed with the old key accept it. Made by scripts/make-release-key.
 #
-#   ./scripts/sign-apk app/build/outputs/apk/release/app-release-unsigned.apk dist/FluidMessages-1.2.3.apk
+#   ./scripts/sign-apk app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk dist/FluidMessages-1.2.3.apk
+#
+# Release builds make one APK per processor type (app-arm64-v8a-, app-armeabi-v7a-, app-x86_64-release-unsigned.apk);
+# sign each one. scripts/release does all three.
 #
 # Prints the signer's SHA-256 fingerprint. Never prints the password.
 set -euo pipefail

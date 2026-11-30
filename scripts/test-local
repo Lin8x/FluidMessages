@@ -21,7 +21,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "org.fluidmessages"
-GRADLE_APK = ROOT / "app/build/outputs/apk/debug/app-debug.apk"
+# The debug APK is universal (every processor type); release builds are split per type (app/build.gradle).
+GRADLE_APK = ROOT / "app/build/outputs/apk/debug/app-universal-debug.apk"
+OLD_GRADLE_APK = ROOT / "app/build/outputs/apk/debug/app-debug.apk"
+RELEASE_ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
 # The original three, plus newer rclone targets, each a local folder standing in for the remote.
 CLOUD_TARGETS = ("onedrive", "drive", "s3", "dropbox", "webdav", "sftp")
 
@@ -5813,8 +5816,9 @@ process.stdout.write(JSON.stringify(wrong));
 def find_apk(explicit):
     if explicit:
         return explicit.resolve()
-    if GRADLE_APK.is_file():
-        return GRADLE_APK
+    for built in (GRADLE_APK, OLD_GRADLE_APK):
+        if built.is_file():
+            return built
     builds = sorted((ROOT / "dist").glob("FluidMessages-*-debug.apk"), key=lambda path: path.stat().st_mtime)
     return builds[-1] if builds else None
 
@@ -5823,7 +5827,62 @@ def check_apk(apk):
     with zipfile.ZipFile(apk) as archive:
         check({"AndroidManifest.xml", "classes.dex"} <= set(archive.namelist()), "APK is missing its manifest or DEX")
         check(archive.testzip() is None, "APK failed its ZIP integrity check")
+        names = set(archive.namelist())
+        if any(name.startswith("lib/") for name in names) and "universal" in apk.name:
+            for abi in RELEASE_ABIS:
+                check(f"lib/{abi}/libtdjni.so" in names, f"The universal APK is missing TDLib for {abi}")
     print(f"PASS  APK archive integrity and structure ({apk.name})")
+
+
+def release_names():
+    """The release files scripts/release publishes, and which ones Obtainium's documented filter picks."""
+    version = re.search(r"versionName '([0-9.]+)'", (ROOT / "app/build.gradle").read_text()).group(1)
+    release = (ROOT / "scripts/release").read_text()
+    names = [f"FluidMessages-{version}.apk", f"FluidMessages-{version}-armeabi-v7a.apk", f"FluidMessages-{version}-x86_64.apk",
+             "FluidMessages.apk", "FluidMessages-armeabi-v7a.apk", "FluidMessages-x86_64.apk"]
+    for name in names:
+        check(name.replace(version, "$VERSION") in release, f"scripts/release doesn't publish {name}")
+    finish = (ROOT / "scripts/release-finish").read_text()
+    for name in names:
+        check(name.replace(version, "$VERSION") in finish, f"scripts/release-finish doesn't expect {name}")
+    obtainium = re.compile(r"^FluidMessages-[0-9.]+\.apk$")
+    check([name for name in names if obtainium.match(name)] == [f"FluidMessages-{version}.apk"],
+          "Obtainium's filter must match only the arm64-v8a APK")
+    for doc in ("README.md", "docs/installation.md"):
+        check("^FluidMessages-[0-9.]+\\.apk$" in (ROOT / doc).read_text(), f"{doc} lost Obtainium's APK filter")
+    print("PASS  Release APK names: one per processor type, and Obtainium's filter picks only arm64-v8a")
+
+
+def tdlib_pin():
+    """app/tdlib.properties names a full TDLib commit and its release; scripts/fetch-tdlib --check uses the same rules."""
+    props = dict(line.split("=", 1) for line in (ROOT / "app/tdlib.properties").read_text().splitlines()
+                 if line and not line.startswith("#"))
+    check(re.fullmatch(r"[0-9a-f]{40}", props.get("commit", "")), "tdlib.properties: commit isn't a full commit")
+    check(props.get("release") == "tdlib-android-" + props["commit"][:12], "tdlib.properties: release doesn't match the commit")
+    check(props.get("asset") == props["release"] + ".zip", "tdlib.properties: asset doesn't match the release")
+    check(re.fullmatch(r"[0-9a-f]{64}", props.get("sha256", "")), "tdlib.properties: sha256 isn't a SHA-256")
+    stamp = ROOT / "app/build/tdlib/.sha256"
+    if stamp.is_file():
+        check(stamp.read_text().strip() == props["sha256"], "app/build/tdlib holds another TDLib: run ./scripts/fetch-tdlib")
+        result = subprocess.run(["bash", str(ROOT / "scripts/fetch-tdlib"), "--check"], cwd=ROOT, capture_output=True, text=True)
+        check(result.returncode == 0, "scripts/fetch-tdlib --check failed: " + result.stderr.strip())
+    print("PASS  TDLib pin in app/tdlib.properties" + (" and the unpacked copy" if stamp.is_file() else ""))
+
+
+def release_splits():
+    """Release APKs built here (unsigned) each carry only their own processor's Tor and TDLib."""
+    built = ROOT / "app/build/outputs/apk/release"
+    found = 0
+    for abi in RELEASE_ABIS:
+        apk = built / f"app-{abi}-release-unsigned.apk"
+        if not apk.is_file():
+            continue
+        found += 1
+        with zipfile.ZipFile(apk) as archive:
+            libs = {name.split("/")[1] for name in archive.namelist() if name.startswith("lib/")}
+            check(libs == {abi}, f"{apk.name} carries libraries for {sorted(libs)}")
+            check(f"lib/{abi}/libtdjni.so" in archive.namelist(), f"{apk.name} is missing TDLib")
+    print(f"PASS  Release splits ({found} of 3 built here)" if found else "SKIP  Release splits (no release build here)")
 
 
 def android(args):
@@ -5832,6 +5891,9 @@ def android(args):
         gradle = str(wrapper) if wrapper.is_file() else shutil.which("gradle")
         check(gradle, "Gradle is missing. See CONTRIBUTING.md for Android build prerequisites.")
         subprocess.run([gradle, "assembleDebug"], cwd=ROOT, check=True)
+    release_names()
+    tdlib_pin()
+    release_splits()
     apk = find_apk(args.apk)
     if apk:
         check_apk(apk)

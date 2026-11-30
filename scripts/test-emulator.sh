@@ -86,7 +86,7 @@ if [[ -z "$apk" ]]; then
     else
         fail "Install Gradle 8.11.1 and JDK 17, or pass --apk /path/to/a/current/debug.apk."
     fi
-    apk="$root/app/build/outputs/apk/debug/app-debug.apk"
+    apk="$root/app/build/outputs/apk/debug/app-universal-debug.apk"
 fi
 [[ -f "$apk" ]] || fail "APK not found at $apk"
 command -v python3 >/dev/null || fail "Python 3 is required for UI assertions."
