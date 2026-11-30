@@ -5766,9 +5766,9 @@ def platforms_test():
     build = (ROOT / "desktop/build.py").read_text()
     for piece in ("Windows-portable.zip", "Windows.msi", "macOS{'-Intel' if intel else ''}.dmg", "Linux-x86_64.tar.gz", 'Scope="perUser"'):
         check(piece in build, "desktop/build.py doesn't make " + piece)
-    release = (ROOT / "scripts/release").read_text()
+    release = (ROOT / "scripts/release").read_text() + (ROOT / "scripts/release-finish").read_text()
     for name in ("Windows.msi", "Windows-portable.zip", "macOS-Intel.dmg", "Linux-x86_64.tar.gz", "sign-release.yml",
-                 "update-packages", "CHANGELOG.md"):
+                 "release-finish", "CHANGELOG.md"):
         check(name in release, "scripts/release doesn't handle " + name)
     workflows = ROOT / ".github/workflows"
     check("cosign sign" in (workflows / "docker.yml").read_text() and "id-token: write" in (workflows / "docker.yml").read_text(),
@@ -5780,7 +5780,7 @@ def platforms_test():
     check("./scripts/lint.sh" in (workflows / "android.yml").read_text() and "pull_request" in (workflows / "android.yml").read_text(),
           "Pull requests aren't linted and tested")
     for name in ("setup.sh", "doctor.sh", "dev.sh", "lint.sh", "format.sh", "test.sh", "build.sh", "clean.sh", "release.sh",
-                 "update-packages", "make-signing-key"):
+                 "update-packages", "make-signing-key", "release-finish"):
         path = ROOT / "scripts" / name
         check(path.is_file() and os.access(path, os.X_OK), "scripts/%s is missing or not executable" % name)
     for name in ("LICENSE", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md",

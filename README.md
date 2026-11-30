@@ -8,6 +8,10 @@
 
 A free messaging app with no ads, no tracking, and no big company in the middle.<br>Better texting on Android. Private chat on every device.
 
+**7 ways to message, in one inbox:**<br>
+💬 Texts (SMS) · 🖼️ Picture messages (MMS) · 🟦 Matrix · 🟢 XMPP · ✉️ Email · #️⃣ IRC · 📡 Nearby (no internet or signal)<br>
+<sub>RCS is a preview until carriers support it. Telegram is coming next.</sub>
+
 <a href="https://github.com/Lin8x/FluidMessages/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Lin8x/FluidMessages?label=release&color=3bb85f&style=for-the-badge"></a> <a href="LICENSE"><img alt="Free and open source" src="https://img.shields.io/badge/free-open%20source-7b4fe0?style=for-the-badge"></a> <img alt="No ads, no tracking" src="https://img.shields.io/badge/no%20ads-no%20tracking-ff2d55?style=for-the-badge"><br><a href="https://github.com/Lin8x/FluidMessages/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Lin8x/FluidMessages/total?label=downloads&style=flat-square"></a> <a href="https://github.com/Lin8x/FluidMessages/actions/workflows/android.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Lin8x/FluidMessages/android.yml?label=tests&style=flat-square"></a> <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/github/license/Lin8x/FluidMessages?style=flat-square"></a>
 
 <br>
