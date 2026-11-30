@@ -62,7 +62,7 @@ const onSample = () => typeof sampleOn !== 'undefined' && sampleOn;
 /** A chat's server account id ("irc:kit@irc.example.org"), or '' for chats with no live connection. */
 function chatServerAccount(key) {
   const route = key && typeof routeFor === 'function' ? routeFor(key) : null;
-  if (!route || !['irc', 'matrix', 'xmpp'].includes(route.protocol) || !route.account) return '';
+  if (!route || !['irc', 'matrix', 'xmpp', 'telegram'].includes(route.protocol) || !route.account) return '';
   return route.account;
 }
 
@@ -109,10 +109,12 @@ function connectionMark(state) {
   return mark;
 }
 
-/** Every IRC network and Matrix and XMPP account (the sample's own in the sample inbox). */
+/** Every IRC network and Matrix, XMPP, and Telegram account (the sample's own in the sample inbox). Telegram isn't a
+ * server you browse (servers.js), but its connection shows and reconnects here like the others. */
 function connectionServers() {
-  if (typeof serverAccounts === 'function') return serverAccounts();
-  return (typeof chatAccounts !== 'undefined' ? chatAccounts : []).filter((item) => ['irc', 'matrix', 'xmpp'].includes(item.protocol) && item.id);
+  const telegram = onSample() ? [] : (typeof chatAccounts !== 'undefined' ? chatAccounts : []).filter((item) => item.protocol === 'telegram' && item.id);
+  if (typeof serverAccounts === 'function') return [...serverAccounts(), ...telegram];
+  return (typeof chatAccounts !== 'undefined' ? chatAccounts : []).filter((item) => ['irc', 'matrix', 'xmpp', 'telegram'].includes(item.protocol) && item.id);
 }
 
 function connectionAccount(id) {
@@ -319,7 +321,7 @@ function openConnections() {
       const row = element('div', '', 'connection-row');
       const words = element('span', '', 'detail-words');
       const name = serverName(account);
-      words.append(element('strong', name), element('small', (CHAT_PROTOCOL_NAMES[account.protocol] || account.protocol) + ' · '
+      words.append(element('strong', name), element('small', (CHAT_PROTOCOL_NAMES[account.protocol] || labels[account.protocol] || account.protocol) + ' · '
         + connectionSummary(info, name, connectionNick(account.id))));
       row.append(connectionMark(state), words);
       if (info.state !== 'off') {

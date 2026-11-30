@@ -33,6 +33,7 @@ import protocol_gateway
 import quick_setup
 import running_status
 import sync_merge
+import telegram_client
 import tor_route
 import updates
 
@@ -103,8 +104,8 @@ OFF_PREFS += (quick_setup.PREF,)
 # Messages → Communities' sort order, and Settings → Messaging → Inbox filters: which filters the inbox filter menu
 # shows, in order. A hidden filter is kept with a "-" in front, so its place survives turning it back on.
 COMMUNITY_SORTS = ("recent", "name", "joined")
-INBOX_FILTERS = ("inbox", "unread", "favorites", "groups", "direct", "texts", "matrix", "xmpp", "email", "irc", "requests", "automated",
-                 "archived", "blocked")
+INBOX_FILTERS = ("inbox", "unread", "favorites", "groups", "direct", "texts", "matrix", "xmpp", "email", "irc", "telegram",
+                 "requests", "automated", "archived", "blocked")
 
 
 def clean_inbox_filters(value):
@@ -233,19 +234,19 @@ def appearance_snapshot(value):
                                           "incoming", "incomingInk", "sms", "smsInk",
                                           "automated", "automatedInk", "accent", "accentInk",
                                           "rcs", "rcsInk", "matrix", "matrixInk", "xmpp", "xmppInk", "email", "emailInk", "irc", "ircInk",
-                                          "nearby", "nearbyInk")
+                                          "nearby", "nearbyInk", "telegram", "telegramInk")
             if isinstance(colors.get(key), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", colors[key])
         }
     for key in ("tagMode", "encryptionMode"):
         if value.get(key) in ("auto", "always", "off"):
             clean[key] = value[key]
     if isinstance(value.get("enabledProtocols"), list):
-        clean["enabledProtocols"] = [key for key in ("sms", "mms", "matrix", "xmpp", "email", "irc")
+        clean["enabledProtocols"] = [key for key in ("sms", "mms", "matrix", "xmpp", "email", "irc", "telegram")
                                      if key in value["enabledProtocols"]]
     defaults = value.get("protocolDefaults")
     if isinstance(defaults, dict):
         clean["protocolDefaults"] = {key: value for key, value in list(defaults.items())[:2000]
-                                     if len(key) <= 150 and value in ("sms", "mms", "matrix", "xmpp", "email", "irc")}
+                                     if len(key) <= 150 and value in ("sms", "mms", "matrix", "xmpp", "email", "irc", "telegram")}
     folders = value.get("folders")
     if isinstance(folders, dict):
         clean["folders"] = {
@@ -262,7 +263,8 @@ def appearance_snapshot(value):
 
 THEMES = ("fluid", "midnight", "lavender", "evergreen", "tideline", "ember", "love", "rosewater")
 # Bubble colors, and the background, buttons, and toolbar tints (the phone's canvas, controlColor, and chromeColor).
-OWN_COLORS = ("sms", "rcs", "automated", "incoming", "matrix", "xmpp", "email", "irc", "nearby", "canvas", "controls", "chrome")
+OWN_COLORS = ("sms", "rcs", "automated", "incoming", "matrix", "xmpp", "email", "irc", "nearby", "canvas", "controls", "chrome",
+              "telegram")
 
 
 def clean_web_appearance(value):
@@ -425,7 +427,7 @@ def clean_web_favorites(value):
 # the phone (GET /api/contacts), which shows them and, once you allow it, saves them into Android's contacts. They
 # never become merge items: older phones would read unknown items as deletions, so they travel on their own endpoint,
 # which older phones never call and older servers answer with 404. Nothing secret is part of a contact.
-CONTACT_SERVICES = ("matrix", "xmpp", "email", "irc", "sip")
+CONTACT_SERVICES = ("matrix", "xmpp", "email", "irc", "sip", "telegram")
 CONTACT_NUMBER = re.compile(r"(?=(?:[^0-9]*[0-9]){3})\+?[0-9][0-9 ().-]{2,39}")
 CONTACT_ADDRESS = {
     "matrix": accounts.MXID,
@@ -434,6 +436,8 @@ CONTACT_ADDRESS = {
     # A nickname, optionally on a network: riley or riley@irc.libera.chat.
     "irc": re.compile(accounts.NICK.pattern + r"(?:@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)?"),
     "sip": re.compile(r"(?:sip:)?[^@\s<>\"'\x00-\x1f]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,251}[A-Za-z0-9])?"),
+    # A Telegram @username (5–32 letters, digits, and _) or a phone number with its country code.
+    "telegram": re.compile(r"@[A-Za-z][A-Za-z0-9_]{4,31}|\+[0-9]{6,16}"),
 }
 CONTACT_ID = re.compile(r"wc-[0-9a-f]{16}")
 CONTACT_LIMIT = 2000
@@ -477,12 +481,15 @@ def clean_contact(value):
         address = address.strip()
         if service in ("xmpp", "email"):
             address = address.lower()
+        elif service == "telegram" and address.startswith("+"):
+            address = "+" + re.sub(r"[^0-9]", "", address)
         if not CONTACT_ADDRESS[service].fullmatch(address):
             raise ValueError({"matrix": "Matrix addresses look like @maya:example.org",
                               "xmpp": "XMPP addresses look like maya@example.org",
                               "email": "Email addresses look like maya@example.org",
                               "irc": "IRC nicknames look like riley, or riley@irc.libera.chat for a network",
-                              "sip": "SIP addresses look like maya@sip.example.org"}[service])
+                              "sip": "SIP addresses look like maya@sip.example.org",
+                              "telegram": "Telegram addresses look like @maya_k or +1 202 555 0143"}[service])
         entry = {"service": service, "address": address}
         if entry not in clean_addresses:
             clean_addresses.append(entry)
@@ -688,6 +695,32 @@ class EraseLimiter:
 
 
 ERASE_LIMIT = EraseLimiter()
+# Telegram sign-ins (telegram_client.Logins): starting one asks Telegram to send a code, and each code or password is
+# a guess, so both are limited the same way, apart.
+TELEGRAM_STARTS, TELEGRAM_TRIES = EraseLimiter(), EraseLimiter()
+TELEGRAM_LOGINS = telegram_client.Logins()
+
+
+def without_telegram(value):
+    """[value] with everything Telegram left out, for a phone that doesn't say it understands Telegram
+    (X-Fluid-Protocols). Phones from before Telegram read a service they don't know as texts (SMS), so its chats,
+    messages, accounts, connections, contacts' addresses, merge items, and its name in "enabled" would turn into texts
+    there. Other lists keep the word (an inbox filter id they don't know is simply skipped)."""
+    def telegram(item):
+        if isinstance(item, str):
+            return item == "telegram" or item.startswith("telegram:")
+        return isinstance(item, dict) and ("telegram" in (item.get("protocol"), item.get("service"))
+                                           or str(item.get("account") or "").startswith("telegram:")
+                                           or str(item.get("key") or "").split(":")[:2] in (["protocol", "telegram"], ["account", "telegram"]))
+    if isinstance(value, list):
+        return [without_telegram(item) for item in value if not isinstance(item, dict) or not telegram(item)]
+    if isinstance(value, dict):
+        return {key: [item for item in entry if item != "telegram"] if key == "enabled" and isinstance(entry, list)
+                else without_telegram(entry) for key, entry in value.items() if not isinstance(key, str)
+                or not (telegram(key) or key in ("telegramInk", "protocol:telegram") or key.startswith("account:telegram"))}
+    return value
+
+
 MESSAGE_FILE = re.compile(r"[A-Za-z0-9_-]{1,120}")
 
 
@@ -770,7 +803,9 @@ def decoy_real_messages(db):
     row = db.execute("SELECT content FROM inbox WHERE id=1").fetchone()
     phone = [message for message in gateway.visible(settings, json.loads(row[0]) if row else []) if keep(message)]
     rows = db.execute("SELECT payload FROM protocol_messages ORDER BY date DESC, rowid DESC LIMIT 1500")
-    internet = [message for message in gateway.visible(settings, [json.loads(item[0]) for item in rows]) if keep(message)]
+    # Never Telegram: a decoy session doesn't show that you use it at all.
+    internet = [message for message in gateway.visible(settings, [json.loads(item[0]) for item in rows])
+                if keep(message) and message.get("protocol") != "telegram"]
     return [{key: value for key, value in message.items() if key not in ("attachment", "expires", "expire_seconds")}
             for message in (phone + internet)[:600]]
 
@@ -1040,7 +1075,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.https():
             self.send_header("Strict-Transport-Security", "max-age=31536000")
 
+    def understands_telegram(self):
+        """Browsers always do. A phone (the access token) does when it lists telegram in X-Fluid-Protocols."""
+        return self.kind != "token" or "telegram" in {
+            name.strip().lower() for name in self.headers.get("X-Fluid-Protocols", "").split(",")}
+
     def reply(self, status, payload, content_type="application/json", headers=(), cache="no-store", body=True):
+        if not isinstance(payload, bytes) and content_type == "application/json" and not self.understands_telegram():
+            payload = without_telegram(payload)
         data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(status)
         text = content_type.startswith(("text/", "application/json", "application/manifest"))
@@ -1150,7 +1192,7 @@ class Handler(BaseHTTPRequestHandler):
     def decoy_reply(self):
         parts = urlsplit(self.path)
         defaults = {"settings": protocol_gateway.Gateway.DEFAULT_SETTINGS, "web_appearance": {"theme": "fluid", "mode": "system"},
-                    "prefs": default_prefs(), "enabled": sorted(sync_merge.INTERNET)}
+                    "prefs": default_prefs(), "enabled": sorted(set(sync_merge.INTERNET) - {"telegram"})}
         with closing(connect()) as db:
             if self.command == "GET":
                 status, payload = DECOYS.get(db, self.session_key, parts.path, parts.query, defaults, {
@@ -1630,7 +1672,9 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/stickers":
                 self.reply(200, {"stickers": [{"id": key, **entry} for key, entry in merger.stickers(db).items()]})
             elif self.path == "/api/protocols/accounts":
-                self.reply(200, {"accounts": gateway.accounts.redacted(), "xmpp": protocol_gateway.xmpp_client.available()})
+                # Whether this server has slixmpp and Telethon, so Settings → Accounts can say what's missing.
+                self.reply(200, {"accounts": gateway.accounts.redacted(), "xmpp": protocol_gateway.xmpp_client.available(),
+                                 "telegram": telegram_client.available()})
             elif self.path == "/api/protocols/servers":
                 self.reply(200, {"servers": gateway.servers()})
             elif self.path == "/api/jobs":
@@ -1885,8 +1929,58 @@ class Handler(BaseHTTPRequestHandler):
                                       add_contact)
         return privacy.scrub(result, hide)
 
+    def telegram_sign_in(self, data):
+        """Settings → Accounts → Telegram, one step at a time: phone number (Telegram sends a code), the code, then
+        the two-step password if there is one. Talking to Telegram happens outside any database transaction."""
+        step = self.path.rsplit("/", 1)[1]
+        if not (TELEGRAM_STARTS if step == "login" else TELEGRAM_TRIES).allow(self.client()):
+            raise auth.Refused(429, "Too many Telegram sign-in tries. Wait 10 minutes and try again.")
+        if step == "login":
+            api_id = str(data.get("api_id") or "").strip()
+            api_hash = str(data.get("api_hash") or "").strip()
+            if api_id and not re.fullmatch(r"[0-9]{1,12}", api_id) or api_hash and not re.fullmatch(r"[0-9a-fA-F]{32}", api_hash):
+                raise ValueError("The API ID is a number and the API hash has 32 letters and digits, both from my.telegram.org")
+            if bool(api_id) != bool(api_hash):
+                raise ValueError("Enter both the API ID and the API hash, or leave both empty.")
+            if not isinstance(data.get("phone"), str) or not data["phone"].strip():
+                raise ValueError("Enter your phone number with its country code, like +1 202 555 0123.")
+            # With Connect through Tor on for Telegram, signing in goes through Tor too.
+            proxy = tor_route.proxy_address() if tor_route.wanted(tor_route.TELEGRAM_HOST) else None
+            return {"login": TELEGRAM_LOGINS.start(data["phone"], api_id or None, api_hash or None, proxy)}
+        if not isinstance(data.get("login"), str) or not data["login"]:
+            raise ValueError("That sign-in expired. Start again.")
+        if step == "code":
+            if not re.fullmatch(r"[0-9 -]{3,20}", str(data.get("code") or "")):
+                raise ValueError("Enter the code Telegram sent you.")
+            done = TELEGRAM_LOGINS.code(data["login"], data["code"])
+        else:
+            if not isinstance(data.get("password"), str) or not data["password"]:
+                raise ValueError("Enter your two-step password.")
+            done = TELEGRAM_LOGINS.password(data["login"], data["password"])
+        if done.get("password") is True:
+            return {"password": True}
+        fields = {"phone": done["phone"], "session": done["session"], "name": str(done.get("name") or "")[:120],
+                  "user_id": str(done.get("user_id") or "")}
+        # Only the API ID and hash you typed are kept; otherwise the server's (or the placeholder) stays in use.
+        if done.get("own"):
+            fields.update(api_id=str(done["api_id"]), api_hash=str(done["api_hash"]))
+        ident = accounts.account_id("telegram", accounts.validate("telegram", dict(fields)))
+        known = gateway.accounts.get(ident) is not None
+        gateway.accounts.save("telegram", fields, ident if known else None, add=not known)
+        with closing(connect()) as db, db:
+            # Signing in means you want Telegram, so it's turned on in Chat services if it was off.
+            for key in ("enabled", "web_enabled"):
+                row = db.execute("SELECT value FROM protocol_state WHERE key=?", (key,)).fetchone()
+                if row and "telegram" not in json.loads(row[0]):
+                    db.execute("INSERT OR REPLACE INTO protocol_state VALUES (?, ?)", (key, json.dumps(json.loads(row[0]) + ["telegram"])))
+        threading.Timer(0.2, gateway.refresh_clients).start()
+        listed = gateway.accounts.redacted()
+        return {"account": next(entry for entry in listed if entry.get("id") == ident), "accounts": listed}
+
     def mutate(self, data):
         now = int(time.time() * 1000)
+        if self.path in ("/api/protocols/telegram/login", "/api/protocols/telegram/code", "/api/protocols/telegram/password"):
+            return self.telegram_sign_in(data)
         if self.path == "/api/protocols/join":
             # Saved first, then a few seconds for an IRC network's answer outside the database transaction, so a
             # refusal comes back in plain words (and a channel locked with a password can ask for it on the Join page).
@@ -1901,7 +1995,11 @@ class Handler(BaseHTTPRequestHandler):
                     if isinstance(chosen, list):
                         db.execute("INSERT OR REPLACE INTO protocol_state VALUES ('web_enabled', ?)",
                                    (json.dumps([key for key in sync_merge.INTERNET if key in chosen]),))
-                return gateway.snapshot(db, data.get("enabled"))
+                enabled = data.get("enabled")
+                if isinstance(enabled, list) and not self.understands_telegram():
+                    # A phone from before Telegram never lists it, which mustn't turn it off here.
+                    enabled = [item for item in enabled if item != "telegram"] + (["telegram"] if "telegram" in gateway.enabled(db) else [])
+                return gateway.snapshot(db, enabled)
             if self.path == "/api/tor" and self.kind == "session":
                 return save_tor(db, data)
             if self.path == "/api/phone-access":
@@ -1948,6 +2046,9 @@ class Handler(BaseHTTPRequestHandler):
                 # Saving replaces the account; a blank password keeps the saved one.
                 # "id" edits that account and "add" adds another; neither (older phones) edits the first one.
                 ident = data.get("id") if isinstance(data.get("id"), str) and data.get("id") else None
+                if data.get("protocol") == "telegram":
+                    # The session only ever comes from signing in (telegram_sign_in), never from a form.
+                    raise ValueError("Sign in to Telegram with your phone number in Settings → Accounts.")
                 gateway.accounts.save(data.get("protocol"), dict(data.get("fields") or {}), ident, data.get("add") is True)
                 # Connect the new or changed account now, not at the next 15-second check, so Browse works right away.
                 threading.Timer(0.2, gateway.refresh_clients).start()

@@ -38,12 +38,14 @@ function requestNetworkService(protocol, name) {
     return !value.includes(':') || ['server', 'notices', 'server-notices', '_server'].includes(local);
   }
   if (protocol === 'email') return /^(mailer-daemon|postmaster|mail-daemon)@/i.test(value);
+  // A Telegram chat is a person, group, or channel id; anything else isn't someone writing to you.
+  if (protocol === 'telegram') return !/^(user|chat|channel):\d{1,20}$/.test(value);
   return false;
 }
 
 /**
  * The rule, on plain facts so it can be tested (scripts/test-local, and MessageRequestsTest.kt with the same cases):
- * {service: sms|matrix|xmpp|irc|email, group, invite, contact, favorite, sent, decision, automated, networkService,
+ * {service: sms|matrix|xmpp|irc|email|telegram, group, invite, contact, favorite, sent, decision, automated, networkService,
  * stranger (an internet chat that wrote first rather than one you linked or joined)}.
  */
 function isRequest(facts, settings = REQUEST_DEFAULTS) {
@@ -281,7 +283,7 @@ function requestSettingsPage() {
     checkbox('Filter unknown senders (texts)', settings.requestTexts, (value) => save({requestTexts: value}, status),
       'Texts from numbers that aren’t in your contacts go to Requests. Off by default, so delivery and sign-in codes are never missed.'),
     checkbox('Filter unknown senders (chat services)', settings.requestChats, (value) => save({requestChats: value}, status),
-      'Matrix and XMPP invitations, and Matrix, XMPP, IRC, and email messages from people who aren’t in your contacts or favorites and '
+      'Matrix and XMPP invitations, and Matrix, XMPP, IRC, email, and Telegram messages from people who aren’t in your contacts or favorites and '
       + 'whom you’ve never messaged. Network services like NickServ, and channels and rooms you joined, are never requests.'));
   const notify = element('select', '');
   notify.id = 'request-notify';

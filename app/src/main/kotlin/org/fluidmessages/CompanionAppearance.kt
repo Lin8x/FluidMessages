@@ -24,7 +24,7 @@ internal object CompanionAppearance {
         val colors = JSONObject()
         // The browser uses the same theme colors and contrast rule for every protocol.
         for (protocol in listOf(MessageProtocol.RCS, MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
-            MessageProtocol.NEARBY)) {
+            MessageProtocol.NEARBY, MessageProtocol.TELEGRAM)) {
             val key = protocol.name.lowercase(Locale.ROOT)
             val base = protocol.tint(appearance)
             colors.put(key, hex(accessibleBubbleFill(base).toArgb())).put(key + "Ink", hex(bubbleTextColor(base).toArgb()))

@@ -7,6 +7,9 @@ final class MessageStyle {
     private static final int CLASSIC_BLUE = 0xff007aff;
     // iOS/iPadOS system color reference, standard and increased contrast:
     // https://developer.apple.com/design/human-interface-guidelines/color#Specifications
+    /** Telegram's default color, a sky blue apart from the SMS blue: light and dark mode. */
+    static final int TELEGRAM_LIGHT = 0xff1e96c8, TELEGRAM_DARK = 0xff3db2e6;
+
     enum Swatch {
         RED("Red", 0xff383c, 0xff4245, 0xe9152d, 0xff6165),
         ORANGE("Orange", 0xff8d28, 0xff9230, 0xc55300, 0xffa056),
@@ -80,21 +83,23 @@ final class MessageStyle {
         Colors colors(boolean darkMode) { return darkMode ? dark : light; }
 
         /**
-         * Theme colors for internet protocols and Nearby, in Matrix, XMPP, Email, IRC, Nearby order. Fluid uses
-         * the Apple swatches (pink, pink, orange, red, mint). Nearby is turquoise in every theme, tuned a little
+         * Theme colors for internet protocols and Nearby, in Matrix, XMPP, Email, IRC, Nearby, Telegram order
+         * (Telegram was added last, so earlier positions never move). Fluid uses the Apple swatches (pink, pink,
+         * orange, red, mint) and Telegram's sky blue (TELEGRAM_LIGHT, TELEGRAM_DARK). Telegram is a sky blue tuned
+         * per theme, the same values as FluidMessages Web's THEMES (app.js); Tideline's is deeper, beside its blue texts. Nearby is turquoise in every theme, tuned a little
          * where a theme already has a teal. Each other theme picks hues that sit apart from its SMS, RCS, and
          * automated colors. Dark mode lightens them; bubble shading then keeps white text readable.
          */
         Integer protocol(MessageProtocol protocol, boolean darkMode) {
             int[] set = switch (this) {
                 case FLUID -> null;
-                case MIDNIGHT -> new int[]{0xff2d55, 0xe0408a, 0xff8d28, 0xff383c, 0x00c8b3};
-                case LAVENDER -> new int[]{0xc4508f, 0xa955b8, 0x4f86c6, 0xcf4a4a, 0x1a9fae};
-                case EVERGREEN -> new int[]{0xc2507a, 0x9a5bb5, 0xd9603a, 0xd13f3f, 0x1f9fb8};
-                case TIDELINE -> new int[]{0xc24f86, 0x8a62c9, 0xc9a227, 0xc8434a, 0x1fa89a};
-                case EMBER -> new int[]{0xb0508f, 0x7d5fc0, 0x3f86b8, 0x2f9a8c, 0x17a2b8};
-                case LOVE -> new int[]{0x8a5cc4, 0x5b6fd0, 0xe0603a, 0x3a8fbf, 0x18a5a0};
-                case ROSEWATER -> new int[]{0x8c67c7, 0x5f7fce, 0xd4c13a, 0x3d93b8, 0x2aa69b};
+                case MIDNIGHT -> new int[]{0xff2d55, 0xe0408a, 0xff8d28, 0xff383c, 0x00c8b3, 0x1e96c8};
+                case LAVENDER -> new int[]{0xc4508f, 0xa955b8, 0x4f86c6, 0xcf4a4a, 0x1a9fae, 0x3b9fd6};
+                case EVERGREEN -> new int[]{0xc2507a, 0x9a5bb5, 0xd9603a, 0xd13f3f, 0x1f9fb8, 0x2a8fc4};
+                case TIDELINE -> new int[]{0xc24f86, 0x8a62c9, 0xc9a227, 0xc8434a, 0x1fa89a, 0x1d7fa6};
+                case EMBER -> new int[]{0xb0508f, 0x7d5fc0, 0x3f86b8, 0x2f9a8c, 0x17a2b8, 0x3aa0d8};
+                case LOVE -> new int[]{0x8a5cc4, 0x5b6fd0, 0xe0603a, 0x3a8fbf, 0x18a5a0, 0x47a7e0};
+                case ROSEWATER -> new int[]{0x8c67c7, 0x5f7fce, 0xd4c13a, 0x3d93b8, 0x2aa69b, 0x4aa5dc};
             };
             int index = switch (protocol) {
                 case MATRIX -> 0;
@@ -102,6 +107,7 @@ final class MessageStyle {
                 case EMAIL -> 2;
                 case IRC -> 3;
                 case NEARBY -> 4;
+                case TELEGRAM -> 5;
                 default -> -1;
             };
             if (set == null || index < 0) return null;

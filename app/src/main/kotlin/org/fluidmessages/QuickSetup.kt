@@ -30,7 +30,7 @@ internal object QuickSetup {
     const val GIF_SEARCH = "gifSource"
     const val STRIP_DETAILS = "stripMetadata"
     const val NEARBY_ON = "protocolNEARBY"
-    val SERVICES = listOf("protocolSMS", "protocolMMS", "protocolMATRIX", "protocolXMPP", "protocolEMAIL", "protocolIRC")
+    val SERVICES = listOf("protocolSMS", "protocolMMS", "protocolMATRIX", "protocolXMPP", "protocolEMAIL", "protocolIRC", "protocolTELEGRAM")
     val CALLS = listOf("call.MATRIX", "call.XMPP", "call.SIP", "call.MEETING")
 
     val DEFAULTS: Map<String, Any> = buildMap {
@@ -200,10 +200,10 @@ internal object QuickSetup {
     fun describe(values: Map<String, Any>): List<String> = buildList {
         fun on(key: String) = values[key]
         val names = mapOf("protocolSMS" to "texts", "protocolMMS" to "MMS", "protocolMATRIX" to "Matrix", "protocolXMPP" to "XMPP",
-            "protocolEMAIL" to "Email", "protocolIRC" to "IRC", "call.MATRIX" to "Matrix", "call.XMPP" to "XMPP", "call.SIP" to "SIP",
+            "protocolEMAIL" to "Email", "protocolIRC" to "IRC", "protocolTELEGRAM" to "Telegram", "call.MATRIX" to "Matrix", "call.XMPP" to "XMPP", "call.SIP" to "SIP",
             "call.MEETING" to "meeting links")
         val services = SERVICES.filter { values[it] == true }
-        if (services.size == SERVICES.size) add("Every chat service on: texts, Matrix, XMPP, Email, and IRC. Each one still needs an account to connect.")
+        if (services.size == SERVICES.size) add("Every chat service on: texts, Matrix, XMPP, Email, IRC, and Telegram. Each one still needs an account to connect.")
         else if (services.isNotEmpty()) add("Turns on " + services.joinToString(", ") { names.getValue(it) } + ". Each one still needs an account to connect.")
         if (values[NEARBY_ON] == true || "nearby.visibility" in values || "nearby.help" in values)
             add("Nearby on: everyone close by can see you, and your phone helps pass messages along.")
@@ -261,6 +261,8 @@ internal object QuickSetup {
         return ON + when (protocol) {
             MessageProtocol.SMS, MessageProtocol.MMS, MessageProtocol.RCS -> "This text isn't encrypted, so sending here is off.$FLUID_FIX"
             MessageProtocol.IRC -> "IRC can't encrypt messages, so sending here is off.$FLUID_FIX"
+            MessageProtocol.TELEGRAM -> "Telegram cloud chats aren't end-to-end encrypted, so sending here is off. Secret Chats come " +
+                "with the phone's own Telegram connection in a later update.$FLUID_FIX"
             MessageProtocol.EMAIL -> "Email isn't encrypted end to end, so sending here is off.$FLUID_FIX"
             MessageProtocol.MATRIX -> "This Matrix room isn't encrypted, so sending here is off. A room admin can turn on encryption.$FLUID_FIX"
             MessageProtocol.XMPP -> "This XMPP chat isn't encrypted with OMEMO right now, so sending here is off. Check OMEMO in this chat's details."
@@ -270,7 +272,7 @@ internal object QuickSetup {
 
     /** The mark beside a service in the account and service lists while Only send encrypted messages is on, or "". */
     @JvmStatic fun serviceMark(on: Boolean, protocol: MessageProtocol): String = if (!on) "" else when (protocol) {
-        MessageProtocol.IRC, MessageProtocol.EMAIL, MessageProtocol.SMS, MessageProtocol.MMS, MessageProtocol.RCS ->
+        MessageProtocol.IRC, MessageProtocol.EMAIL, MessageProtocol.TELEGRAM, MessageProtocol.SMS, MessageProtocol.MMS, MessageProtocol.RCS ->
             "Can't encrypt by itself · sends only with FluidMessages encryption"
         MessageProtocol.MATRIX -> "Sends only in encrypted rooms"
         MessageProtocol.XMPP -> "Sends only when OMEMO is on"

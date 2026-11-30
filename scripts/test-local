@@ -31,7 +31,7 @@ def check(condition, message):
 
 
 @contextmanager
-def companion(port, token, cloud_fixtures=False, extra_env=None):
+def companion(port, token, cloud_fixtures=False, extra_env=None, launcher=None):
     with tempfile.TemporaryDirectory(prefix="fluid-test-") as directory:
         env = dict(os.environ, FLUID_DB=str(Path(directory) / "demo.sqlite"),
                    FLUID_TOKEN=token, FLUID_BIND="127.0.0.1", FLUID_PORT=str(port),
@@ -44,8 +44,10 @@ def companion(port, token, cloud_fixtures=False, extra_env=None):
             if cloud_fixtures:
                 folder.mkdir()
             env["FLUID_BACKUP_" + key.upper()] = str(folder) if cloud_fixtures else ""
+        # [launcher]: Python run in place of main.py with the server folder as its argument, to swap in fakes first
+        # (telegram_test never lets the companion reach Telegram).
         process = subprocess.Popen(
-            [sys.executable, str(ROOT / "server/main.py")],
+            [sys.executable, "-c", launcher, str(ROOT / "server")] if launcher else [sys.executable, str(ROOT / "server/main.py")],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -2155,7 +2157,7 @@ def communities_test():
               "Show community chats in Chats couldn't be turned off")
         order = ["groups", "inbox", "-unread", "irc"]
         saved = request("/api/settings", {"prefs": {"inboxFilters": order}})["prefs"]["inboxFilters"]
-        check(saved[:4] == order and len(saved) == 14 and request("/api/inbox")["prefs"]["inboxFilters"] == saved, "Inbox filters didn't round trip")
+        check(saved[:4] == order and len(saved) == 15 and request("/api/inbox")["prefs"]["inboxFilters"] == saved, "Inbox filters didn't round trip")
         for bad in ({"communitySort": "newest"}, {"inboxFilters": ["-inbox"]}, {"inboxFilters": ["inbox", "inbox"]}, {"inboxFilters": ["spam"]},
                     {"inboxFilters": "inbox"}, {"showCommunityChats": "yes"}):
             try:
@@ -2245,7 +2247,8 @@ REQUEST_CASES = [
 SERVICE_CASES = [["irc", "NickServ", True], ["irc", "ChanServ", True], ["irc", "*status", True], ["irc", "irc.example.net", True],
                  ["irc", "kestrel", False], ["irc", "servant", False], ["xmpp", "example.org", True], ["xmpp", "amir@example.org", False],
                  ["matrix", "@server:example.org", True], ["matrix", "@maya:example.org", False],
-                 ["email", "MAILER-DAEMON@example.org", True], ["email", "leah@example.org", False]]
+                 ["email", "MAILER-DAEMON@example.org", True], ["email", "leah@example.org", False],
+                 ["telegram", "user:4242", False], ["telegram", "channel:9001", False], ["telegram", "Telegram", True]]
 
 
 def requests_test():
@@ -2619,7 +2622,8 @@ def account_setup_test():
           "Settings and the setup guide add accounts without the guide page or automatic setup")
     check(".service-guide-art" in css and ".setup-note" in css and "style=" not in setup,
           "The guide's picture isn't styled from the theme (inline styles are blocked by the page's security policy)")
-    for brand in ("whatsapp", "telegram", "slack", "discord", "monal"):
+    # Telegram is a service of its own now (its guide and sign-in page); no other chat app is named.
+    for brand in ("whatsapp", "slack", "discord", "monal"):
         check(not re.search(r"\b" + brand + r"\b", setup, re.I),
               "The add-account guide names a brand-name chat app: " + brand)
     # The table only uses ports whose security the server really applies (TLS from the start, or STARTTLS).
@@ -2708,18 +2712,20 @@ same(tidyAccountFields('xmpp', {jid: 'Sam@Example.org ', password: ' kept as typ
 same(tidyAccountFields('irc', {server: 'irc.Libera.Chat', nick: 'sam r', channels: 'python, #linux', ctcp_replies: false}),
   {server: 'irc.libera.chat', nick: 'samr', channels: '#python, #linux', ctcp_replies: false}, 'irc fields');
 // The guides: the one-liners both apps share, three steps each, and an example that fills in the form.
-same(Object.keys(SERVICE_GUIDES).sort(), ['email', 'irc', 'matrix', 'xmpp'], 'a guide per service');
+same(Object.keys(SERVICE_GUIDES).sort(), ['email', 'irc', 'matrix', 'telegram', 'xmpp'], 'a guide per service');
+same(SERVICE_GUIDES.telegram.notice, TELEGRAM_DISCLAIMER, 'Telegram says what to expect before signing in');
+same(TELEGRAM_DISCLAIMER, 'Telegram isn’t an open standard: its servers and rules belong to one company and can change at any time, so Telegram in FluidMessages may stop working until an update. Secret Chats work on the phone only.', 'the Telegram disclaimer');
 same(SERVICE_GUIDES.matrix.line, 'Modern group chat that no single company owns. Used by communities, schools, and workplaces.', 'Matrix line');
 same(SERVICE_GUIDES.xmpp.line, 'Simple, private one-to-one and group chat. It works like email: pick any provider and talk to people on all the others.', 'XMPP line');
 same(SERVICE_GUIDES.email.line, 'Your normal email, shown as chats. Only the conversations you choose show up.', 'Email line');
 same(SERVICE_GUIDES.irc.line, 'Big public chat rooms for hobbies and open-source projects. No sign-up needed: just pick a nickname.', 'IRC line');
-same(Object.values(SERVICE_GUIDES).map((guide) => guide.steps.length), [3, 3, 3, 3], 'three steps');
+same(Object.values(SERVICE_GUIDES).map((guide) => guide.steps.length), [3, 3, 3, 3, 3], 'three steps');
 // IRC says how to register a nickname and where its password goes, for networks that ask you to sign in.
 same([SERVICE_GUIDES.irc.signIn.length > 2, SERVICE_GUIDES.irc.signIn.join(' ').includes('/msg NickServ REGISTER'),
   SERVICE_GUIDES.irc.signIn.join(' ').includes('Account name'), !!SERVICE_GUIDES.matrix.signIn], [true, true, true, false], 'irc sign-in help');
 same(SERVICE_GUIDES.email.example, 'Use the email you already have', 'the email example');
-same([guideExample('matrix').preset, guideExample('xmpp').preset, guideExample('irc').preset, guideExample('email').preset],
-  [{homeserver: 'https://matrix-client.matrix.org'}, {jid: '@jabber.org'}, {server: 'irc.libera.chat', port: '6697'}, {}], 'examples');
+same([guideExample('matrix').preset, guideExample('xmpp').preset, guideExample('irc').preset, guideExample('email').preset, guideExample('telegram').preset],
+  [{homeserver: 'https://matrix-client.matrix.org'}, {jid: '@jabber.org'}, {server: 'irc.libera.chat', port: '6697'}, {}, {}], 'examples');
 process.stdout.write(JSON.stringify(wrong));
 """
     result = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
@@ -3891,7 +3897,7 @@ def merge_items_test():
                  "wallpaper:+12025550161": "orchard", "fun:effects": "off", "fun:reactions": "off", "fun:games": "off",
                  "fun:random": "off", "fun:gifs": "off", "fun:linkPreviews": "off",
                  "pref:tabCounts": "off", "pref:showCommunityChats": "off", "pref:communitySort": "joined",
-                 "pref:inboxFilters": "unread,inbox,-favorites,groups,direct,texts,matrix,xmpp,email,irc,requests,automated,archived,blocked",
+                 "pref:inboxFilters": "unread,inbox,-favorites,groups,direct,texts,matrix,xmpp,email,irc,telegram,requests,automated,archived,blocked",
                  "pref:announceSettings": "off", "folder:+12025550162": "archived+pinned", "muted:+12025550163": "on",
                  "muteuntil:+12025550163": str(soon), "favorite:+12025550164": "on", "favorite:@rowan:example.org": "on",
                  "sender:+12025550165": "person", "timer:*": "86400", "timer:+12025550166": "3600",
@@ -3933,7 +3939,7 @@ def merge_items_test():
         web_newer = {key: value for key, value in call("/api/merge", bearer=True, headers=newer)[1]["web"].items()
                      if key.split(":", 1)[0] in ("pref", "favorite")}
         check(web_newer == {"pref:tabCounts": "off", "pref:communitySort": "name", "pref:announceSettings": "off",
-                            "pref:inboxFilters": "unread,inbox,-irc,favorites,groups,direct,texts,matrix,xmpp,email,requests,automated,archived,blocked",
+                            "pref:inboxFilters": "unread,inbox,-irc,favorites,groups,direct,texts,matrix,xmpp,email,telegram,requests,automated,archived,blocked",
                             "favorite:+12025550141": "on", "favorite:@rowan:example.org": "on"}, "The web's newer items are wrong: " + json.dumps(web_newer))
         # Older phones (and phones from before timed mutes) never see the newer groups, and can't change them.
         for headers in (older, {}):
@@ -5152,8 +5158,14 @@ for (const key of Object.keys(THEMES)) for (const mode of ['light', 'dark']) for
   const shown = themeAppearance({theme: key, mode, contrast: strongColors}).colors.nearby;
   say(/^#[0-9a-f]{6}$/.test(shown || '') && bubbleInk(shown) === '#ffffff' && contrast(bubbleFill(shown), bubbleInk(shown)) >= 4.5,
     'nearby ' + key + ' ' + mode + (strongColors ? ' increased' : ''));
-  say(key === 'fluid' || THEMES[key].light[6].length === 5, 'nearby color for ' + key);
+  // Telegram came after Nearby, so every theme's list has six colors and the earlier ones keep their places.
+  say(THEMES[key].light[6].length === 6, 'nearby and telegram colors for ' + key);
+  const sky = themeAppearance({theme: key, mode, contrast: strongColors}).colors.telegram;
+  say(/^#[0-9a-f]{6}$/.test(sky || '') && bubbleInk(sky) === '#ffffff' && contrast(bubbleFill(sky), bubbleInk(sky)) >= 4.5,
+    'telegram ' + key + ' ' + mode + (strongColors ? ' increased' : ''));
 }
+say(plain.colors.telegram === '#1e96c8' && themeAppearance({theme: 'fluid', mode: 'dark'}).colors.telegram === '#3db2e6'
+  && BUBBLES.includes('telegram') && CHAT_ROLES.includes('telegram'), 'telegram fluid');
 say(themeAppearance({theme: 'ember', mode: 'light', colors: {nearby: '#40e0d0'}}).colors.nearby === '#40e0d0', 'own nearby color');
 // Switching or resetting a theme clears its colors and contrast, and keeps sound, haptics, and motion.
 const look = {theme: 'fluid', contrast: true, colors: {canvas: '#101820'}, sendSound: 'pop', haptics: 'soft', speed: 0, soundVolume: 40};
@@ -5272,7 +5284,7 @@ def quick_setup_test():
                       f"{path} refused with the wrong words: {error.code} {reason}")
         request("/api/settings", {"prefs": {"encryptedOnly": False}})
         check(request("/api/schedule", draft)["id"], "Texts didn't queue again after turning the switch off")
-    words = {protocol: quick_setup.refusal(True, protocol, False) for protocol in ("sms", "mms", "irc", "email", "matrix", "xmpp")}
+    words = {protocol: quick_setup.refusal(True, protocol, False) for protocol in ("sms", "mms", "irc", "email", "matrix", "xmpp", "telegram")}
     check(quick_setup.refusal(False, "irc", False) == "" and quick_setup.refusal(True, "matrix", True) == "",
           "Only send encrypted messages blocks when it's off, or in an encrypted room")
     # The phone's choices, in its order, with the same names and who they're for.
@@ -6469,6 +6481,306 @@ process.stdout.write(JSON.stringify({text: pairPayload(reach, token, 'http://192
     guide = (ROOT / "docs/self-hosting.md").read_text()
     check("FLUID_TLS_PORT" in guide and "fingerprint" in guide and "QR code" in guide, "docs/self-hosting.md is missing the QR pairing")
     print("PASS  phone HTTPS: own certificate made once with a private key, served on the second port, QR payload has the served fingerprint")
+# The companion with Telegram faked: sign-ins and the connection never leave this computer. Codes 11111 (signed in) and
+# 22222 (asks for the two-step password "fixture-two-step") work; any phone number ending in 0199 is refused.
+TELEGRAM_FAKES = r"""
+import runpy, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+import telegram_client
+
+class FakeLogins:
+    def __init__(self):
+        self.items = {}
+
+    def start(self, phone, api_id=None, api_hash=None, proxy=None):
+        digits = "".join(ch for ch in phone if ch.isdigit())
+        if digits.endswith("0199"):
+            raise ValueError("That phone number isn’t right. Include your country code, like +1 202 555 0123.")
+        key = "fixture-login-%d" % len(self.items)
+        self.items[key] = {"phone": "+" + digits, "own": bool(api_id and api_hash), "api_id": api_id, "api_hash": api_hash}
+        return key
+
+    def take(self, key):
+        if key not in self.items:
+            raise ValueError("That sign-in expired. Start again.")
+        return self.items[key]
+
+    def done(self, key):
+        item = self.items.pop(key)
+        return {"phone": item["phone"], "session": "fixture-session-secret", "name": "Robin Fixture", "user_id": 4100,
+                "api_id": item["api_id"] or 1, "api_hash": item["api_hash"] or "0" * 32, "own": item["own"]}
+
+    def code(self, key, code):
+        self.take(key)
+        code = "".join(ch for ch in code if ch.isdigit())
+        if code == "22222":
+            return {"password": True}
+        if code != "11111":
+            raise ValueError("That code isn’t right. Check the newest message from Telegram.")
+        return self.done(key)
+
+    def password(self, key, password):
+        self.take(key)
+        if password != "fixture-two-step":
+            raise ValueError("That two-step password isn’t right.")
+        return self.done(key)
+
+class FakeRunner:
+    def __init__(self, account, on_message, on_event=None, auto=None, proxy=None):
+        self.on_message = on_message
+        self.status = {"state": "connecting", "network": "Telegram", "retry_at": 0, "error": "", "manual": False}
+        self.stopped = threading.Event()
+
+    def run(self):
+        self.status = {**self.status, "state": "connected"}
+        # One message from a fictional contact, so there's a Telegram chat to check.
+        self.on_message("user:4242", None, "Fixture hello from Telegram", "501", int(time.time() * 1000), False,
+                        {"title": "Maya Fixture", "group": False, "contact": True})
+        self.stopped.wait()
+
+    def stop(self):
+        self.stopped.set()
+
+    def send(self, conversation, text, reply=None, file=None):
+        return "9001"
+
+    def lookup(self, name):
+        return "user:4343" if name == "@robin_fixture" else ""
+
+telegram_client.Logins = FakeLogins
+telegram_client.TelegramClientRunner = FakeRunner
+telegram_client.available = lambda: True
+sys.argv = [sys.argv[1] + "/main.py"]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def telegram_test():
+    """Telegram on FluidMessages Web with fakes only (fictional 555-01xx numbers, nothing reaches Telegram): signing in
+    step by step with plain errors and a rate limit, the session never shown, chat ids, sending, and phones from before
+    Telegram never seeing it (X-Fluid-Protocols)."""
+    sys.path.insert(0, str(ROOT / "server"))
+    import sqlite3
+    from types import SimpleNamespace
+    import accounts
+    import main as server
+    import privacy
+    import protocol_gateway
+    import telegram_client
+    import tor_route
+
+    # Accounts: the phone number is the account's name, the session and API hash are secrets.
+    for bad in ({"phone": "12", "session": "x"}, {"phone": "+12025550142"}, {"phone": "+12025550142", "session": "x", "api_id": "abc"},
+                {"phone": "+12025550142", "session": "x", "api_hash": "short"}):
+        try:
+            accounts.validate("telegram", bad)
+            raise RuntimeError("Accepted a wrong Telegram account: " + ",".join(sorted(bad)))
+        except ValueError:
+            pass
+    check(accounts.identity("telegram", {"phone": "+1 202 555 0142"}) == "+12025550142"
+          and accounts.account_id("telegram", accounts.validate("telegram", {"phone": "+1 (202) 555-0142", "session": "s"})) == "telegram:+12025550142",
+          "A Telegram account isn't named by its phone number")
+    check(telegram_client.credentials({"api_id": "1234567"}) == (telegram_client.PLACEHOLDER_API_ID, telegram_client.PLACEHOLDER_API_HASH),
+          "An API ID without its hash was used")
+    web_words = re.search(r"const TELEGRAM_DISCLAIMER = (.*?);\n", (ROOT / "server/account-setup.js").read_text(), re.S)
+    check(web_words and "".join(re.findall(r"'([^']*)'", web_words[1])) == telegram_client.DISCLAIMER,
+          "The web and the server say different disclaimers")
+    check(tor_route.account_hosts("telegram", {"phone": "+12025550142"}) == [tor_route.TELEGRAM_HOST] and tor_route.chat_choice("telegram")[0],
+          "Telegram can't go through Tor")
+    check(privacy.DecoyWorld().post(None, "k", "/api/protocols/send", {"address": "tg", "protocol": "telegram", "body": "Hi"}, {}, {})
+          == privacy.DecoyWorld.REFUSED, "A decoy session could send on Telegram")
+    check(server.Handler.understands_telegram(SimpleNamespace(kind="session", headers={}))
+          and not server.Handler.understands_telegram(SimpleNamespace(kind="token", headers={}))
+          and server.Handler.understands_telegram(SimpleNamespace(kind="token", headers={"X-Fluid-Protocols": "rcs, Telegram"})),
+          "The X-Fluid-Protocols rule is wrong")
+
+    with tempfile.TemporaryDirectory(prefix="fluid-telegram-") as directory:
+        database = str(Path(directory) / "gateway.sqlite")
+        connect = lambda: sqlite3.connect(database)
+        with connect() as db:
+            db.executescript(protocol_gateway.SCHEMA)
+        store = accounts.AccountStore(Path(directory) / "accounts.json", environ={})
+        store.save("telegram", {"phone": "+12025550142", "session": "fixture-session-secret", "name": "Robin Fixture"}, add=True)
+        listed = json.dumps(store.redacted())
+        check("fixture-session-secret" not in listed and '"session": {"set": true}' in listed, "The Telegram session was listed")
+        gateway = protocol_gateway.Gateway(connect, {}, Path(directory) / "files", store)
+        ident = "telegram:+12025550142"
+        sent = []
+
+        class Fake:
+            status = {"state": "connected", "network": "Telegram", "retry_at": 0, "error": "", "manual": False}
+
+            def send(self, conversation, text, reply=None, file=None):
+                sent.append((conversation, text, reply, file and file[1]))
+                return str(700 + len(sent))
+
+            def lookup(self, name):
+                return {"@robin_fixture": "user:4343", "+12025550143": "user:4344"}.get(name, "")
+
+            def stop(self):
+                pass
+
+        gateway.clients[ident] = ("fixture", Fake())
+        gateway.refresh_clients = lambda: None  # Keeps the fake connection (Telethon may not be installed here).
+        for target in ("user:12", "chat:34", "channel:56"):
+            route = gateway.validate_route({"address": "tg-" + target.replace(":", ""), "protocol": "telegram", "target": target}, [])
+            check(route["group"] == (not target.startswith("user:")) and route["via"] == "telegram", "Telegram chat kinds: " + target)
+        for target in ("@robin", "user:", "user:12a", "room:1", "12"):
+            try:
+                gateway.validate_route({"address": "tg-bad", "protocol": "telegram", "target": target}, [])
+                raise RuntimeError("Accepted a Telegram chat id: " + target)
+            except ValueError:
+                pass
+        # A username or number is looked up once and kept as the chat's id; the same person again is the same chat.
+        with connect() as db:
+            made = gateway.add_route(db, {"address": "web-1111111111111111", "protocol": "telegram", "target": "@robin_fixture",
+                                          "title": "Robin"})["route"]
+        check(made["target"] == "user:4343" and made["account"] == ident and not made["group"], "A Telegram username wasn't looked up: " + json.dumps(made))
+        with connect() as db:
+            again = gateway.add_route(db, {"address": "web-2222222222222222", "protocol": "telegram", "target": "@robin_fixture"})
+        check(again.get("existing") and again["route"]["address"] == made["address"], "The same Telegram person got a second chat")
+        with connect() as db:
+            number = gateway.add_route(db, {"address": "web-4444444444444444", "protocol": "telegram", "target": "+1 (202) 555-0143"})["route"]
+        check(number["target"] == "user:4344", "A Telegram phone number with spaces wasn't looked up")
+        try:
+            with connect() as db:
+                gateway.add_route(db, {"address": "web-3333333333333333", "protocol": "telegram", "target": "@nobody_fixture"})
+            raise RuntimeError("A Telegram name nobody has became a chat")
+        except ValueError as error:
+            check("doesn’t know" in str(error), "Unknown Telegram name words: " + str(error))
+        # Incoming: a contact's chat, a group, and a stranger (a request); the same message twice is stored once.
+        gateway.accept_telegram("user:4343", None, "Hello from Robin", "11", 1_000, False, {"title": "Robin", "group": False}, account=ident)
+        gateway.accept_telegram("user:4343", None, "Hello from Robin", "11", 1_000, False, {"title": "Robin", "group": False}, account=ident)
+        gateway.accept_telegram("chat:77", "Kestrel", "Antenna night", "12", 2_000, False, {"title": "Radio Club", "group": True}, account=ident)
+        gateway.accept_telegram("user:9999", None, "Win a prize", "13", 3_000, False, {"title": "Stranger", "group": False}, account=ident)
+        gateway.accept_telegram("user:4343", None, "Re: hello", "14", 4_000, False, {"title": "Robin", "group": False, "reply_to": "11"}, account=ident)
+        with connect() as db:
+            stored = [json.loads(row[0]) for row in db.execute("SELECT payload FROM protocol_messages ORDER BY date")]
+        check([item["telegram_id"] for item in stored] == ["11", "12", "13", "14"] and all(item["protocol"] == "telegram" for item in stored),
+              "Telegram messages weren't stored once each: " + json.dumps([item.get("telegram_id") for item in stored]))
+        check(stored[3].get("reply_target") == stored[0]["id"], "A Telegram reply didn't find its message")
+        group = gateway.telegram_route("chat:77", ident)
+        stranger = gateway.telegram_route("user:9999", ident)
+        check(group and group["group"] and not group.get("request") and stranger and stranger.get("request"),
+              "Telegram groups should join the list and strangers be requests")
+        # Sending: idempotent by request id, a reply carries the Telegram id, a reaction goes as its words.
+        with connect() as db:
+            first = gateway.enqueue(db, {"address": made["address"], "protocol": "telegram", "body": "Coffee at ten?", "request": "tg-request-1"})
+            same = gateway.enqueue(db, {"address": made["address"], "protocol": "telegram", "body": "Coffee at ten?", "request": "tg-request-1"})
+        check(first["message"]["id"] == same["message"]["id"], "The same Telegram request queued twice")
+        gateway.deliver_job(gateway.claim())
+        with connect() as db:
+            gateway.enqueue(db, {"address": made["address"], "protocol": "telegram", "body": "“Hello from Robin” · See you", "text": "See you",
+                                 "request": "tg-request-2", "relation": {"kind": "reply", "target": stored[0]["id"]}})
+            gateway.enqueue(db, {"address": made["address"], "protocol": "telegram", "body": "Loved “Hello from Robin”",
+                                 "request": "tg-request-3", "relation": {"kind": "reaction", "target": stored[0]["id"], "emoji": "❤️"}})
+        gateway.deliver_job(gateway.claim())
+        gateway.deliver_job(gateway.claim())
+        check(sent == [("user:4343", "Coffee at ten?", None, None), ("user:4343", "See you", "11", None),
+                       ("user:4343", "Loved “Hello from Robin”", "11", None)], "Telegram sends were wrong: " + json.dumps(sent))
+        with connect() as db:
+            done = json.loads(db.execute("SELECT payload FROM protocol_messages WHERE id=?", (first["message"]["id"],)).fetchone()[0])
+        check(done["status"] == "Sent" and done["telegram_id"] == "701", "A sent Telegram message didn't keep its id: " + done["status"])
+        # What a phone from before Telegram gets: everything else, nothing of Telegram.
+        with connect() as db:
+            snapshot = gateway.snapshot(db)
+        check(any(route["protocol"] == "telegram" for route in snapshot["routes"]) and ident in snapshot["connections"]
+              and "telegram" in snapshot["enabled"], "The snapshot has no Telegram for browsers")
+        old = server.without_telegram(snapshot)
+        check("telegram" not in json.dumps(old).lower().replace("telegram_id", ""), "Telegram leaked to an older phone: " + json.dumps(old)[:300])
+
+    token = secrets.token_hex(32)
+    newer = {"X-Fluid-Protocols": "telegram"}
+    with companion(free_port(), token, launcher=TELEGRAM_FAKES) as (_, request, _):
+        def post(path, body, headers=None):
+            try:
+                return 200, request(path, body, extra_headers=headers)
+            except HTTPError as error:
+                return error.code, json.loads(error.read() or b"{}")
+
+        login = "/api/protocols/telegram/login"
+        status, answer = post(login, {"phone": ""})
+        check(status == 400 and "country code" in answer["error"], "No phone number: " + json.dumps(answer))
+        status, answer = post(login, {"phone": "+12025550142", "api_id": "1234567"})
+        check(status == 400 and "both" in answer["error"], "An API ID alone should be refused: " + json.dumps(answer))
+        status, answer = post(login, {"phone": "+12025550199"})
+        check(status == 400 and answer["error"].startswith("That phone number isn’t right"), "A refused number's words: " + json.dumps(answer))
+        status, answer = post(login, {"phone": "+1 202 555 0142", "api_id": "1234567", "api_hash": "ab" * 16})
+        check(status == 200 and answer["login"], "Signing in didn't start")
+        key = answer["login"]
+        status, answer = post("/api/protocols/telegram/code", {"login": key, "code": "33333"})
+        check(status == 400 and "code isn’t right" in answer["error"], "A wrong code's words: " + json.dumps(answer))
+        status, answer = post("/api/protocols/telegram/code", {"login": key, "code": "22 222"})
+        check(status == 200 and answer == {"password": True}, "Two-step verification wasn't asked for: " + json.dumps(answer))
+        status, answer = post("/api/protocols/telegram/password", {"login": key, "password": "wrong"})
+        check(status == 400 and "two-step password" in answer["error"], "A wrong two-step password's words: " + json.dumps(answer))
+        status, answer = post("/api/protocols/telegram/password", {"login": key, "password": "fixture-two-step"}, newer)
+        check(status == 200 and answer["account"]["id"] == "telegram:+12025550142" and answer["account"]["name"] == "+12025550142"
+              and answer["account"]["fields"]["api_id"] == "1234567" and answer["account"]["fields"]["api_hash"] == {"set": True},
+              "The signed-in account is wrong: " + json.dumps(answer.get("account")))
+        check("fixture-session-secret" not in json.dumps(answer) and "ab" * 16 not in json.dumps(answer), "The session or API hash was shown")
+        status, answer = post("/api/protocols/telegram/code", {"login": "fixture-login-expired", "code": "11111"})
+        check(status == 400 and "expired" in answer["error"], "An expired sign-in's words: " + json.dumps(answer))
+        status, answer = post("/api/protocols/telegram/code", {"login": key, "code": "11111"})
+        check(status == 429, "Telegram codes and passwords aren't rate limited: " + str(status))
+        post(login, {"phone": "+12025550143"})
+        status, answer = post(login, {"phone": "+12025550144"})
+        check(status == 429 and "Wait 10 minutes" in answer["error"], "Telegram sign-ins aren't rate limited: " + str(status))
+        status, answer = post("/api/protocols/accounts", {"protocol": "telegram", "fields": {"phone": "+12025550145", "session": "x"}, "add": True})
+        check(status == 400 and "Sign in to Telegram" in answer["error"], "A Telegram session was saved from a form")
+        listed = request("/api/protocols/accounts", extra_headers=newer)
+        check(listed["telegram"] is True and any(item["protocol"] == "telegram" for item in listed["accounts"])
+              and "fixture-session-secret" not in json.dumps(listed), "The Telegram account isn't listed, or its session is")
+
+        # The fake connection starts and its message arrives as a Telegram chat.
+        for _ in range(100):
+            inbox = request("/api/inbox", extra_headers=newer)
+            if any(item.get("protocol") == "telegram" for item in inbox["messages"]):
+                break
+            time.sleep(0.1)
+        route = next((item for item in inbox["routes"] if item["protocol"] == "telegram"), None)
+        check(route and route["target"] == "user:4242" and inbox["connections"].get("telegram:+12025550142", {}).get("state") == "connected",
+              "The Telegram connection or its chat didn't show: " + json.dumps(inbox["routes"])[:300])
+        queued = request("/api/protocols/send", {"address": route["address"], "protocol": "telegram", "body": "Fixture reply",
+                                                 "request": "tg-http-1"}, extra_headers=newer)["message"]
+        for _ in range(100):
+            mine = next((item for item in request("/api/inbox", extra_headers=newer)["messages"] if item["id"] == queued["id"]), {})
+            if mine.get("status") == "Sent":
+                break
+            time.sleep(0.1)
+        check(mine.get("status") == "Sent" and mine.get("telegram_id") == "9001", "Sending on Telegram failed: " + str(mine.get("status")))
+
+        # A phone from before Telegram (the token, no header): no Telegram chats, messages, accounts, or merge items, and
+        # its list of services doesn't turn Telegram off.
+        old = request("/api/inbox")
+        check(not any("telegram" in json.dumps(old[key]).lower() for key in ("messages", "routes", "accounts", "connections", "tor", "enabled")),
+              "A phone from before Telegram got Telegram in its inbox")
+        check(not any(item["protocol"] == "telegram" for item in request("/api/protocols/accounts")["accounts"]), "An older phone got the Telegram account")
+        check(not any("telegram" in key for key in request("/api/merge")["web"]), "An older phone got Telegram merge items")
+        posted = request("/api/protocols", {"enabled": ["matrix", "xmpp", "email", "irc"]})
+        check("telegram" not in json.dumps(posted).lower() and "telegram" in request("/api/inbox", extra_headers=newer)["enabled"],
+              "An older phone's services turned Telegram off, or it got Telegram back")
+        check(any(item["protocol"] == "telegram" for item in request("/api/inbox", extra_headers=newer)["routes"]),
+              "A phone that understands Telegram didn't get it")
+
+        # The web app: Telegram's sign-in page, colors, filter, and words.
+        setup = request("/account-setup.js", authorized=False).decode()
+        sign_in = setup[setup.index("function telegramSignIn"):]
+        check(all(word in sign_in for word in ("protocols/telegram/login", "protocols/telegram/code", "protocols/telegram/password",
+                                                "'Advanced'", "'API ID'", "'API hash'", "TELEGRAM_DISCLAIMER", "'Two-step password'"))
+              and not any(word in sign_in for word in ("showModal", "alert(", "prompt(", "confirm(")),
+              "The Telegram sign-in page is missing a step or opens a pop-up")
+        app_js = request("/app.js", authorized=False).decode()
+        check("telegram: 'Telegram'" in app_js and "telegram: own.telegram || protocolColors[5]" in app_js, "app.js has no Telegram label or color")
+        check("telegramSignIn(done)" in request("/companion.js", authorized=False).decode()
+              and "{id: 'telegram', label: 'Telegram'" in request("/inbox-filters.js", authorized=False).decode()
+              and ".out.p-telegram .bubble" in request("/style.css", authorized=False).decode()
+              and "telegram" in re.search(r"accounts: '([^']*)'", request("/settings.js", authorized=False).decode())[1],
+              "Telegram is missing from Accounts, the inbox filters, the bubble colors, or Settings search")
+    print("PASS  Telegram: sign-in step by step with plain errors and limits, the session kept secret, chat ids and lookups, "
+          "incoming chats and requests, sending, Tor, and older phones never seeing Telegram")
+
+
 def omemo_test():
     """OMEMO for XMPP: trust rules, fingerprints, xmpp: links, and the lock color always; with the optional OMEMO
     modules installed, two in-process devices, saved messages from an independent implementation, limits, the
@@ -6794,6 +7106,7 @@ def main():
         tor_test()
         quick_setup_test()
         running_status_test()
+        telegram_test()
         omemo_test()
         android(args)
         if args.demo:

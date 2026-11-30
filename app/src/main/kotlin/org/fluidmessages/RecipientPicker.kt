@@ -123,12 +123,14 @@ internal class RecipientPicker(
                     OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text(if (available.isEmpty()) "Name or phone number" else "Name, phone number, or address") },
                         supportingText = if (available.isEmpty()) null else ({
-                            Text("You can also enter " + available.joinToString(", ") { protocol -> when (protocol) {
+                            // Telegram chats come from FluidMessages Web, never from a typed address, so it isn't named here.
+                            Text("You can also enter " + available.mapNotNull { protocol -> when (protocol) {
                                 MessageProtocol.MATRIX -> "a Matrix ID"
                                 MessageProtocol.XMPP -> "an XMPP address"
                                 MessageProtocol.EMAIL -> "an email address"
-                                else -> "an IRC #channel or irc:nick"
-                            } } + ".")
+                                MessageProtocol.IRC -> "an IRC #channel or irc:nick"
+                                else -> null
+                            } }.joinToString(", ") + ".")
                         }),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { addNumbers() }))

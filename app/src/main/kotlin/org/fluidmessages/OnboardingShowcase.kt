@@ -781,6 +781,8 @@ internal val chatServiceTexts: List<Pair<MessageProtocol, ServiceText>> = listOf
         "Chat with anyone who has an email address. Only the conversations you choose show up, never your whole mailbox."),
     MessageProtocol.IRC to ServiceText("#", "IRC",
         "Classic chat rooms, called channels, used by many open-source projects and communities. Connects over TLS."),
+    MessageProtocol.TELEGRAM to ServiceText("T", "Telegram",
+        "Your Telegram chats, groups, and channels, through FluidMessages Web for now. Telegram belongs to one company, so it may stop working until an update."),
     MessageProtocol.NEARBY to ServiceText("Near", "Nearby",
         "Message FluidMessages friends close by, over Bluetooth or the same Wi-Fi, with no internet or cell signal, like in a blackout. Add each other in person first."),
 )

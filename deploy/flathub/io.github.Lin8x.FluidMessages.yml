@@ -24,7 +24,7 @@ cleanup:
   - '*.la'
 
 modules:
-  # XMPP, Matrix, and OMEMO encryption libraries, the same ones as the other computer apps. Several have compiled
+  # XMPP, Matrix, OMEMO encryption, and Telegram libraries, the same ones as the other computer apps. Several have compiled
   # parts written in Rust (slixmpp, cryptography, pydantic-core), so these are PyPI's prebuilt wheels for Python 3.13
   # on x86_64, pinned by SHA-256.
   - name: python3-deps
@@ -92,9 +92,15 @@ modules:
       - type: file  # pydantic_core 2.50.5
         url: https://files.pythonhosted.org/packages/13/c2/62015187d0e986dafc530ea4df390fce3d3379c744959148806668d40ab9/pydantic_core-2.50.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
         sha256: cbfde3ad127786f1dea1a6cd89a5eb824a16203f24743ad2b4e07506f43bc844
+      - type: file  # rsa 4.9.1
+        url: https://files.pythonhosted.org/packages/64/8d/0133e4eb4beed9e425d9a98ed6e081a55d195481b7632472be1af08d2f6b/rsa-4.9.1-py3-none-any.whl
+        sha256: 68635866661c6836b8d39430f97a996acbd61bfa49406748ea243539fe239762
       - type: file  # slixmpp 1.17.0
         url: https://files.pythonhosted.org/packages/5c/55/9833810e774139c8b204f90de53af37a20d18b92b2afd689ae9dabc83c96/slixmpp-1.17.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
         sha256: dc36d96ccc93604f3ab0b59e49d954fc720c275fb1af63d5c521884b54cf96b7
+      - type: file  # Telethon 1.46.0
+        url: https://files.pythonhosted.org/packages/82/33/30d84b58c52231ae6b3e6b918cee4a8a040338eef814e4e57217e849f18a/telethon-1.46.0-py3-none-any.whl
+        sha256: c56e55e4a1f95fde556fe13459a542fc758e8ba501c0bf76f2fc5d8409fa81cb
       - type: file  # typing-inspection 0.4.5
         url: https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl
         sha256: bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39
@@ -110,6 +116,16 @@ modules:
       - type: file  # yarl 1.25.1
         url: https://files.pythonhosted.org/packages/0e/b7/a82a49bf88340b837ef6972b508a1604ae377b9e6904b46b10cf5f1cf925/yarl-1.25.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
         sha256: be80550d9bfe83d9b62398a37081a90434e6df2d978ec345c3d2820de6beddab
+
+  # pyaes (MIT, pure Python, for Telethon) has no wheel on PyPI, so it's built here from its source release.
+  - name: python3-pyaes
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --no-deps --prefix="${FLATPAK_DEST}" --no-build-isolation .
+    sources:
+      - type: archive  # pyaes 1.6.1
+        url: https://files.pythonhosted.org/packages/44/66/2c17bae31c906613795711fc78045c285048168919ace2220daa372c7d72/pyaes-1.6.1.tar.gz
+        sha256: 02c1b1405c38d3c370b085fb952dd8bea3fadcee6411ad99f312cc129c536d8f
 
   - name: fluidmessages-web
     buildsystem: simple

@@ -2,7 +2,7 @@ package org.fluidmessages
 
 import java.util.Locale
 
-/** A chat address saved on a contact: service is matrix, xmpp, email, irc, or sip. IRC may carry a network (riley@irc.libera.chat). */
+/** A chat address saved on a contact: service is matrix, xmpp, email, irc, telegram, or sip. IRC may carry a network (riley@irc.libera.chat). */
 data class ChatAddress(val service: String, val address: String)
 
 /**
@@ -30,8 +30,8 @@ data class ContactPlan(val delete: List<Long>, val insert: List<ContactRow>, val
 
 /**
  * The mapping between contacts and Android's ContactsContract rows. Phone numbers are Phone rows; email addresses are
- * Email rows; SIP addresses are SipAddress rows; XMPP is an Im row with the Jabber protocol; Matrix and IRC are Im rows
- * with a custom protocol named "Matrix" or "IRC", which other contact apps show as is. Pure, so it's tested on the JVM
+ * Email rows; SIP addresses are SipAddress rows; XMPP is an Im row with the Jabber protocol; Matrix, IRC, and Telegram are Im
+ * rows with a custom protocol named "Matrix", "IRC", or "Telegram", which other contact apps show as is. Pure, so it's tested on the JVM
  * (ContactMappingTest.kt); ContactWriter applies it.
  */
 object ContactMapping {
@@ -48,7 +48,7 @@ object ContactMapping {
     const val PROTOCOL_JABBER = 7
     /** Every kind of row the editor owns; anything else on a contact (birthdays, addresses, notes) is left alone. */
     val MANAGED = setOf(PHONE, EMAIL, IM, SIP)
-    val SERVICES = listOf("matrix", "xmpp", "email", "irc", "sip")
+    val SERVICES = listOf("matrix", "xmpp", "email", "irc", "telegram", "sip")
 
     private val numberPattern = Regex("\\+?[0-9][0-9 ().-]{2,39}")
 
@@ -76,6 +76,7 @@ object ContactMapping {
         "sip" -> ContactRow(SIP, address.address, TYPE_OTHER)
         "xmpp" -> ContactRow(IM, address.address, TYPE_OTHER, PROTOCOL_JABBER)
         "matrix" -> ContactRow(IM, address.address, TYPE_OTHER, PROTOCOL_CUSTOM, "Matrix")
+        "telegram" -> ContactRow(IM, address.address, TYPE_OTHER, PROTOCOL_CUSTOM, "Telegram")
         else -> ContactRow(IM, address.address, TYPE_OTHER, PROTOCOL_CUSTOM, "IRC")
     }
 
@@ -88,6 +89,7 @@ object ContactMapping {
         row.protocol == PROTOCOL_JABBER -> ChatAddress("xmpp", row.value.trim())
         row.protocol == PROTOCOL_CUSTOM && row.custom.equals("Matrix", true) -> ChatAddress("matrix", row.value.trim())
         row.protocol == PROTOCOL_CUSTOM && row.custom.equals("IRC", true) -> ChatAddress("irc", row.value.trim())
+        row.protocol == PROTOCOL_CUSTOM && row.custom.equals("Telegram", true) -> ChatAddress("telegram", row.value.trim())
         // A Matrix ID saved under another app's own label still reads as Matrix.
         row.protocol == PROTOCOL_CUSTOM && NewAddress.detect(row.value).firstOrNull()?.service == "matrix" -> ChatAddress("matrix", row.value.trim())
         else -> null

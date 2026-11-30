@@ -74,7 +74,7 @@ const SETTINGS_GROUPS = [
     {id: 'sounds', icon: 'sounds', title: 'Sounds and notifications', page: (settings) => soundsPage(settings),
       summary: () => typeof notifySummary === 'function' ? notifySummary() : 'Send and receive sounds, volume, notifications, and tab counts'}]],
   ['Chats and accounts', [
-    {id: 'accounts', icon: 'account', title: 'Accounts', summary: 'Sign in to Matrix, XMPP, Email, or IRC to chat there too', page: accountsPage},
+    {id: 'accounts', icon: 'account', title: 'Accounts', summary: 'Sign in to Matrix, XMPP, Email, IRC, or Telegram to chat there too', page: accountsPage},
     {id: 'ways', icon: 'ways', title: 'Chat services', page: waysPage,
       summary: () => gatewayEnabled.length ? 'Turn services on or off, and combine one person’s chats' : 'All off · read-only, nothing is sent'},
     {id: 'calls', icon: 'calls', title: 'Calls', summary: 'Matrix voice and video, and meeting links', page: callsPage},
@@ -107,8 +107,8 @@ const SETTINGS_WORDS = {
   appearance: 'theme color colour dark light mode wallpaper background bubble font size motion animation',
   messaging: 'timestamps time inbox filters swipe gestures communities tabs send enter',
   sounds: 'sound tone volume notification alert chime tab counts',
-  accounts: 'matrix xmpp jabber email mail irc sign in login account server',
-  ways: 'services sms texts combine merge protocols turn off',
+  accounts: 'matrix xmpp jabber email mail irc telegram sign in login account server phone code api id hash',
+  ways: 'services sms texts combine merge protocols turn off telegram',
   calls: 'call voice video meeting links jitsi zoom',
   media: 'gif sticker photo picture quality link previews effects games confetti',
   payments: 'pay money monero bitcoin paypal venmo request',
@@ -398,13 +398,14 @@ function serviceBatteryCard(paired) {
   return card;
 }
 
-const PROTOCOL_BLURBS ={matrix: 'Chat, groups, and calls', xmpp: 'Jabber and XMPP chat', email: 'Any IMAP and SMTP mailbox', irc: 'Channels and private messages'};
+const PROTOCOL_BLURBS ={matrix: 'Chat, groups, and calls', xmpp: 'Jabber and XMPP chat', email: 'Any IMAP and SMTP mailbox', irc: 'Channels and private messages',
+  telegram: 'Your Telegram cloud chats (Secret Chats are on the phone only)'};
 
 function waysPage(settings) {
   const paired = settings.phone.paired;
   const texts = settingsCard('Text messages', 'RCS (preview), SMS, and MMS go through your phone. Turn them on or off in FluidMessages for Android.');
   const internetCard = settingsCard('Internet protocols');
-  for (const key of ['matrix', 'xmpp', 'email', 'irc']) {
+  for (const key of ['matrix', 'xmpp', 'email', 'irc', 'telegram']) {
     internetCard.append(lockInput(checkbox(labels[key], gatewayEnabled.includes(key), async (on) => {
       const next = on ? [...new Set([...gatewayEnabled, key])] : gatewayEnabled.filter((item) => item !== key);
       try {
@@ -711,7 +712,7 @@ function backupExportSection() {
   const what = element('fieldset', '', 'stack');
   what.append(element('legend', 'What to include'));
   for (const [input, title, hint] of [[chats, 'Conversation settings', 'Pinned, archived, blocked, and muted chats, and exact times.'],
-    [messages, 'Internet messages', 'Matrix, XMPP, Email, and IRC messages on this server, without attachments.']]) {
+    [messages, 'Internet messages', 'Matrix, XMPP, Email, IRC, and Telegram messages on this server, without attachments.']]) {
     const wrap = element('label', '', 'check');
     const words = element('span', '');
     words.append(element('span', title), element('small', hint, 'hint'));
@@ -814,7 +815,7 @@ function backupsPage() {
 const FLUID_REPOSITORY = 'https://github.com/Lin8x/FluidMessages';
 
 function aboutPage() {
-  const about = settingsCard('FluidMessages Web', 'Your chats in a browser, running on your own server. Matrix, XMPP, Email, and IRC work on their '
+  const about = settingsCard('FluidMessages Web', 'Your chats in a browser, running on your own server. Matrix, XMPP, Email, IRC, and Telegram work on their '
     + 'own; FluidMessages for Android adds your texts.');
   const updates = updatesCard();
   const links = settingsCard('Links');
@@ -960,7 +961,7 @@ async function erasePage() {
   const deleted = settingsCard('What’s deleted');
   deleted.append(list([
     'Messages and chats kept on this server: internet messages, its copy of your texts, attachments, and scheduled messages, including texts still waiting for your phone',
-    'Chat accounts (Matrix, XMPP, Email, IRC) with their saved passwords and tokens, and Matrix encryption keys',
+    'Chat accounts (Matrix, XMPP, Email, IRC, Telegram) with their saved passwords, tokens, and sessions, and Matrix encryption keys',
     'Settings: theme, colors, fun and effects, chat folders, chat codes, and disappearing timers',
     'The private folder and its passcode, decoy mode and its pretend chats, and the emergency erase passcode',
     'Stickers, your wallpaper photo, and everything else this browser saved for FluidMessages Web',
@@ -969,7 +970,7 @@ async function erasePage() {
   const kept = settingsCard('What stays');
   kept.append(list([
     'Your phone and everything on it: its texts, its FluidMessages chats and settings, and its backups',
-    'Messages on the Matrix, XMPP, email, and IRC servers. Other people keep their copies',
+    'Messages on the Matrix, XMPP, email, IRC, and Telegram servers. Other people keep their copies',
     'What the server’s admin set up outside the app: FLUID_TOKEN, accounts in Docker Compose, and cloud backup destinations (rclone)']));
   const confirm = settingsCard('Erase now', 'Afterward FluidMessages Web starts over like a new install. On the server’s own computer it opens to the '
     + 'welcome; other devices need the new setup code from the server’s log.');

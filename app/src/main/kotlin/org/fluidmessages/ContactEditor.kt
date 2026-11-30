@@ -62,12 +62,17 @@ class ContactEditorState(initial: ContactDraft, photo: Uri?) {
     fun draft(): ContactDraft = ContactMapping.clean(name, numbers, addresses.map { ChatAddress(it.service, it.address) }, webId, webUpdated)
 
     /** What's wrong with the form, or null. The same checks as FluidMessages Web's. */
+    /** A Telegram username (@ optional) or a phone number with its country code. */
+    private val telegramAddress = Regex("@?[A-Za-z][A-Za-z0-9_]{3,31}|\\+?[0-9][0-9 ().-]{4,39}")
+
     fun problem(): String? {
         if (name.isBlank()) return "Enter a name"
         numbers.map { it.trim() }.firstOrNull { it.isNotEmpty() && (!Regex("\\+?[0-9][0-9 ().-]{2,39}").matches(it) || it.count(Char::isDigit) < 3) }
             ?.let { return "“$it” isn't a phone number. Use digits, like +1 202 555 0143." }
+        addresses.firstOrNull { field -> field.address.isNotBlank() && field.service == "telegram" && !telegramAddress.matches(field.address.trim()) }
+            ?.let { return "Telegram addresses are a @username or a phone number, like @maya_chen" }
         addresses.firstOrNull { field -> field.address.isNotBlank() && field.service != "sip" && field.service != "irc"
-            && NewAddress.detect(field.address).none { it.service == field.service } }?.let { field ->
+            && field.service != "telegram" && NewAddress.detect(field.address).none { it.service == field.service } }?.let { field ->
             return when (field.service) {
                 "matrix" -> "Matrix addresses look like @maya:example.org"
                 "xmpp" -> "XMPP addresses look like maya@example.org"
@@ -132,7 +137,7 @@ private fun EditorForm(state: ContactEditorState, sample: Boolean, pickPhoto: Ru
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Chat addresses", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-                Text("Matrix @name:server, XMPP or email name@server, IRC nickname (riley@irc.libera.chat for a network), or SIP name@provider. " +
+                Text("Matrix @name:server, XMPP or email name@server, IRC nickname (riley@irc.libera.chat for a network), Telegram @username, or SIP name@provider. " +
                     "The service is picked from what you type; tap another if it's wrong.", color = scheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }

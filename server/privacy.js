@@ -551,7 +551,7 @@ async function privateFolderPage(context) {
   return [...cards, opening, hidden, end];
 }
 
-const SERVICE_NAMES = {sms: 'Texts', matrix: 'Matrix', xmpp: 'XMPP', email: 'Email', irc: 'IRC'};
+const SERVICE_NAMES = {sms: 'Texts', matrix: 'Matrix', xmpp: 'XMPP', email: 'Email', irc: 'IRC', telegram: 'Telegram'};
 
 function hiddenServicesLabel(services) {
   return services?.length ? services.map((name) => SERVICE_NAMES[name]).join(', ') : 'None';

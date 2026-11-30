@@ -113,6 +113,8 @@ internal object TorChat {
                 .substringBefore('/').substringBefore(':'))
             MessageProtocol.XMPP -> listOf(host(fields["host"]).ifEmpty { host(fields["jid"]).substringAfter('@').substringBefore('/') })
             MessageProtocol.EMAIL -> listOf(host(fields["imap_host"]), host(fields["smtp_host"]))
+            // Telegram connects to its own data centers by address, never a host name you set: FluidMessages Web
+            // routes it through Tor for you (tor_route), so the phone has no hosts to switch.
             else -> emptyList()
         }
         return found.filter { it.isNotEmpty() }.distinct()
@@ -166,6 +168,7 @@ internal object TorChat {
 
     private fun where(protocol: MessageProtocol, account: JSONObject, accountId: String): String = when (protocol) {
         MessageProtocol.EMAIL -> account.optString("address").ifEmpty { account.optString("imap_host") }
+        MessageProtocol.TELEGRAM -> "Telegram"
         else -> AccountKeys.serverName(accountId).ifEmpty { hosts(protocol, fields(account)).firstOrNull().orEmpty() }
     }
 

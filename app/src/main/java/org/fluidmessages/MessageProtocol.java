@@ -13,6 +13,8 @@ enum MessageProtocol {
     XMPP("XMPP", "Federated chat"),
     EMAIL("Email", "IMAP and SMTP"),
     IRC("IRC", "Channels and direct messages"),
+    /** Telegram's cloud chats, through FluidMessages Web for now. Secret Chats need the phone's own client (later). */
+    TELEGRAM("Telegram", "Cloud chats through FluidMessages Web"),
     /** FluidMessages phones close by, with no internet: same Wi-Fi now (DirectNearby). Off until you turn it on. */
     NEARBY("Nearby", "Friends close by, no internet needed");
 
@@ -64,7 +66,7 @@ enum MessageProtocol {
         return routes.isEmpty() ? requested : routes.get(0);
     }
 
-    /** A saved per-contact default wins; otherwise the first enabled route in RCS, SMS/MMS, Matrix, XMPP, Email, IRC order. */
+    /** A saved per-contact default wins; otherwise the first enabled route in RCS, SMS/MMS, Matrix, XMPP, Email, IRC, Telegram order. */
     static MessageProtocol preferred(SharedPreferences prefs, String conversation, List<MessageProtocol> routes) {
         if (routes.isEmpty()) throw new IllegalArgumentException("No message routes");
         String saved = prefs.getString("protocolRoute." + conversation, "");

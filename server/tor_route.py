@@ -7,6 +7,9 @@ NOT_READY instead of going direct.
 
 A minimal SOCKS5 CONNECT client (RFC 1928, no sign-in) lives here, so no extra library is needed.
 
+Telegram goes through the same proxy: Telethon is given a connection that speaks SOCKS5 with socks5_connect
+(telegram_client.TorConnection), so no extra library is needed there either.
+
 Not routed: XMPP and encrypted Matrix rooms (slixmpp and matrix-nio open their own connections), so XMPP waits
 with XMPP_HELD and Matrix uses its plain connection, which goes through Tor. Cloud backups run rclone, outside
 this setting. Addresses on your own network (192.168.x.x, .local, Tailscale) connect directly.
@@ -26,6 +29,8 @@ import threading
 from urllib.request import HTTPSHandler as _HTTPSHandler
 
 DEFAULT_PROXY = "127.0.0.1:9050"
+# What a Telegram account's Connect through Tor choice is stored under (account_hosts).
+TELEGRAM_HOST = "telegram.org"
 WARNING = ("Tor hides your internet address from chat servers and from anyone watching your network. It makes "
            "connections slower and less reliable, and some servers block Tor. Texts (SMS) and calls over your phone "
            "plan never use Tor.")
@@ -142,6 +147,9 @@ def account_hosts(protocol, values):
         found = [pick("host") or pick("jid").partition("@")[2].split("/")[0]]
     elif protocol == "email":
         found = [pick("imap_host"), pick("smtp_host")]
+    elif protocol == "telegram":
+        # Telegram's servers are a few fixed addresses, not a name you choose, so one name stands for all of them.
+        found = [TELEGRAM_HOST] if values else []
     else:
         found = []
     return list(dict.fromkeys(name for name in found if name))
@@ -157,7 +165,7 @@ def chat_choice(protocol, local=False, encrypted=False, where=""):
         return False, XMPP_SWITCH
     if protocol == "matrix" and encrypted:
         return False, E2EE_SWITCH
-    if protocol not in ("irc", "matrix", "email"):
+    if protocol not in ("irc", "matrix", "email", "telegram"):
         return False, "This chat isn't connected to a server yet"
     if local:
         return False, (where or "This server") + (" is on your own network, which Tor can't reach, so it connects "

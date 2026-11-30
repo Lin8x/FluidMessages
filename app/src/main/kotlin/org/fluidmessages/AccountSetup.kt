@@ -180,6 +180,7 @@ internal object ServiceGuides {
     const val XMPP = "Simple, private one-to-one and group chat. It works like email: pick any provider and talk to people on all the others."
     const val EMAIL = "Your normal email, shown as chats. Only the conversations you choose show up."
     const val IRC = "Big public chat rooms for hobbies and open-source projects. No sign-up needed: just pick a nickname."
+    const val TELEGRAM = "A popular chat app run by one company. FluidMessages Web shows your cloud chats, groups, and channels."
 
     /** What to do when an IRC network wants a registered nickname, the same words as FluidMessages Web's guide. */
     @JvmField val IRC_SIGN_IN = listOf(
@@ -213,6 +214,13 @@ internal object ServiceGuides {
             listOf("Pick a network. Libera.Chat is a good first one.",
                 "Pick a nickname. That’s the name other people see.",
                 "Browse the channels and join the ones you like."), IRC_SIGN_IN)
+        // Telegram: through FluidMessages Web for now. The disclaimer shows under it (Telegram.DISCLAIMER).
+        MessageProtocol.TELEGRAM -> ServiceGuide("What is Telegram?", TELEGRAM, "Get Telegram first",
+            "Telegram accounts are made in Telegram’s own app, with your phone number. Then come back and sign in here.",
+            emptyMap(), "https://telegram.org", "Open telegram.org",
+            listOf("Type your phone number with its country code, like +1 202 555 0123.",
+                "Type the code Telegram sends to your other Telegram apps, or by text.",
+                "If you set a two-step password in Telegram, type it too. Your chats then show up."))
         else -> ServiceGuide("Email as chats", EMAIL, "Use the email you already have",
             "Gmail, Outlook, Yahoo, iCloud, and most others work. You don’t need a new address.", emptyMap(), "", "",
             listOf("Type your email address. For well-known providers, we fill in the settings.",

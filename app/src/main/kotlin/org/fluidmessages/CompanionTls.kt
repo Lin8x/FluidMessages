@@ -90,8 +90,15 @@ object CompanionTls {
             connection.sslSocketFactory = socketFactory(pin, changed, keep)
             connection.hostnameVerifier = PinnedHost(origin, pin)
         }
+        // Every request to FluidMessages Web says which newer services this phone understands, so it gets Telegram
+        // chats and accounts (older phones would read an unknown service as SMS, so the server holds them back).
+        connection.setRequestProperty(PROTOCOLS_HEADER, PROTOCOLS)
         return connection
     }
+
+    /** The header naming the services this phone understands beyond the original ones (comma-separated). */
+    const val PROTOCOLS_HEADER = "X-Fluid-Protocols"
+    const val PROTOCOLS = "telegram"
 
     /** [probe]'s answers besides an HTTP status: nothing answered, or a different certificate answered. */
     const val UNREACHABLE = -1

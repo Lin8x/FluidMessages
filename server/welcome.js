@@ -171,7 +171,7 @@ function sampleConversation() {
   const card = element('div', '', 'g-sample');
   card.append(element('span', 'Sample conversation', 'g-sample-label'));
   for (const [text, kind] of [['Coffee at ten?', 'incoming'], ['See you there!', 'sms'], ['RCS preview', 'rcs'], ['Automated preview', 'automated'],
-    ['Matrix preview', 'matrix'], ['XMPP preview', 'xmpp'], ['Email preview', 'email'], ['IRC preview', 'irc']]) {
+    ['Matrix preview', 'matrix'], ['XMPP preview', 'xmpp'], ['Email preview', 'email'], ['IRC preview', 'irc'], ['Telegram preview', 'telegram']]) {
     const bubble = element('span', text, 'g-bubble b-' + kind);
     card.append(bubble);
   }
@@ -734,6 +734,9 @@ const SERVICE_INFO = {  // Same words and locks as the phone's Chat services pag
     tone: 'yellow', lock: 'Encrypted in transit'},
   irc: {line: 'Big public chat rooms for hobbies and open-source projects. No sign-up needed: just pick a nickname.',
     tone: 'yellow', lock: 'Encrypted in transit'},
+  // Cloud chats only here: Secret Chats, end to end, are on the phone.
+  telegram: {line: 'A popular chat app run by one company. Sign in with your phone number to see your Telegram chats here.',
+    tone: 'yellow', lock: 'Encrypted in transit'},
 };
 
 /** One service: a colored badge, what it is, its lock, and what you can do. */
@@ -770,7 +773,7 @@ async function syncGuideThen(then) {
   document.getElementById('sync-guide')?.addEventListener('close', () => then(), {once: true});
 }
 
-/** Chat services: Matrix, XMPP, Email, IRC, and texts through the phone, each with its add-account action. */
+/** Chat services: Matrix, XMPP, Email, IRC, Telegram, and texts through the phone, each with its add-account action. */
 function chatServices() {
   const list = element('div', '', 'g-svc-list');
   list.setAttribute('aria-busy', 'true');
@@ -781,7 +784,9 @@ function chatServices() {
     const cards = Object.keys(SERVICE_INFO).map((protocol) => {
       const info = SERVICE_INFO[protocol];
       const account = result.accounts.find((item) => item.protocol === protocol);
-      const who = account ? (account.fields.user_id || account.fields.jid || account.fields.address || account.fields.nick || 'Connected') : '';
+      // Telegram's user_id is a number, so it shows the name you have there, or your phone number.
+      const who = !account ? '' : protocol === 'telegram' ? account.fields.name || account.fields.phone || 'Connected'
+        : account.fields.user_id || account.fields.jid || account.fields.address || account.fields.nick || 'Connected';
       const fixed = account?.source === 'compose';
       return serviceCard({badge: labels[protocol][0], badgeClass: 'account-badge p-' + protocol, name: labels[protocol], line: info.line,
         tone: info.tone, lock: info.lock, status: account ? '✓ ' + who + (fixed ? ' · set by the server' : '') : '',
@@ -1479,7 +1484,7 @@ function showWelcome({at = 0} = {}) {
       element('p', CHAT_SERVICES_ARE, 'hint')]},
     {title: 'One inbox', subtitle: 'Chat services side by side, and texts too if you connect your phone.',
       body: () => [waysIllustration(), guideTips([
-        {icon: 'chat', title: 'Chat services work right away', line: 'Matrix, XMPP, Email, and IRC, straight from this browser'},
+        {icon: 'chat', title: 'Chat services work right away', line: 'Matrix, XMPP, Email, IRC, and Telegram, straight from this browser'},
         {icon: 'tag', title: 'Tags show how', line: 'Matrix, Email, SMS, and more'},
         {icon: 'laptop', title: 'Texts, if you like', line: 'Connect FluidMessages for Android and your texts join in'}])]},
     {title: 'Stay organized', subtitle: 'Find the chats you want, and quiet the ones you don’t, for as long as you like.',
@@ -1554,7 +1559,7 @@ function showWelcome({at = 0} = {}) {
         {icon: 'phone', title: 'Phone calls stay on your phone', line: 'This browser can’t place phone calls. With your phone connected, Call in a text chat rings it so you can talk there.'}])]},
     {title: 'You’re ready', subtitle: 'Start chatting, or look around the sample inbox first.',
       body: () => [readyIllustration(), guideTips([
-        {icon: 'practice', title: 'Add a chat account', line: 'Matrix, XMPP, Email, or IRC', run: settingsAt('settings-accounts')},
+        {icon: 'practice', title: 'Add a chat account', line: 'Matrix, XMPP, Email, IRC, or Telegram', run: settingsAt('settings-accounts')},
         {icon: 'laptop', title: 'Connect your phone', line: 'For texts, step by step', run: phoneGuide},
         {icon: 'practice', title: 'Practice first', line: 'The sample inbox: fictional chats, servers, and calls. Nothing is sent', run: trySample},
         {icon: 'optional', title: 'Come back anytime', line: 'Settings → Help → Setup guide'}])],

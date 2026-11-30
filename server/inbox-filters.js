@@ -17,6 +17,7 @@ const INBOX_FILTERS = [
   {id: 'xmpp', label: 'XMPP', about: 'XMPP chats and group chats', service: 'xmpp'},
   {id: 'email', label: 'Email', about: 'Email conversations', service: 'email'},
   {id: 'irc', label: 'IRC', about: 'IRC channels and direct messages', service: 'irc'},
+  {id: 'telegram', label: 'Telegram', about: 'Telegram chats, groups, and channels', service: 'telegram'},
   // Nearby chats stay on the phone (no internet), so this shows only if one ever syncs; it keeps the phone's order intact.
   {id: 'nearby', label: 'Nearby', about: 'Chats with people close by, with no internet', service: 'nearby'},
   // Message requests and automated senders (requests.js).

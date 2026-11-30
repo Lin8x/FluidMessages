@@ -95,7 +95,7 @@ async function torSettingsPage() {
     settingsLink('tor-intro', 'How Tor works, who it’s for, and its downsides'));
 
   const what = settingsCard('What goes through Tor');
-  what.append(element('p', 'Through Tor: IRC, Matrix, and email connected from this server, and link previews and pictures from links.', 'muted'),
+  what.append(element('p', 'Through Tor: IRC, Matrix, email, and Telegram connected from this server, and link previews and pictures from links.', 'muted'),
     element('p', 'Not through Tor: XMPP waits and encrypted Matrix rooms can’t be used here while Tor is on, because their '
       + 'libraries open their own connections. Cloud backups, and servers on your own network, connect directly. Calls run in your browser or phone '
       + 'and never go through this server.', 'muted'));

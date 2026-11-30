@@ -6,7 +6,7 @@ is pure, for the tests. Times stay as numbers ("at") so the browser shows them i
 import threading
 import time
 
-LABELS = {"irc": "IRC", "matrix": "Matrix", "xmpp": "XMPP", "email": "Email"}
+LABELS = {"irc": "IRC", "matrix": "Matrix", "xmpp": "XMPP", "email": "Email", "telegram": "Telegram"}
 GROUPS = (("always", "Always running"), ("schedule", "On a schedule"), ("phone", "Waits for your phone"),
           ("off", "Not running"))
 BACKUP_NAMES = {"onedrive": "OneDrive", "drive": "Google Drive", "s3": "S3"}

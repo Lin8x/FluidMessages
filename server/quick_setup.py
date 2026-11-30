@@ -12,6 +12,8 @@ REASONS = {
     "email": "Email isn’t encrypted end to end, so sending here is off.",
     "matrix": "This Matrix room isn’t encrypted, so sending here is off. A room admin can turn on encryption.",
     "xmpp": "This XMPP chat isn’t encrypted with OMEMO right now, so sending here is off. Check OMEMO in this chat’s details.",
+    # FluidMessages Web only has Telegram's cloud chats; Secret Chats (end to end) are on the phone only.
+    "telegram": "Telegram chats here aren’t end-to-end encrypted (Secret Chats are on the phone only), so sending here is off.",
 }
 TEXTS = ("Texts sent from FluidMessages Web aren’t encrypted, so sending here is off. Send it from your phone with "
          "FluidMessages encryption on.")

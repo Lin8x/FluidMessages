@@ -235,7 +235,7 @@ Over `http://` or `https://`, every request still needs a signed-in browser, the
 
 ## Using it
 
-The inbox shows the newest 2,000 synced SMS messages along with Matrix, XMPP, Email, and IRC conversations.
+The inbox shows the newest 2,000 synced SMS messages along with Matrix, XMPP, Email, IRC, and Telegram conversations.
 
 - **Your phone's settings or the web app's own:** once a phone has synced, **Settings → Phone and other devices** offers **My phone's (recommended)** to follow the phone's theme, colors (including each protocol's color), bubble shape, exact-time and tag preferences, and disappearing timers each time it syncs, or **This web app's own** to keep a separate look and timers here. Without a phone, the web app always uses its own. Blocked, archived, and pinned chats, and which protocols are on, always come from the phone; the Inbox, Archived, and Blocked filter appears once a phone has synced.
 - **Fun and effects:** **Settings → Fun and effects** turns message effects, reaction animations, games, dice and random picks, GIFs and stickers, and link previews on or off for every browser on the server. Off, games and dice show as plain text and their entries leave the **+** menu. Animations also stay off when your device asks for reduced motion. These are the web app's own and never follow the phone.
@@ -247,15 +247,28 @@ The inbox shows the newest 2,000 synced SMS messages along with Matrix, XMPP, Em
 - **Money:** pick how first (your usual method is one big button on top, then crypto, payment apps and banks, and your own), then fill in only what that method needs. **Settings → Payments** sets your usual method.
 - **Calls:** **Call** on a phone-number conversation sends a call request to your phone, which shows a *Tap to call* notification that opens the dialer. Requests expire after two minutes. Android doesn't let apps carry carrier call audio, so the call itself happens on the phone. **Voice** and **Video** call Matrix chats from the browser, which needs FluidMessages Web opened over HTTPS or at `localhost`. To add a TURN relay besides the homeserver's, set `FLUID_ICE_SERVERS` to a JSON list of WebRTC ICE servers.
 - **Send later:** choose a time under **Send later**. Texts wait for the phone, which uses the selected SIM on its next sync. Foreground sync checks every 20 seconds. Android background sync runs opportunistically with a 15-minute minimum interval and may be delayed by Doze or loss of network access. Internet messages send from FluidMessages Web at their time.
-- **Without a phone:** **Settings → Chat accounts** (also offered in the welcome) adds Matrix, XMPP, Email, and IRC accounts, and **New chat** starts a conversation on any of them. **Chat details** (ⓘ) sets a chat's disappearing timer and invites or removes group members.
+- **Without a phone:** **Settings → Chat accounts** (also offered in the welcome) adds Matrix, XMPP, Email, IRC, and Telegram accounts, and **New chat** starts a conversation on any of them. **Chat details** (ⓘ) sets a chat's disappearing timer and invites or removes group members.
 
 A queued job can be cancelled under **Scheduled** before the phone claims it. **Submitted** means the phone handed the message to Android's SMS API. Check the SMS thread for the sending result. **Claimed** can persist if sync was interrupted mid-send. Check the phone before scheduling a replacement. The server does not reclaim interrupted sends automatically, to avoid duplicate texts.
 
 The server stores the synced SMS and scheduled messages in readable form so the browser can display them. Protect the server's data volume separately from encrypted Android backup files.
 
+## Telegram
+
+**Settings → Accounts → Telegram** signs in with your phone number: Telegram sends a code to your Telegram app (or by text), and you type your two-step password too if you set one. Every step is on that page. The server keeps only the finished session, in the same private accounts file as the other passwords; it's never shown again or synced to the phone. Telegram has no Docker Compose account, because signing in needs that code.
+
+Telegram isn’t an open standard: its servers and rules belong to one company and can change at any time, so Telegram in FluidMessages may stop working until an update. Secret Chats work on the phone only. FluidMessages Web shows your cloud chats (the normal ones), as Telegram's own web and desktop apps do.
+
+Every app that talks to Telegram needs an **API ID** and **API hash**. FluidMessages doesn't have its own registered yet and ships a made-up placeholder, which Telegram refuses, so for now bring your own: sign in at [my.telegram.org](https://my.telegram.org), open **API development tools**, and create an app. Then either type them under **Advanced** on the sign-in page (kept with that account), or set them for the whole server:
+
+- `FLUID_TELEGRAM_API_ID`: the number, like `1234567`.
+- `FLUID_TELEGRAM_API_HASH`: the 32 letters and digits.
+
+Both go together: an account's own pair comes first, then the server's, then the placeholder. Telegram needs the `telethon` library (1.46.0), which the Docker image and desktop apps include; from source, `./scripts/setup.sh` installs it. Sign-ins are limited to 5 tries in 10 minutes per address. With **Connect through Tor** on, Telegram (and signing in to it) goes through the Tor proxy too.
+
 ## Tor
 
-**Settings → Privacy and security → Connect through Tor** sends the server's own IRC, Matrix, and email connections, and link previews, through a Tor SOCKS proxy. It's off by default and shows the same warning as the phone. The proxy is `127.0.0.1:9050` unless you change it on that page or set `FLUID_TOR_PROXY` (for example `tor:9050` for a Tor container in the same Compose project). The page says whether the proxy answers, and how to install Tor if it doesn't (`sudo apt install tor` on Debian or Ubuntu, `brew install tor` on macOS).
+**Settings → Privacy and security → Connect through Tor** sends the server's own IRC, Matrix, email, and Telegram connections, and link previews, through a Tor SOCKS proxy. It's off by default and shows the same warning as the phone. The proxy is `127.0.0.1:9050` unless you change it on that page or set `FLUID_TOR_PROXY` (for example `tor:9050` for a Tor container in the same Compose project). The page says whether the proxy answers, and how to install Tor if it doesn't (`sudo apt install tor` on Debian or Ubuntu, `brew install tor` on macOS).
 
 Server names go to Tor unresolved, so the server doesn't look them up itself. While Tor is on but the proxy doesn't answer, connections wait with a message instead of going direct. XMPP waits, and encrypted Matrix rooms can't be used, while Tor is on, because their libraries open their own connections. Cloud backups (rclone) and servers on your own network connect directly.
 

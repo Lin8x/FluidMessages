@@ -28,13 +28,17 @@ final class Backup {
         "protocolMATRIXColor", "protocolXMPPColor", "protocolEMAILColor", "protocolIRCColor",
         "protocolMATRIXColorSwatch", "protocolXMPPColorSwatch", "protocolEMAILColorSwatch", "protocolIRCColorSwatch",
         // Added later: a backup without them restores Nearby to the theme's own color.
-        "protocolNEARBYColor", "protocolNEARBYColorSwatch"
+        "protocolNEARBYColor", "protocolNEARBYColorSwatch",
+        // Added with Telegram: older backups restore Telegram to the theme's own color.
+        "protocolTELEGRAMColor", "protocolTELEGRAMColorSwatch"
     };
     // Protocol choices, links, and battery settings. Account passwords stay on the companion and are never backed up.
     static final String[] PROTOCOLS = {
         "protocolRCS", "protocolSMS", "protocolMMS", "protocolMATRIX", "protocolXMPP", "protocolEMAIL", "protocolIRC",
         "combineProtocols", "protocolTags", "protocolPrivacy", DisplayRules.TAGS, DisplayRules.ENCRYPTION, "stripMetadata", GatewayClient.ROUTES, "gatewayChannels",
-        SyncPolicy.FOREGROUND, SyncPolicy.BACKGROUND, SyncPolicy.WIFI_ONLY, SyncPolicy.BATTERY_SAVER, SyncPolicy.DOWNLOADS
+        SyncPolicy.FOREGROUND, SyncPolicy.BACKGROUND, SyncPolicy.WIFI_ONLY, SyncPolicy.BATTERY_SAVER, SyncPolicy.DOWNLOADS,
+        // Added with Telegram; older versions skip them when they restore.
+        "protocolTELEGRAM", TelegramSettings.SECRET_DEFAULT
     };
     private static final long FILE_BUDGET = 24L * 1024 * 1024, FILE_LIMIT = 2L * 1024 * 1024;
     static final String[] EFFECTS = {"speed", "sound", "receiveSound", "haptics", "sendTone", "receiveTone", "sendHaptics",

@@ -17,7 +17,7 @@ class OnboardingServicesTest {
     @Test fun chatLocksFollowTheTransports() {
         assertEquals(SecurityTone.RED, chatEncryption(MessageProtocol.SMS).tone)
         assertEquals(SecurityTone.RED, chatEncryption(MessageProtocol.RCS).tone)
-        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC))
+        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC, MessageProtocol.TELEGRAM))
             assertEquals(protocol.name, SecurityTone.YELLOW, chatEncryption(protocol).tone)
     }
 

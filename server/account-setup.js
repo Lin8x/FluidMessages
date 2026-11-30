@@ -181,6 +181,10 @@ function tidyAccountFields(protocol, fields) {
   return out;
 }
 
+// Shown wherever Telegram is set up, the same words as the phone (and telegram_client.DISCLAIMER on the server).
+const TELEGRAM_DISCLAIMER = 'Telegram isn’t an open standard: its servers and rules belong to one company and can change at any time, '
+  + 'so Telegram in FluidMessages may stop working until an update. Secret Chats work on the phone only.';
+
 // The one-liners are the same on the phone. Written for someone who has never heard of the service.
 const SERVICE_GUIDES = {
   matrix: {
@@ -233,6 +237,18 @@ const SERVICE_GUIDES = {
       'Open the email the network sends you and follow its steps.',
       'Then edit the account: put the name you registered in Account name and that password in Password, and save. FluidMessages signs you in each time it connects.'],
   },
+  telegram: {
+    title: 'Telegram',
+    line: 'A popular chat app run by one company. Your Telegram chats and groups show up here next to everything else.',
+    good: 'Good for talking with people who already use Telegram.',
+    start: 'Make your account in the Telegram app on your phone first. Then sign in here with the same phone number.',
+    example: 'Sign in with your phone number',
+    exampleNote: 'Telegram sends you a code',
+    link: ['Get Telegram at telegram.org', 'https://telegram.org/'],
+    steps: ['Type your phone number with its country code.', 'Type the code Telegram sends to your Telegram app (or by text).',
+      'If you set a two-step password in Telegram, type it too. Your cloud chats then show up in Messages.'],
+    notice: TELEGRAM_DISCLAIMER,
+  },
 };
 
 /** What the tappable example fills in: the form's preset, and the entry in Add server's list where there is one. */
@@ -240,6 +256,7 @@ function guideExample(protocol) {
   const list = typeof SERVER_DIRECTORY === 'object' ? SERVER_DIRECTORY[protocol] || [] : [];
   const entry = {matrix: list.find((item) => item.name === 'matrix.org'), xmpp: list.find((item) => item.domain === 'jabber.org'),
     irc: list.find((item) => item.name === 'Libera.Chat')}[protocol] || null;
+  // Telegram has no servers to pick from: its example is signing in with your phone number.
   const preset = !entry ? {} : protocol === 'matrix' ? {homeserver: entry.homeserver} : protocol === 'xmpp' ? {jid: '@' + entry.domain}
     : {server: entry.host, port: String(entry.port)};
   return {entry, preset};
@@ -248,7 +265,7 @@ function guideExample(protocol) {
 
 if (typeof module !== 'undefined') {
   module.exports = {EMAIL_PROVIDERS, emailSecurity, tidyAddress, addressDomain, emailSetup, tidyMatrixId, matrixSetup, tidyHomeserver, xmppSetup,
-    ircNetwork, tidyHost, suggestNick, channelName, popularChannels, tidyAccountFields, SERVICE_GUIDES, guideExample};
+    ircNetwork, tidyHost, suggestNick, channelName, popularChannels, tidyAccountFields, SERVICE_GUIDES, guideExample, TELEGRAM_DISCLAIMER};
 }
 
 // ---- The guide page ----
@@ -283,6 +300,13 @@ const GUIDE_PICTURES = {
     + '<circle class="sg-dot" cx="214" cy="80" r="9"/><circle class="sg-dot" cx="246" cy="80" r="9"/>'
     + '<rect class="sg-in" x="104" y="30" width="96" height="18" rx="9"/><rect class="sg-in" x="208" y="30" width="72" height="18" rx="9"/>'
     + '<rect class="sg-in" x="104" y="52" width="60" height="12" rx="6"/>',
+  // A phone gets a short code, which opens the chats beside it.
+  telegram: '<rect class="sg-box" x="40" y="12" width="64" height="104" rx="12"/><rect class="sg-bubble" x="50" y="44" width="44" height="22" rx="11"/>'
+    + '<circle class="sg-on" cx="60" cy="55" r="2.5"/><circle class="sg-on" cx="68" cy="55" r="2.5"/><circle class="sg-on" cx="76" cy="55" r="2.5"/>'
+    + '<circle class="sg-on" cx="84" cy="55" r="2.5"/><circle class="sg-dot" cx="72" cy="102" r="5"/>'
+    + '<path class="sg-arrow" d="M118 64h40m-9-8 9 8-9 8"/>'
+    + '<rect class="sg-box" x="172" y="20" width="120" height="88" rx="14"/><rect class="sg-in" x="184" y="32" width="70" height="18" rx="9"/>'
+    + '<rect class="sg-bubble" x="210" y="56" width="70" height="18" rx="9"/><rect class="sg-in" x="184" y="80" width="52" height="16" rx="8"/>',
 };
 
 function guidePicture(protocol) {
@@ -311,6 +335,8 @@ function serviceGuide(protocol, {start, example, expert, pickServer}) {
   const hero = element('section', '', 'settings-section service-guide');
   const what = element('p', guide.line, 'service-guide-line');
   hero.append(guidePicture(protocol), element('h3', 'What is ' + guide.title + '?'), what, element('p', guide.good, 'muted'));
+  // Telegram: what to expect from a service one company runs, before you sign in.
+  if (guide.notice) hero.append(element('p', guide.notice, 'service-guide-notice'));
 
   const account = element('section', '', 'settings-section service-guide-start');
   account.append(element('h3', 'Don’t have an account yet?'), element('p', guide.start, 'muted'));
@@ -584,4 +610,78 @@ function setUpIrcForm(form, inputs, simple, preset) {
     inputs.channels.value = inputs.channels.value.split(',').map(channelName).filter(Boolean).join(', ');
   });
   form.afterError = () => { if (!network.value) other.hidden = false; };
+}
+
+// ---- Telegram: signing in one step at a time ----
+
+/**
+ * Settings → Accounts → Telegram: your phone number, then the code Telegram sends, then your two-step password if you
+ * set one, all on this page (no pop-ups). The server talks to Telegram (main.py telegram_sign_in) and keeps only the
+ * finished session, like a password. Advanced holds your own API ID and API hash from my.telegram.org.
+ * [done](account) runs once you're signed in.
+ */
+function telegramSignIn(done) {
+  const form = element('form', '', 'settings-section telegram-sign-in');
+  form.noValidate = true;
+  const status = element('p', '', 'muted');
+  status.setAttribute('role', 'status');
+  const notice = element('p', TELEGRAM_DISCLAIMER, 'service-guide-notice');
+  const input = (name, placeholder, extra = {}) => Object.assign(element('input', ''), {name, placeholder, autocomplete: 'off', spellcheck: false, ...extra});
+  const phone = input('phone', '+1 202 555 0123', {type: 'tel', autocomplete: 'tel', inputMode: 'tel'});
+  const apiId = input('api_id', 'Leave empty to use this server’s', {inputMode: 'numeric', maxLength: 12});
+  const apiHash = input('api_hash', 'Leave empty to use this server’s', {type: 'password', autocomplete: 'new-password', maxLength: 32});
+  const advanced = element('details', '', 'more setup-details');
+  advanced.append(element('summary', 'Advanced'),
+    element('p', 'Every app that talks to Telegram needs an API ID and API hash. FluidMessages doesn’t have its own yet, so Telegram may '
+      + 'refuse the sign-in. Get yours at my.telegram.org → API development tools, then enter them here.', 'muted'),
+    field('API ID', apiId), field('API hash', apiHash, 'Kept on your server like a password and never shown again.'));
+  const code = input('code', '12345', {inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 20});
+  const password = input('password', '', {type: 'password', autocomplete: 'current-password'});
+  const next = element('button', 'Send code', 'primary');
+  const again = element('button', 'Start again', 'quiet');
+  again.type = 'button';
+  let login = '';
+  let step = 'phone';
+  const show = (which) => {
+    step = which;
+    const parts = {
+      phone: [field('Phone number', phone, 'With your country code. It’s the number your Telegram account uses.'), advanced],
+      code: [element('p', 'Telegram sent a code to your Telegram app on another device, or by text. Type it here.', 'muted'),
+        field('Code', code)],
+      password: [element('p', 'This account has a two-step password. Type it to finish signing in.', 'muted'),
+        field('Two-step password', password)],
+    }[which];
+    next.textContent = which === 'phone' ? 'Send code' : 'Sign in';
+    const buttons = element('div', '', 'button-row wrap');
+    buttons.append(next, ...(which === 'phone' ? [] : [again]));
+    form.replaceChildren(notice, ...parts, element('p', 'Your session is kept in a private file on your server, like a password, and never shown again.', 'muted'),
+      buttons, status);
+    if (form.isConnected) (which === 'phone' ? phone : which === 'code' ? code : password).focus();
+  };
+  again.addEventListener('click', () => { login = ''; code.value = password.value = ''; status.textContent = ''; show('phone'); });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (typeof sampleOn !== 'undefined' && sampleOn) { status.textContent = 'Sample inbox · nothing was sent.'; return; }
+    next.disabled = true;
+    status.textContent = step === 'phone' ? 'Asking Telegram for a code…' : 'Signing in…';
+    try {
+      if (step === 'phone') {
+        const result = await api('protocols/telegram/login', {phone: phone.value.trim(), api_id: apiId.value.trim(), api_hash: apiHash.value.trim()});
+        login = result.login;
+        status.textContent = '';
+        show('code');
+        return;
+      }
+      const result = step === 'code' ? await api('protocols/telegram/code', {login, code: code.value.trim()})
+        : await api('protocols/telegram/password', {login, password: password.value});
+      if (result.password) { status.textContent = ''; show('password'); return; }
+      password.value = '';
+      status.textContent = 'Signed in as ' + (result.account?.name || 'your Telegram account') + '.';
+      done(result.account || null);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally { next.disabled = false; }
+  });
+  show('phone');
+  return form;
 }

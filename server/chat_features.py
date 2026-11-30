@@ -34,6 +34,8 @@ AUTO_CHATS_PER_HOUR = 20
 MXID_IN_TEXT = re.compile(r"(?<![\w@])@[a-z0-9._=\-/+]{1,255}:[A-Za-z0-9.-]{1,255}(?::\d{1,5})?")
 EVENT_KINDS = ("join", "part", "quit", "nick", "kick", "ban", "topic", "name", "mode", "invite", "whois", "error", "info")
 NAMES = {"irc": "IRC", "matrix": "Matrix", "xmpp": "XMPP"}
+# Services with a connection of their own, which shows connected or not and can reconnect by itself.
+CONNECTED = ("irc", "matrix", "xmpp", "telegram")
 
 
 def short(text, limit=300):
@@ -642,8 +644,8 @@ class ChatFeatures:
     def set_auto_reconnect(self, db, data):
         ident = data.get("account") if isinstance(data.get("account"), str) else None
         if ident is None or type(data.get("on")) is not bool or not any(
-                entry["id"] == ident and entry["protocol"] in ("irc", "matrix", "xmpp") for entry in self.accounts.all()):
-            raise ValueError("Reconnect automatically is for IRC networks and Matrix and XMPP accounts")
+                entry["id"] == ident and entry["protocol"] in CONNECTED for entry in self.accounts.all()):
+            raise ValueError("Reconnect automatically is for IRC networks and Matrix, XMPP, and Telegram accounts")
         auto = self.reconnect_map()
         if data["on"]:
             auto.pop(ident, None)
@@ -661,7 +663,7 @@ class ChatFeatures:
         found = {}
         for entry in self.accounts.all():
             protocol, values = entry["protocol"], entry["values"]
-            if protocol not in ("irc", "matrix", "xmpp", "email"):
+            if protocol not in ("irc", "matrix", "xmpp", "email", "telegram"):
                 continue
             names = tor_route.account_hosts(protocol, values)
             where = (values.get("address") if protocol == "email" else None) or (names[0] if names else entry["id"])
@@ -682,7 +684,7 @@ class ChatFeatures:
                 found[ident] = {"state": "connected" if entry[1].ready.is_set() else "connecting", "retry_at": 0, "error": "",
                                 "manual": False}
         for entry in self.accounts.all():
-            if entry["protocol"] in ("irc", "matrix", "xmpp") and entry["id"] not in found:
+            if entry["protocol"] in CONNECTED and entry["id"] not in found:
                 found[entry["id"]] = {"state": "off", "retry_at": 0, "error": "", "manual": False}
         return found
 

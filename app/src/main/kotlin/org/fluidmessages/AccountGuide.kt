@@ -110,6 +110,8 @@ internal fun AccountGuide(protocol: MessageProtocol, start: (Map<String, String>
                 }
             }
         }
+        // Telegram: one company's service, through FluidMessages Web for now, in the same words as FluidMessages Web.
+        if (protocol == MessageProtocol.TELEGRAM) item { TelegramDisclaimer() }
         // IRC: registering a nickname for networks that ask you to sign in, and where its password goes.
         if (guide.signIn.size > 1) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,6 +170,25 @@ private fun ServicePicture(protocol: MessageProtocol, tint: Color, quiet: Color,
                 drawRoundRect(tint, Offset(w * .72f, h * .34f), Size(w * .2f, h * .34f), CornerRadius(h * .12f))
                 drawLine(tint, Offset(w * .76f, h * .64f), Offset(w * .73f, h * .78f), line * 1.6f, StrokeCap.Round)
                 for (x in listOf(.78f, .82f, .86f)) drawCircle(ink, h * .022f, Offset(w * x, h * .51f))
+            }
+            // Telegram: chats kept in a cloud, reaching a computer (FluidMessages Web) and, later, a phone with a lock.
+            MessageProtocol.TELEGRAM -> {
+                val cloud = Offset(w * .5f, h * .3f)
+                for ((dx, dy, r) in listOf(Triple(-.12f, .06f, .14f), Triple(0f, -.02f, .19f), Triple(.13f, .06f, .14f))) {
+                    drawCircle(tint, h * r, cloud + Offset(w * dx, h * dy))
+                }
+                drawRect(tint, Offset(cloud.x - w * .12f, cloud.y + h * .04f), Size(w * .25f, h * .16f))
+                for (x in listOf(.46f, .5f, .54f)) drawCircle(ink, h * .025f, Offset(w * x, cloud.y + h * .06f))
+                // A computer on the left, joined by a solid line.
+                drawLine(quiet, Offset(w * .4f, h * .52f), Offset(w * .24f, h * .66f), line, StrokeCap.Round)
+                drawRoundRect(quiet, Offset(w * .08f, h * .64f), Size(w * .26f, h * .24f), CornerRadius(h * .03f), style = Stroke(line))
+                drawLine(quiet, Offset(w * .15f, h * .94f), Offset(w * .27f, h * .94f), line, StrokeCap.Round)
+                // A phone on the right, joined by a dashed line (coming later), with a small lock on it.
+                drawLine(quiet.copy(alpha = .6f), Offset(w * .6f, h * .52f), Offset(w * .74f, h * .62f), line, StrokeCap.Round,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(line * 2, line * 2)))
+                drawRoundRect(quiet, Offset(w * .74f, h * .58f), Size(w * .1f, h * .38f), CornerRadius(h * .04f), style = Stroke(line))
+                drawRoundRect(quiet, Offset(w * .765f, h * .77f), Size(w * .05f, h * .09f), CornerRadius(h * .015f))
+                drawArc(quiet, 180f, 180f, false, Offset(w * .772f, h * .71f), Size(w * .036f, h * .11f), style = Stroke(line * .7f))
             }
             // IRC: a big room marked #, full of people.
             else -> {

@@ -7,7 +7,8 @@ import org.junit.Test
 
 /** Tor per chat: which chats can use Tor and why not, the words, and that the onion shows only while routed. */
 class TorChatTest {
-    private val internet = listOf(MessageProtocol.IRC, MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL)
+    private val internet = listOf(MessageProtocol.IRC, MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL,
+        MessageProtocol.TELEGRAM)
 
     @Test fun decisionTable() {
         data class Case(val protocol: MessageProtocol, val handler: TorChat.Handler, val local: Boolean, val held: String,

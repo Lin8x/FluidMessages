@@ -38,7 +38,7 @@ final class SmsCrypto {
 
     /** Protocols FluidMessages can encrypt itself: texts, group texts, and internet chats sent from the phone. */
     static final List<MessageProtocol> PROTOCOLS = List.of(MessageProtocol.SMS, MessageProtocol.MMS, MessageProtocol.MATRIX,
-        MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC);
+        MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC, MessageProtocol.TELEGRAM);
 
     /** The default for every chat on this protocol. Versions before per-protocol settings had one switch for texts. */
     static boolean globalOn(SharedPreferences prefs, MessageProtocol protocol) {

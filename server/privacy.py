@@ -30,7 +30,7 @@ import time
 PRIVATE_KEY, DECOYS_KEY = "web_private", "web_decoys"
 SERVICES_KEY, CLOSE_KEY, ALLOWED_KEY = "web_private_services", "web_private_close", "web_decoy_allowed"
 # The services a private folder can hide whole, as on the phone's Hide whole services: texts and each internet service.
-SERVICES = ("sms", "matrix", "xmpp", "email", "irc")
+SERVICES = ("sms", "matrix", "xmpp", "email", "irc", "telegram")
 TEXTS = ("sms", "mms", "rcs", "")
 MAX_ALLOWED = 60
 MAX_PRIVATE, MAX_DECOY_CHATS, MAX_DECOY_LINES = 2000, 12, 30
@@ -83,7 +83,7 @@ def hidden_services(db):
 
 def save_hidden_services(db, services):
     if services is not None and (not isinstance(services, list) or any(item not in SERVICES for item in services)):
-        raise ValueError("Choose texts, Matrix, XMPP, Email, or IRC")
+        raise ValueError("Choose texts, Matrix, XMPP, Email, IRC, or Telegram")
     _put(db, SERVICES_KEY, [item for item in SERVICES if item in services] if services else None)
 
 
@@ -338,7 +338,7 @@ class DecoyWorld:
         if path == "/api/privacy":
             return 200, self.status()
         if path == "/api/protocols/accounts":
-            return 200, {"accounts": [], "xmpp": context["xmpp"]}
+            return 200, {"accounts": [], "xmpp": context["xmpp"], "telegram": False}
         if path == "/api/backups":
             return 200, {"targets": []}
         if path == "/api/stickers":
@@ -383,6 +383,7 @@ class DecoyWorld:
                 return 200, {"id": state["job"]}
         if path == "/api/protocols/send":
             # Only in a real chat that stays visible; it stays in this session's memory, like the decoy texts.
+            # Never Telegram: decoy sessions don't show it (main.decoy_real_messages leaves it out).
             address, protocol, body = data.get("address"), data.get("protocol"), data.get("body")
             if not isinstance(address, str) or not isinstance(body, str) or not body.strip() or len(body) > 8000 \
                     or protocol not in ("matrix", "xmpp", "email", "irc") or not any(

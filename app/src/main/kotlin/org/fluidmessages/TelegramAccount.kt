@@ -1,0 +1,280 @@
+package org.fluidmessages
+
+import android.content.SharedPreferences
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Telegram, through FluidMessages Web for now. Telegram isn't an open standard, so FluidMessages Web signs in with
+ * Telegram's own protocol (server/telegram_client.py) and shows your cloud chats. The phone's own Telegram connection,
+ * with Secret Chats, comes in a later update: until then Telegram is never connected from this phone
+ * (DirectProtocols.supported), and "Start new chats as Secret Chats" is saved for when it arrives.
+ *
+ * The words and checks here are plain values, so they're tested on the JVM (TelegramTest).
+ */
+internal object TelegramSettings {
+    /** On by default: new Telegram chats start as Secret Chats once the phone's own Telegram connection is here. */
+    const val SECRET_DEFAULT = "telegramSecretDefault"
+    const val SECRET_TITLE = "Start new chats as Secret Chats"
+    const val SECRET_LINE = "Secret Chats are end-to-end encrypted and stay on one phone. They need the phone’s own Telegram " +
+        "connection, which is coming in a later update, so this applies once that’s available."
+
+    /** The same words as FluidMessages Web's (telegram_client.DISCLAIMER), wherever Telegram is set up. */
+    const val DISCLAIMER = "Telegram isn’t an open standard: its servers and rules belong to one company and can change at any time, " +
+        "so Telegram in FluidMessages may stop working until an update. Secret Chats work on the phone only."
+    const val NEEDS_WEB = "Telegram needs FluidMessages Web for now. Set it up, then sign in to Telegram here."
+    const val PHONE_LATER = "Your phone’s own Telegram connection, with Secret Chats, is coming in a later update."
+    const val UPDATE_WEB = "Update FluidMessages Web to sign in to Telegram."
+    const val API_HELP = "Every app that talks to Telegram needs an API ID and API hash. FluidMessages doesn’t have its own " +
+        "yet, so Telegram may refuse to sign in. Get yours at my.telegram.org and enter them here."
+
+    @JvmStatic
+    fun secretDefault(prefs: SharedPreferences): Boolean = prefs.getBoolean(SECRET_DEFAULT, true)
+
+    /** A typed phone number as Telegram wants it, "+" and digits (accounts.py does the same), or null if it can't be one. */
+    fun phone(typed: String): String? {
+        val value = typed.trim()
+        if (value.isEmpty() || value.any { !it.isDigit() && it !in "+ ().-" }) return null
+        val digits = value.filter(Char::isDigit)
+        return if (digits.length in 6..16) "+$digits" else null
+    }
+
+    /** The code Telegram sent, without spaces or dashes, or null. */
+    fun code(typed: String): String? = typed.filter { !it.isWhitespace() && it != '-' }.takeIf { it.length in 3..10 && it.all(Char::isDigit) }
+
+    /** What's wrong with the Advanced fields, or null. Both are optional; the server checks the same way. */
+    fun apiProblem(apiId: String, apiHash: String): String? = when {
+        apiId.isNotBlank() && !Regex("[0-9]{1,12}").matches(apiId.trim()) -> "The API ID is a number, from my.telegram.org."
+        apiHash.isNotBlank() && !Regex("[0-9a-fA-F]{32}").matches(apiHash.trim()) -> "The API hash has 32 letters and digits, from my.telegram.org."
+        else -> null
+    }
+
+    /** The first sign-in step's request body. */
+    fun loginRequest(phone: String, apiId: String, apiHash: String): JSONObject = JSONObject().put("phone", phone).apply {
+        if (apiId.isNotBlank()) put("api_id", apiId.trim())
+        if (apiHash.isNotBlank()) put("api_hash", apiHash.trim())
+    }
+
+    /** Where a step's answer leads: the next step, or done. */
+    enum class Step { PHONE, CODE, PASSWORD, DONE }
+
+    fun next(reply: JSONObject): Step = when {
+        reply.has("account") -> Step.DONE
+        reply.optBoolean("password") -> Step.PASSWORD
+        reply.optString("login").isNotEmpty() -> Step.CODE
+        else -> throw IllegalStateException("FluidMessages Web didn’t answer as expected. Try again.")
+    }
+}
+
+/** The disclaimer, in a quiet card: on the guide page and on the sign-in page. */
+@Composable
+internal fun TelegramDisclaimer() {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large) {
+        Text(TelegramSettings.DISCLAIMER, Modifier.fillMaxWidth().padding(15.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** The Secret Chats switch, on the Telegram card in Settings → Accounts. */
+@Composable
+internal fun TelegramSecretSwitch(prefs: SharedPreferences) {
+    var secret by remember { mutableStateOf(TelegramSettings.secretDefault(prefs)) }
+    SettingsSwitch(TelegramSettings.SECRET_TITLE, TelegramSettings.SECRET_LINE, secret) {
+        secret = it
+        prefs.edit().putBoolean(TelegramSettings.SECRET_DEFAULT, it).apply()
+    }
+}
+
+/**
+ * A Telegram account on FluidMessages Web: signing in step by step (phone number, the code, then the two-step
+ * password if there is one), or an account already signed in, which can sign in again or be removed. Inline steps on
+ * one page, never pop-ups. [saved] gets FluidMessages Web's list of accounts afterwards.
+ */
+@Composable
+internal fun TelegramAccount(prefs: SharedPreferences, existing: JSONObject?, openCompanion: Runnable, close: () -> Unit,
+                             saved: (JSONArray) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
+    val paired = CloudBackup.paired(prefs.getString("server", "").orEmpty(), Privacy.token(prefs))
+    val fields = existing?.optJSONObject("fields")
+    var signingIn by remember { mutableStateOf(existing == null) }
+    var step by remember { mutableStateOf(TelegramSettings.Step.PHONE) }
+    var phone by remember { mutableStateOf(fields?.optString("phone").orEmpty()) }
+    var advanced by remember { mutableStateOf(false) }
+    var apiId by remember { mutableStateOf(fields?.optString("api_id").orEmpty()) }
+    var apiHash by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var login by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun attempt(work: () -> TelegramSettings.Step) {
+        busy = true
+        error = null
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) {
+                val next = work()
+                if (next == TelegramSettings.Step.DONE) GatewayClient.accounts(prefs) ?: JSONArray() else next
+            } }.onSuccess { result ->
+                busy = false
+                when (result) {
+                    is JSONArray -> saved(result)
+                    is TelegramSettings.Step -> step = result
+                }
+            }.onFailure { error = it.message ?: "Couldn’t reach FluidMessages Web."; busy = false }
+        }
+    }
+
+    fun startOver() {
+        step = TelegramSettings.Step.PHONE
+        code = ""
+        password = ""
+        login = ""
+        error = null
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text(if (existing == null) "Sign in to Telegram" else fields?.optString("name")?.takeIf { it.isNotEmpty() }
+                ?: existing.optString("name").ifEmpty { "Telegram" }, style = MaterialTheme.typography.headlineSmall)
+        }
+        item { TelegramDisclaimer() }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Connect through", style = MaterialTheme.typography.labelLarge)
+                // Only FluidMessages Web for now: the phone's own connection comes with Secret Chats.
+                FilterChip(selected = paired, enabled = paired, onClick = {}, label = { Text("FluidMessages Web") })
+                Text(TelegramSettings.PHONE_LATER, color = scheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+        }
+        if (!paired) {
+            item { Text(TelegramSettings.NEEDS_WEB, style = MaterialTheme.typography.bodyLarge) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = close) { Text("Back") }
+                    Spacer(Modifier.weight(1f))
+                    AppButton(onClick = openCompanion::run) { Text("Set up FluidMessages Web") }
+                }
+            }
+            return@LazyColumn
+        }
+        if (!signingIn && existing != null) {
+            item {
+                Text(listOf(fields?.optString("phone").orEmpty(), "On FluidMessages Web").filter { it.isNotEmpty() }.joinToString(" · ") +
+                    if (existing.has("error")) "\n" + existing.optString("error") else "", color = scheme.onSurfaceVariant)
+            }
+            error?.let { item { Text(it, color = scheme.error) } }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = close) { Text("Back") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            runCatching { withContext(Dispatchers.IO) { GatewayClient.deleteAccount(prefs, "telegram", existing.optString("id")) } }
+                                .onSuccess { saved(it ?: JSONArray()) }.onFailure { error = it.message; busy = false }
+                        }
+                    }) { Text("Remove", color = scheme.error) }
+                    AppButton(enabled = !busy, onClick = { signingIn = true; startOver() }) { Text("Sign in again") }
+                }
+            }
+            return@LazyColumn
+        }
+        when (step) {
+            TelegramSettings.Step.PHONE, TelegramSettings.Step.DONE -> {
+                item {
+                    OutlinedTextField(phone, { phone = it.take(24); error = null }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                        label = { Text("Phone number") }, placeholder = { Text("+1 202 555 0123") },
+                        supportingText = { Text("With your country code. Telegram sends a code to your other Telegram apps, or by text.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                }
+                item {
+                    TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced" else "Advanced: your own API ID and API hash") }
+                }
+                if (advanced) {
+                    item { Text(TelegramSettings.API_HELP, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+                    item {
+                        OutlinedTextField(apiId, { apiId = it.filter(Char::isDigit).take(12); error = null }, Modifier.fillMaxWidth(), enabled = !busy,
+                            singleLine = true, label = { Text("API ID (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                    item {
+                        OutlinedTextField(apiHash, { apiHash = it.trim().take(32); error = null }, Modifier.fillMaxWidth(), enabled = !busy,
+                            singleLine = true, label = { Text("API hash (optional)") },
+                            placeholder = { Text(if (fields?.optJSONObject("api_hash")?.optBoolean("set") == true) "Saved · leave blank to keep" else "") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    }
+                }
+            }
+            TelegramSettings.Step.CODE -> {
+                item { Text("Telegram sent a code to ${TelegramSettings.phone(phone) ?: phone}. Look in your other Telegram apps first, then your texts.",
+                    style = MaterialTheme.typography.bodyLarge) }
+                item {
+                    OutlinedTextField(code, { code = it.take(12); error = null }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                        label = { Text("Code") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+            }
+            TelegramSettings.Step.PASSWORD -> {
+                item { Text("This account has a two-step password. Type it to finish signing in.", style = MaterialTheme.typography.bodyLarge) }
+                item {
+                    OutlinedTextField(password, { password = it; error = null }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                        label = { Text("Two-step password") }, visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                }
+            }
+        }
+        error?.let { item { Text(it, color = scheme.error) } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (step == TelegramSettings.Step.PHONE || step == TelegramSettings.Step.DONE) TextButton(onClick = {
+                    if (existing != null) signingIn = false else close()
+                }) { Text("Back") }
+                else TextButton(enabled = !busy, onClick = ::startOver) { Text("Start over") }
+                Spacer(Modifier.weight(1f))
+                AppButton(enabled = !busy, onClick = {
+                    when (step) {
+                        TelegramSettings.Step.PHONE, TelegramSettings.Step.DONE -> {
+                            val number = TelegramSettings.phone(phone)
+                            val problem = if (number == null) "Enter your phone number with its country code, like +1 202 555 0123."
+                                else TelegramSettings.apiProblem(apiId, apiHash)
+                            if (problem != null) { error = problem; return@AppButton }
+                            attempt {
+                                val reply = GatewayClient.telegramStep(prefs, "login", TelegramSettings.loginRequest(number!!, apiId, apiHash))
+                                login = reply.optString("login")
+                                TelegramSettings.next(reply)
+                            }
+                        }
+                        TelegramSettings.Step.CODE -> {
+                            val typed = TelegramSettings.code(code) ?: run { error = "Type the code from Telegram, digits only."; return@AppButton }
+                            attempt { TelegramSettings.next(GatewayClient.telegramStep(prefs, "code", JSONObject().put("login", login).put("code", typed))) }
+                        }
+                        TelegramSettings.Step.PASSWORD -> {
+                            if (password.isEmpty()) { error = "Type your two-step password."; return@AppButton }
+                            attempt { TelegramSettings.next(GatewayClient.telegramStep(prefs, "password", JSONObject().put("login", login).put("password", password))) }
+                        }
+                    }
+                }) {
+                    Text(when {
+                        busy -> "Waiting for Telegram…"
+                        step == TelegramSettings.Step.CODE || step == TelegramSettings.Step.PASSWORD -> "Sign in"
+                        else -> "Send code"
+                    })
+                }
+            }
+        }
+    }
+}

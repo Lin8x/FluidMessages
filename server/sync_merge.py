@@ -58,8 +58,8 @@ PREF_SWITCHES = ("tabCounts", "showCommunityChats", "directorySearch")
 COMMUNITY_SORTS = ("recent", "name", "joined")
 # The same filters, in the same order, as main.py INBOX_FILTERS and the phone's InboxFilters.ALL (Requests and
 # Automated come from message requests).
-INBOX_FILTERS = ("inbox", "unread", "favorites", "groups", "direct", "texts", "matrix", "xmpp", "email", "irc", "requests", "automated",
-                 "archived", "blocked")
+INBOX_FILTERS = ("inbox", "unread", "favorites", "groups", "direct", "texts", "matrix", "xmpp", "email", "irc", "telegram",
+                 "requests", "automated", "archived", "blocked")
 # Timed mutes. "muted:<key>" = "on" stays what every version compares, for timed mutes too, so an older phone or
 # server still sees the chat as muted and nothing it doesn't know ever reaches it. When the mute ends there's no item
 # at all, which older versions read as unmuted. How long is a second item, "muteuntil:<key>" = the end in epoch
@@ -82,7 +82,7 @@ REQUESTS = ("request", "requests")
 # "sound:<address>" = "<send>|<receive>": a chat's own sounds (ChatSounds.kt, the web's chatSounds), each side's own
 # names; a name one side doesn't have plays its usual sound there. Optional like the groups above.
 OPTIONAL = (TIMED, "pref", "favorite") + REQUESTS + ("sound",)
-INTERNET = ("matrix", "xmpp", "email", "irc")
+INTERNET = ("matrix", "xmpp", "email", "irc", "telegram")
 # The phone's CustomMoney.validTemplate: a link an app can open, never javascript:, a file, or an intent.
 PAY_TEMPLATE = re.compile(r"(?!(?:javascript|file|content|intent|data|vbscript):)[a-z][a-z0-9+.-]{1,30}:\S*\{address\}\S*")
 GIF_URL = re.compile(r"https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/\S*)?")
@@ -174,6 +174,8 @@ def identity(protocol, fields):
         return pick("address")
     if protocol == "irc":
         return pick("nick") + "@" + pick("server") if pick("nick") else ""
+    if protocol == "telegram":
+        return pick("phone")
     return ""
 
 

@@ -133,6 +133,14 @@ private fun Accounts(prefs: SharedPreferences, openCompanion: Runnable, start: E
             AccountGuide(current.protocol, ::form, { form(emptyMap()) }, close)
             return
         }
+        // Telegram signs in step by step on FluidMessages Web, with its own page (TelegramAccount).
+        if (current.protocol == MessageProtocol.TELEGRAM) {
+            TelegramAccount(prefs, current.existing, openCompanion, close) { updated ->
+                accounts = updated
+                finish()
+            }
+            return
+        }
         // Saving no longer shows the Communities page: Add server shows it first, while no server is added yet.
         AccountForm(prefs, current, close) { updated ->
             accounts = updated
@@ -149,7 +157,8 @@ private fun Accounts(prefs: SharedPreferences, openCompanion: Runnable, start: E
         }
         error?.let { item { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error) } }
         // One card per service: every account on it, and Add another.
-        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC)) item(protocol.name) {
+        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
+                MessageProtocol.TELEGRAM)) item(protocol.name) {
             val entries = accountsOf(protocol)
             val direct = DirectProtocols.account(context, protocol)?.takeIf { DirectProtocols.on(prefs, protocol) }
             PreferencesCard(QuickSetup.serviceTitle(prefs, protocol)) {
@@ -174,6 +183,10 @@ private fun Accounts(prefs: SharedPreferences, openCompanion: Runnable, start: E
                 }
                 if (shown == 0) Text(if (accounts == null) "Checking…" else "Not set up", Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Telegram goes through FluidMessages Web only, for now.
+                if (protocol == MessageProtocol.TELEGRAM) Text(if (paired) "Through FluidMessages Web. " + TelegramSettings.PHONE_LATER
+                    else TelegramSettings.NEEDS_WEB, Modifier.padding(horizontal = 15.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 if (shown > 0) HorizontalDivider(Modifier.padding(start = 15.dp))
                 TextButton(enabled = accounts != null, onClick = {
                     val next = Editing(protocol, null, shown > 0)
@@ -188,6 +201,11 @@ private fun Accounts(prefs: SharedPreferences, openCompanion: Runnable, start: E
                 TextButton(onClick = { val next = Editing(protocol, null, shown > 0); guided = next; editing = next },
                     modifier = Modifier.padding(horizontal = 6.dp)) {
                     Text(ServiceGuides.of(protocol).title, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (protocol == MessageProtocol.TELEGRAM) {
+                    // Saved now, used once the phone's own Telegram connection (with Secret Chats) arrives.
+                    HorizontalDivider(Modifier.padding(start = 15.dp))
+                    TelegramSecretSwitch(prefs)
                 }
                 if (protocol == MessageProtocol.IRC) {
                     // Call and meeting-link buttons in IRC chats: off by default, with the reason right under it (IrcCalls).
@@ -247,6 +265,7 @@ private fun summary(protocol: MessageProtocol, entry: JSONObject): String {
         MessageProtocol.EMAIL -> fields.optString("address")
         MessageProtocol.MATRIX -> fields.optString("user_id")
         MessageProtocol.XMPP -> fields.optString("jid")
+        MessageProtocol.TELEGRAM -> fields.optString("name").ifEmpty { fields.optString("phone") }
         else -> fields.optString("nick") + " on " + fields.optString("server")
     }
 }
@@ -508,7 +527,9 @@ private fun checkDirect(protocol: MessageProtocol, fields: JSONObject) {
         MessageProtocol.EMAIL -> listOf("address", "imap_host", "smtp_host", "imap_password")
         MessageProtocol.MATRIX -> listOf("homeserver", "user_id", "access_token")
         MessageProtocol.XMPP -> listOf("jid", "password")
-        else -> listOf("server", "nick")
+        MessageProtocol.IRC -> listOf("server", "nick")
+        // Telegram is never connected from this phone yet (DirectProtocols.supported).
+        else -> throw IllegalArgumentException("${protocol.label} works through FluidMessages Web for now.")
     }
     for (key in required) if (fields.optString(key).isBlank()) {
         if (key == "access_token") throw IllegalArgumentException("Type your Matrix password to sign in.")

@@ -2,7 +2,8 @@
 
 Accounts come from three places, in this order of precedence:
 1. Docker Compose environment variables (FLUID_EMAIL_*, FLUID_MATRIX_*, FLUID_XMPP_*, FLUID_IRC_*). These are
-   read-only in the phone app and show as "Set in Docker Compose".
+   read-only in the phone app and show as "Set in Docker Compose". Telegram has none: signing in takes a code that
+   Telegram sends, so it's only added from Settings → Accounts (FLUID_TELEGRAM_API_ID and _API_HASH are app keys).
 2. Accounts added from the phone, stored in a private JSON file in the data volume.
 3. The older FLUID_PROTOCOL_CONFIG file, still read for existing setups.
 
@@ -20,13 +21,15 @@ from pathlib import Path
 import re
 import threading
 
-PROTOCOLS = ("email", "matrix", "xmpp", "irc")
+PROTOCOLS = ("email", "matrix", "xmpp", "irc", "telegram")
 HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 EMAIL = re.compile(r"[^@\s<>\x00-\x1f]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 JID = re.compile(r"[^@/\s<>'\"&]{1,1023}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 MXID = re.compile(r"@[a-z0-9._=\-/+]{1,255}:[A-Za-z0-9.:-]{1,255}")
 NICK = re.compile(r"[A-Za-z\[\]\\`_^{|}][A-Za-z0-9\[\]\\`_^{|}-]{0,31}")
 CHANNEL = re.compile(r"[#&][^\s,\x07\x00-\x1f]{1,49}")
+# A Telegram phone number with its country code, as the account's public name: "+12025550123".
+PHONE = re.compile(r"\+[0-9]{6,16}")
 
 # Field: (type, secret, required)
 FIELDS = {
@@ -43,6 +46,10 @@ FIELDS = {
             "nickserv_password": (str, True, False),
             # Answer CTCP VERSION and PING (with a generic reply). Off by default, for privacy.
             "ctcp_replies": (bool, False, False)},
+    # Telegram: the session (from the sign-in in telegram_client.Logins) is as good as a password, so it's a secret.
+    # The API ID and hash are the app's keys from my.telegram.org, optional (the server's or the placeholder).
+    "telegram": {"phone": (str, False, True), "session": (str, True, True), "api_id": (str, False, False),
+                 "api_hash": (str, True, False), "name": (str, False, False), "user_id": (str, False, False)},
 }
 ENV = {
     "email": {"address": "FLUID_EMAIL_ADDRESS", "imap_host": "FLUID_EMAIL_IMAP_HOST", "imap_port": "FLUID_EMAIL_IMAP_PORT",
@@ -120,6 +127,15 @@ def validate(protocol, values):
     elif protocol == "xmpp":
         if not JID.fullmatch(clean["jid"]) or "host" in clean and not HOST.fullmatch(clean["host"]):
             raise ValueError("Enter an XMPP address like you@example.org")
+    elif protocol == "telegram":
+        clean["phone"] = "+" + "".join(ch for ch in clean["phone"] if ch.isdigit())
+        if not PHONE.fullmatch(clean["phone"]):
+            raise ValueError("Enter your phone number with its country code, like +1 202 555 0123")
+        if "api_id" in clean and not re.fullmatch(r"[0-9]{1,12}", clean["api_id"].strip()) \
+                or "api_hash" in clean and not re.fullmatch(r"[0-9a-fA-F]{32}", clean["api_hash"].strip()):
+            raise ValueError("The API ID is a number and the API hash has 32 letters and digits, both from my.telegram.org")
+        if "user_id" in clean and not clean["user_id"].isdigit():
+            raise ValueError("Invalid user id")
     elif protocol == "irc":
         if not HOST.fullmatch(clean["server"]) or not NICK.fullmatch(clean["nick"]):
             raise ValueError("Enter an IRC server name and a nickname")
@@ -143,6 +159,9 @@ def identity(protocol, values):
         return pick("address").lower()
     if protocol == "irc":
         return (pick("nick") + "@" + pick("server").lower()) if pick("nick") else ""
+    if protocol == "telegram":
+        digits = "".join(ch for ch in pick("phone") if ch.isdigit())
+        return "+" + digits if digits else ""
     return ""
 
 

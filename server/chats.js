@@ -38,8 +38,9 @@ function chatMuted(address) { return chatMuteEnds(address) !== null || inFolder(
 function chatLocked(key) { return !!chatLockKey(key); }
 
 // Lock every chat of one kind, as on the phone (Settings → Privacy and security → Chat locks): one code for all texts,
-// or all Matrix, XMPP, Email, or IRC chats, kept with the chat codes as "service:<kind>". A chat's own code comes first.
-const LOCK_KINDS = [['sms', 'All texts'], ['matrix', 'All Matrix chats'], ['xmpp', 'All XMPP chats'], ['email', 'All Email chats'], ['irc', 'All IRC chats']];
+// or all Matrix, XMPP, Email, IRC, or Telegram chats, kept with the chat codes as "service:<kind>". A chat's own code comes first.
+const LOCK_KINDS = [['sms', 'All texts'], ['matrix', 'All Matrix chats'], ['xmpp', 'All XMPP chats'], ['email', 'All Email chats'], ['irc', 'All IRC chats'],
+  ['telegram', 'All Telegram chats']];
 const serviceLock = (kind) => 'service:' + kind;
 
 /** The code a chat asks for: its own, or its kind's. '' when it has none. */

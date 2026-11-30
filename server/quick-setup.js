@@ -89,7 +89,7 @@ function quickPlan(values, ready, wanted) {
 function quickLines(values) {
   const lines = [];
   const say = (key, on, off) => { if (values[key] === true && on) lines.push(on); else if (values[key] === false && off) lines.push(off); };
-  say('allServices', 'Every chat service on: Matrix, XMPP, Email, and IRC. Each one still needs an account to connect.', '');
+  say('allServices', 'Every chat service on: Matrix, XMPP, Email, IRC, and Telegram. Each one still needs an account to connect.', '');
   if (values.callMatrix === true && values.callMeetings === true) lines.push('Calls on: Matrix and meeting links.');
   say('sendGifs', 'Sending GIFs on.', '');
   say('encryptedOnly', 'Only send encrypted messages on: sending is off in chats that can’t be encrypted right now. You can still read everything.',
@@ -112,6 +112,7 @@ function quickRefusal(on, protocol, encrypted) {
     case 'email': return start + 'Email isn’t encrypted end to end, so sending here is off.';
     case 'matrix': return start + 'This Matrix room isn’t encrypted, so sending here is off. A room admin can turn on encryption.';
     case 'xmpp': return start + 'This XMPP chat isn’t encrypted with OMEMO right now, so sending here is off. Check OMEMO in this chat’s details.';
+    case 'telegram': return start + 'Telegram chats here aren’t end-to-end encrypted (Secret Chats are on the phone only), so sending here is off.';
     default: return start + 'Texts sent from FluidMessages Web aren’t encrypted, so sending here is off. Send it from your phone with '
       + 'FluidMessages encryption on.';
   }
@@ -124,7 +125,7 @@ function quickServiceMark(on, protocol) {
 }
 // quick-setup:end
 
-const QUICK_SERVICES = ['matrix', 'xmpp', 'email', 'irc'];
+const QUICK_SERVICES = ['matrix', 'xmpp', 'email', 'irc', 'telegram'];
 
 /** This web app's settings that Quick setup reads, and whether Tor and two-step sign-in are ready. */
 async function quickSetupState() {

@@ -10,6 +10,9 @@ import java.util.Locale
  * service is sms, matrix, xmpp, email, irc, or sip. More than one result means it could be either (name@example.org is
  * email or XMPP), best guess first. group marks a room or channel, network an IRC network typed as nick@irc.network,
  * and guess a bare word that might be an IRC nickname or just part of a name.
+ *
+ * Telegram is never detected from typed text: its chats are numeric ids (user:…, chat:…, channel:…) that arrive from
+ * FluidMessages Web, so a new Telegram chat starts in Telegram itself for now. protocol() and label() still know it.
  */
 internal data class TypedAddress(val service: String, val target: String, val group: Boolean = false,
                                  val network: String = "", val guess: Boolean = false)
@@ -62,10 +65,11 @@ internal object NewAddress {
         "xmpp" -> MessageProtocol.XMPP
         "email" -> MessageProtocol.EMAIL
         "irc" -> MessageProtocol.IRC
+        "telegram" -> MessageProtocol.TELEGRAM
         else -> null
     }
 
     fun label(service: String) = when (service) {
-        "sms" -> "SMS"; "matrix" -> "Matrix"; "xmpp" -> "XMPP"; "email" -> "Email"; "irc" -> "IRC"; "sip" -> "SIP"; else -> service
+        "sms" -> "SMS"; "matrix" -> "Matrix"; "xmpp" -> "XMPP"; "email" -> "Email"; "irc" -> "IRC"; "telegram" -> "Telegram"; "sip" -> "SIP"; else -> service
     }
 }

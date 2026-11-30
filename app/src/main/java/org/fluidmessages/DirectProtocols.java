@@ -73,9 +73,20 @@ final class DirectProtocols {
 
     static String key(MessageProtocol protocol) { return "direct." + protocol.name(); }
 
+    /**
+     * Whether the phone can connect to this service itself. Telegram can't yet: it goes through FluidMessages Web
+     * until the phone's own Telegram connection (with Secret Chats) arrives, so it is never "direct".
+     */
+    static boolean supported(MessageProtocol protocol) {
+        return switch (protocol) {
+            case MATRIX, XMPP, EMAIL, IRC, NEARBY -> true;
+            default -> false;
+        };
+    }
+
     /** Connected from this phone: turned on, with the battery notice accepted. */
     static boolean on(SharedPreferences prefs, MessageProtocol protocol) {
-        return prefs.getBoolean(key(protocol), false) && prefs.contains("direct.account." + protocol.name());
+        return supported(protocol) && prefs.getBoolean(key(protocol), false) && prefs.contains("direct.account." + protocol.name());
     }
 
     static boolean anyOn(SharedPreferences prefs) {
@@ -90,6 +101,7 @@ final class DirectProtocols {
     // Accounts
 
     static void saveAccount(Context context, MessageProtocol protocol, JSONObject account, boolean always) throws Exception {
+        if (!supported(protocol)) throw new IllegalArgumentException(protocol.label + " works through FluidMessages Web for now");
         var prefs = prefs(context);
         var previous = account(context, protocol);
         // Leaving a password blank keeps the saved one, as on the companion.
@@ -456,8 +468,11 @@ final class DirectProtocols {
                     case XMPP -> new DirectXmpp(signature);
                     case EMAIL -> new DirectEmail(signature);
                     case NEARBY -> new DirectNearby(signature);
-                    default -> new DirectIrc(signature);
+                    case IRC -> new DirectIrc(signature);
+                    // Telegram (and anything new) is never direct yet: it goes through FluidMessages Web.
+                    default -> null;
                 };
+                if (client == null) continue;
                 clients.put(protocol, client);
                 client.start(app, account);
             }
@@ -548,7 +563,7 @@ final class DirectProtocols {
             var target = relation.getTargetId() == null ? null : store.find(relation.getTargetId());
             var json = relation.toJson();
             if (target != null && address.equals(target.optString("address"))) {
-                for (String field : new String[]{"event_id", "mail_id", "mail_subject", "xmpp_id", "irc_msgid", "author"}) {
+                for (String field : new String[]{"event_id", "mail_id", "mail_subject", "xmpp_id", "irc_msgid", "telegram_id", "author"}) {
                     if (target.has(field)) json.put(field, target.get(field));
                 }
                 if (relation.getKind() == RelationKind.REACTION) {

@@ -17,7 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "deploy/flathub/io.github.Lin8x.FluidMessages.yml"
 PYTHON = "python:3.13"
-LIBRARIES = ["slixmpp==1.17.0", "aiohttp>=3.10", "omemo==2.1.0", "doubleratchet==1.3.0", "x3dh==1.3.0", "xeddsa==1.2.0"]
+LIBRARIES = ["slixmpp==1.17.0", "aiohttp>=3.10", "omemo==2.1.0", "doubleratchet==1.3.0", "x3dh==1.3.0", "xeddsa==1.2.0",
+             "telethon==1.46.0"]
+# Libraries PyPI only has as source releases. Each is its own module in the manifest (python3-pyaes), kept by hand.
+SOURCE_MODULES = {"pyaes"}
 
 
 def resolve():
@@ -32,6 +35,8 @@ def resolve():
 def sources(installs):
     lines = []
     for item in sorted(installs, key=lambda i: i["metadata"]["name"].lower()):
+        if item["metadata"]["name"].lower() in SOURCE_MODULES:
+            continue
         info = item["download_info"]
         if not info["url"].endswith(".whl"):
             sys.exit(f"{item['metadata']['name']} has no wheel for Python 3.13 on x86_64; add it as its own module.")

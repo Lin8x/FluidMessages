@@ -369,6 +369,22 @@ final class GatewayClient {
         return request(prefs, "protocols/accounts/delete", payload).optJSONArray("accounts");
     }
 
+    /**
+     * One step of signing in to Telegram on FluidMessages Web (api/protocols/telegram/login, code, password). Each step
+     * answers {"login"}, {"password": true}, or {"account"} when it's done, and plain words in the error otherwise.
+     * Telegram can take a while to answer, so these wait longer than other requests.
+     */
+    static JSONObject telegramStep(SharedPreferences prefs, String step, JSONObject payload) throws Exception {
+        if (!step.equals("login") && !step.equals("code") && !step.equals("password")) throw new IllegalArgumentException("Unknown Telegram step");
+        nextCheck = 0;
+        try { return send(prefs, "POST", "protocols/telegram/" + step, payload, 75000); }
+        catch (IOException error) {
+            // An older FluidMessages Web doesn't know Telegram yet.
+            if (String.valueOf(error.getMessage()).contains("Unknown endpoint")) throw new IOException(TelegramSettings.UPDATE_WEB);
+            throw error;
+        }
+    }
+
     // Several accounts per service, and servers (IRC networks, Matrix homeservers, XMPP accounts)
 
     /** The companion's accounts from its last sync: {protocol, source, id, name}. Older companions send no id. */
@@ -759,6 +775,10 @@ final class GatewayClient {
     }
 
     private static JSONObject send(SharedPreferences prefs, String method, String endpoint, JSONObject payload) throws Exception {
+        return send(prefs, method, endpoint, payload, 15000);
+    }
+
+    private static JSONObject send(SharedPreferences prefs, String method, String endpoint, JSONObject payload, int readTimeout) throws Exception {
         NetworkGate.requireInternet();
         String origin = prefs.getString("server", "");
         String token = Privacy.token(prefs);
@@ -767,7 +787,7 @@ final class GatewayClient {
         var connection = CompanionTls.open(prefs, origin + "/api/" + endpoint);
         try {
             connection.setConnectTimeout(8000);
-            connection.setReadTimeout(15000);
+            connection.setReadTimeout(readTimeout);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Authorization", "Bearer " + token);

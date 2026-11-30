@@ -20,7 +20,8 @@ import java.util.Locale
  */
 internal object PhoneSyncItems {
     private val themes = MessageStyle.Theme.values().associateBy { it.name.lowercase(Locale.ROOT) }
-    private val internet = listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC)
+    private val internet = listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
+        MessageProtocol.TELEGRAM)
     private val funKeys = mapOf("effects" to "fun.effects", "reactions" to "fun.reactions", "games" to "fun.games",
         "random" to "fun.random", "gifs" to "gifs", "linkPreviews" to "linkPreviews")
     /** Appearance item → phone setting and its default. */
@@ -134,6 +135,7 @@ internal object PhoneSyncItems {
         MessageProtocol.XMPP -> account.optString("jid")
         MessageProtocol.EMAIL -> account.optString("address")
         MessageProtocol.IRC -> account.optString("nick").takeIf { it.isNotEmpty() }?.let { it + "@" + account.optString("server") }.orEmpty()
+        MessageProtocol.TELEGRAM -> account.optString("phone")
         else -> ""
     }
 

@@ -135,7 +135,10 @@ internal fun MessageProtocol.tint(appearance: Appearance): Color = when (this) {
             else -> MessageStyle.Swatch.PINK
         }
         val override = appearance.protocolColors[this]
-        Color(override ?: appearance.theme.protocol(this, appearance.dark) ?: stock.color(appearance.dark, appearance.contrast))
+        // Telegram's own sky blue in Fluid, since no Apple swatch matches it.
+        val fallback = if (this == MessageProtocol.TELEGRAM) (if (appearance.dark) MessageStyle.TELEGRAM_DARK else MessageStyle.TELEGRAM_LIGHT)
+            else stock.color(appearance.dark, appearance.contrast)
+        Color(override ?: appearance.theme.protocol(this, appearance.dark) ?: fallback)
     }
 }
 
@@ -206,7 +209,7 @@ object ProtocolSettingsScreen {
                         }
                     }
                     item {
-                        Text("New messages use the first available protocol: RCS, SMS or MMS, Matrix, XMPP, Email, then IRC. Choose another for a contact from the composer in its chat. A service you turn off stays readable. Texts are different: with RCS, SMS, and MMS all off, FluidMessages shows no texts.",
+                        Text("New messages use the first available protocol: RCS, SMS or MMS, Matrix, XMPP, Email, IRC, then Telegram. Choose another for a contact from the composer in its chat. A service you turn off stays readable. Texts are different: with RCS, SMS, and MMS all off, FluidMessages shows no texts.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
                     }
                 }

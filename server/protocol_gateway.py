@@ -31,10 +31,15 @@ from chat_features import ChatFeatures, edit_text
 import irc_client
 import matrix_e2ee
 import message_requests
+import telegram_client
 import tor_route
 import xmpp_client
 
-INTERNET = ("matrix", "xmpp", "email", "irc")
+INTERNET = ("matrix", "xmpp", "email", "irc", "telegram")
+# A Telegram chat, as telegram_client.TelegramClientRunner.conversation names it: a person, a group, or a channel.
+TELEGRAM_CHAT = re.compile(r"(user|chat|channel):[0-9]{1,20}")
+# What New message and Link an address take for Telegram before it's looked up: an @username or a phone number.
+TELEGRAM_NAME = re.compile(r"@[A-Za-z][A-Za-z0-9_]{4,31}|\+[0-9]{6,16}")
 MATRIX_ROUTES = ("matrix", "xmpp", "irc")
 MAX_MAIL = 128 * 1024
 MAX_FILE = 25 * 1024 * 1024
@@ -424,7 +429,8 @@ class Gateway(ChatFeatures):
         """Checks one link between a phone conversation and an internet address.
 
         Targets: an email address; a Matrix room (!room) or person (@user:server); an XMPP address or group
-        (room@conference.server); an IRC #channel or nick. A Matrix room for XMPP or IRC means a bridge.
+        (room@conference.server); an IRC #channel or nick; a Telegram user:, chat:, or channel: id. A Matrix room for
+        XMPP or IRC means a bridge.
         """
         format, address, target = route.get("protocol"), route.get("address"), route.get("target")
         if (not valid_address(address) or not isinstance(target, str)
@@ -449,6 +455,9 @@ class Gateway(ChatFeatures):
         elif format == "irc":
             if not (CHANNEL.fullmatch(target) or NICK.fullmatch(target)):
                 raise ValueError("Enter an IRC #channel or nickname")
+        elif format == "telegram":
+            if not TELEGRAM_CHAT.fullmatch(target):
+                raise ValueError("Enter a Telegram @username or a phone number with its country code")
         else:
             raise ValueError("Unknown internet format")
         if any(r.get("via", r["protocol"]) == via and target_key(via, r["target"]) == target_key(via, target)
@@ -457,7 +466,8 @@ class Gateway(ChatFeatures):
         members = route.get("members", [])
         if not isinstance(members, list) or len(members) > 100:
             raise ValueError("Invalid route member list")
-        group = bool(route.get("group")) or format == "irc" and target[:1] in "#&"
+        group = bool(route.get("group")) or format == "irc" and target[:1] in "#&" \
+            or format == "telegram" and not target.startswith("user:")
         result = {"address": address, "protocol": format, "target": target, "via": via, "group": group,
                   "title": bounded(route.get("title"), 120) or address,
                   "members": [bounded(name, 120) for name in members if isinstance(name, str)]}
@@ -493,6 +503,13 @@ class Gateway(ChatFeatures):
             data["address"] = address.partition("~")[0] + "~" + account_tag(account)
         data["account"] = account
         data.setdefault("joined", int(time.time() * 1000))
+        if via == "telegram" and isinstance(data.get("target"), str) and not TELEGRAM_CHAT.fullmatch(data["target"]):
+            # An @username or phone number is looked up once, so the chat keeps its id even if the name changes.
+            data["target"] = self.telegram_lookup(account, data["target"])
+            same = next((r for r in existing if r.get("via") == "telegram" and r["target"] == data["target"]
+                         and (r.get("account") or "") == (account or "")), None)
+            if same and not NUMBER.fullmatch(str(data.get("address") or "").partition("~")[0]):
+                return {"route": {key: value for key, value in same.items() if key != "via"}, "existing": True}
         route = self.validate_route(data, existing)
         if route["via"] == "matrix" and route["target"].startswith("@"):
             with self.using(account):
@@ -590,8 +607,8 @@ class Gateway(ChatFeatures):
                 "accounts": [{"protocol": account["protocol"], "source": account["source"], "id": account["id"],
                               "name": account["name"], "primary": bool(account.get("primary")),
                               "recent": recent.get(account["protocol"]) == account["id"],
-                              # Reconnect automatically (IRC, Matrix, and XMPP servers), on unless turned off.
-                              **({"reconnect": self.reconnects(account["id"])} if account["protocol"] in ("irc", "matrix", "xmpp") else {})}
+                              # Reconnect automatically (IRC, Matrix, XMPP, and Telegram), on unless turned off.
+                              **({"reconnect": self.reconnects(account["id"])} if account["protocol"] in ("irc", "matrix", "xmpp", "telegram") else {})}
                              for account in listed]}
 
     @staticmethod
@@ -911,7 +928,7 @@ class Gateway(ChatFeatures):
             if item and item["address"] == route["address"] and item["protocol"] == route["protocol"]:
                 found = item
         result = {"kind": kind, "target": target if found else "", "emoji": emoji if kind == "reaction" else ""}
-        for key in ("event_id", "mail_id", "mail_subject", "xmpp_id", "irc_msgid", "author"):
+        for key in ("event_id", "mail_id", "mail_subject", "xmpp_id", "irc_msgid", "telegram_id", "author"):
             if found and isinstance(found.get(key), str):
                 result[key] = found[key]
         if kind == "reaction":
@@ -1066,7 +1083,7 @@ class Gateway(ChatFeatures):
             if route["account"] and self.accounts.get(route["account"]) is None:
                 raise ValueError("This chat’s account was removed from FluidMessages Web")
             send = {"email": self.send_mail, "matrix": self.send_matrix, "xmpp": self.send_xmpp,
-                    "irc": self.send_irc}[route.get("via", format)]
+                    "irc": self.send_irc, "telegram": self.send_telegram}[route.get("via", format)]
             with self.using(route["account"]):
                 message.update(send(route, message) or {})
             state, caption = "sent", "Sent"
@@ -1585,6 +1602,12 @@ class Gateway(ChatFeatures):
                 # Joining or leaving a channel or group chat doesn't reconnect: sync() updates the live session.
                 wanted[ident] = (json.dumps(account, sort_keys=True) + tor_route.signature_for(tor_route.account_hosts(protocol, account)),
                                  lambda i=ident, a=account, r=rooms, p=protocol: self.chat_client(p, i, a, r), rooms)
+            elif protocol == "telegram" and telegram_client.available():
+                # Connected with no chats linked yet too: every cloud chat you have arrives, as in Telegram's own apps.
+                # The FLUID_TELEGRAM_* keys are part of the signature, so changing them reconnects.
+                wanted[ident] = (json.dumps([account, telegram_client.credentials(account)], sort_keys=True)
+                                 + tor_route.signature_for(tor_route.account_hosts(protocol, account)),
+                                 lambda i=ident, a=account: self.telegram_client(i, a), None)
         return wanted
 
     def refresh_clients(self):
@@ -1646,6 +1669,15 @@ class Gateway(ChatFeatures):
                                       on_event=lambda *args: self.accept_xmpp_event(*args, account=ident),
                                       auto=lambda: self.reconnects(ident), omemo_store=store, chats=chats)
 
+    def telegram_client(self, ident, account):
+        """A signed-in Telegram account's connection, through Tor's SOCKS proxy when its Connect through Tor is on.
+        While Tor is on but not answering, the connection fails with Tor's words instead of going direct."""
+        proxy = None
+        if any(tor_route.wanted(name) for name in tor_route.account_hosts("telegram", account)):
+            proxy = tor_route.proxy_address()
+        return telegram_client.TelegramClientRunner(account, lambda *args: self.accept_telegram(*args, account=ident),
+                                                    auto=lambda: self.reconnects(ident), proxy=proxy)
+
     def erase(self):
         """Erase everything: stops every chat connection and forgets recent calls, before the data behind them goes."""
         for ident, entry in list(self.clients.items()):
@@ -1688,7 +1720,8 @@ class Gateway(ChatFeatures):
     def client(self, protocol):
         entry = self.clients.get(self.current_account(protocol))
         if entry is None or isinstance(entry[1], Poller):
-            raise ConnectionError(protocol.upper() + " isn’t connected. Check the account on FluidMessages Web.")
+            raise ConnectionError({"telegram": "Telegram"}.get(protocol, protocol.upper())
+                                  + " isn’t connected. Check the account on FluidMessages Web.")
         return entry[1]
 
     # Servers: each IRC network, Matrix account, and XMPP account is a "server" with its
@@ -2157,3 +2190,61 @@ class Gateway(ChatFeatures):
         direct.setdefault(user, []).append(room)
         self.matrix_request("user/" + me + "/account_data/m.direct", direct, method="PUT")
         return room
+
+    # Telegram (telegram_client.py): cloud chats only. Secret Chats are end-to-end encrypted on one device, so they
+    # exist on the phone only.
+
+    def telegram_route(self, conversation, account=None):
+        account = account or self.default_account("telegram")
+        return next((route for route in self.routes if route["protocol"] == "telegram" and route.get("via") == "telegram"
+                     and route["account"] == account and route["target"] == conversation), None)
+
+    def telegram_lookup(self, account, name):
+        """"user:…", "chat:…", or "channel:…" for an @username or phone number, asked of the account's connection."""
+        if isinstance(name, str) and name.strip().startswith("+"):
+            name = "+" + re.sub(r"[^0-9]", "", name)  # +1 (202) 555-0143 is +12025550143
+        if not isinstance(name, str) or not TELEGRAM_NAME.fullmatch(name.strip()):
+            raise ValueError("Enter a Telegram @username or a phone number with its country code")
+        with self.using(account):
+            client = self.client("telegram")
+        found = client.lookup(name.strip())
+        if not found or not TELEGRAM_CHAT.fullmatch(found):
+            raise ValueError("Telegram doesn’t know " + name.strip() + ". Check the username or number.")
+        return found
+
+    def accept_telegram(self, conversation, author, text, message_id, date, outgoing, extra, account=None):
+        """A message in one of your Telegram chats. A chat not in the list yet joins it: groups and channels you're
+        in and your contacts as chats, anyone else as a message request (message_requests.py)."""
+        if not TELEGRAM_CHAT.fullmatch(conversation or "") or not isinstance(message_id, str):
+            return
+        account = account or self.default_account("telegram")
+        route = self.telegram_route(conversation, account)
+        if route is None and text:
+            # 777000 is Telegram's own account (sign-in codes and notices), so it's never a request.
+            known = bool(extra.get("contact")) or extra.get("group") or outgoing or conversation == "user:777000"
+            message_requests.inbound_route(self, "telegram", conversation, account, extra.get("title") or "",
+                                           known=known, group=bool(extra.get("group")))
+            route = self.telegram_route(conversation, account)
+        if route is None:
+            return
+        if self.find(route["address"], "telegram", "telegram_id", message_id):
+            return  # Already here: one you sent from FluidMessages, or the same message again after reconnecting.
+        stable = self.stable(route, f"{conversation}:{message_id}")
+        target = self.find(route["address"], "telegram", "telegram_id", extra.get("reply_to")) if extra.get("reply_to") else None
+        body = reply_text(target["body"], text) if target else text
+        record = self.message(route, "telegram-" + stable, body, outgoing, date, author=author or "")
+        if target:
+            record["reply_target"] = target["id"]
+        record["telegram_id"] = message_id
+        self.add_incoming(record)
+
+    def send_telegram(self, route, message):
+        relation = message.get("relation") or {}
+        reply = relation.get("telegram_id")
+        attachment = message.get("attachment")
+        # A reaction goes as its readable words ("Loved “…”"), as a reply to the message, like email without RFC 9078.
+        text = message.get("text") if reply and relation.get("kind") == "reply" else message["body"]
+        if attachment and not message.get("text"):
+            text = ""
+        file = (str(self.file_path(message["id"])), attachment["name"]) if attachment else None
+        return {"telegram_id": self.client("telegram").send(route["target"], text, reply=reply, file=file)}

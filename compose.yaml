@@ -39,6 +39,10 @@ services:
       FLUID_IRC_NICK: ${FLUID_IRC_NICK:-}
       FLUID_IRC_SASL_PASSWORD: ${FLUID_IRC_SASL_PASSWORD:-}
       FLUID_IRC_CHANNELS: ${FLUID_IRC_CHANNELS:-}
+      # Telegram is added in Settings → Accounts (it signs in with a code). These are optional: your own API ID and
+      # API hash from my.telegram.org, used for every Telegram account that doesn't have its own.
+      FLUID_TELEGRAM_API_ID: ${FLUID_TELEGRAM_API_ID:-}
+      FLUID_TELEGRAM_API_HASH: ${FLUID_TELEGRAM_API_HASH:-}
     ports:
       # This computer only. Keep FLUID_LOCAL_ONLY above only while this stays 127.0.0.1.
       - "127.0.0.1:8080:8080"

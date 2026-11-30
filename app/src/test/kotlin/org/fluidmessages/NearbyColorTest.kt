@@ -14,7 +14,8 @@ import org.junit.Test
  * reads at 4.5:1 once the bubble is shaded (accessibleBubbleFill), like the other services' colors.
  */
 class NearbyColorTest {
-    private val others = listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC)
+    private val others = listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
+        MessageProtocol.TELEGRAM)
 
     /** What MessageProtocol.tint shows with no color of your own: the theme's, or Fluid's mint swatch. */
     private fun nearby(theme: MessageStyle.Theme, dark: Boolean, contrast: Boolean): Int =
@@ -56,5 +57,6 @@ class NearbyColorTest {
     @Test fun backupsAndSettingsSyncKeepNearby() {
         val keys = Backup.THEME.toSet()
         assertTrue("protocolNEARBYColor" in keys && "protocolNEARBYColorSwatch" in keys)
+        assertTrue("protocolTELEGRAMColor" in keys && "protocolTELEGRAMColorSwatch" in keys)
     }
 }

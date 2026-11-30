@@ -45,7 +45,7 @@ class TextingGateTest {
             assertTrue("$text", TextingGate.hidesRow(text, showsTexts = false))
             assertFalse("$text", TextingGate.hidesRow(text, showsTexts = true))
         }
-        for (other in listOf("matrix", "xmpp", "email", "irc")) {
+        for (other in listOf("matrix", "xmpp", "email", "irc", "telegram")) {
             assertFalse(other, TextingGate.hidesRow(other, showsTexts = false))
             assertFalse(other, TextingGate.hidesRow(other, showsTexts = true))
         }

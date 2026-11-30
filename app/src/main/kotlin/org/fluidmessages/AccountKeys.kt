@@ -13,13 +13,13 @@ import java.util.Locale
  *   "account:matrix:@alice:example.org" says where that one account connects ("web" or "phone").
  */
 internal object AccountKeys {
-    val services = listOf("matrix", "xmpp", "email", "irc")
+    val services = listOf("matrix", "xmpp", "email", "irc", "telegram")
     /** Services whose accounts are servers with channels or rooms. */
     val serverServices = listOf("irc", "matrix", "xmpp")
     const val WEB = "web"
     const val PHONE = "phone"
 
-    /** The public address: Matrix ID, XMPP address, email address, or nick@network. */
+    /** The public address: Matrix ID, XMPP address, email address, nick@network, or a Telegram phone number. */
     fun identity(protocol: String, fields: Map<String, String?>): String {
         fun pick(name: String) = fields[name].orEmpty()
         return when (protocol) {
@@ -27,6 +27,8 @@ internal object AccountKeys {
             "xmpp" -> pick("jid").lowercase(Locale.ROOT)
             "email" -> pick("address").lowercase(Locale.ROOT)
             "irc" -> if (pick("nick").isEmpty()) "" else pick("nick") + "@" + pick("server").lowercase(Locale.ROOT)
+            // The phone number with its country code: digits after a +, as accounts.identity on the server.
+            "telegram" -> pick("phone").filter(Char::isDigit).let { if (it.isEmpty()) "" else "+$it" }
             else -> ""
         }
     }
@@ -81,6 +83,8 @@ internal object AccountKeys {
         val address = address(accountId)
         val host = when (service(accountId)) {
             "matrix" -> address.substringAfter(':', address)
+            // Telegram has one service, not servers of its own to name.
+            "telegram" -> return "Telegram"
             else -> address.substringAfterLast('@', address)
         }
         return (if (service(accountId) == "irc") ServerDirectory.ircName(host) else null) ?: host
@@ -105,6 +109,7 @@ internal object AccountKeys {
         "irc" -> "An IRC network such as Libera.Chat hosts many public chat rooms called channels. Each network is its own account."
         "matrix" -> "Your Matrix account lives on a homeserver. You can join rooms on any homeserver, and Spaces collect related rooms together."
         "xmpp" -> "Your XMPP account lives on one server. Group chats live on group chat services such as conference.example.org."
+        "telegram" -> "Each Telegram account is one phone number. You sign in with a code Telegram sends you."
         else -> "Each mailbox is its own account, such as a work and a personal address."
     }
 }

@@ -1,0 +1,2 @@
+- Telegram: sign in through FluidMessages Web and your Telegram chats show in your inbox, with their own color and filter. Telegram isn't an open standard and can change at any time, so it may stop working until an update.
+- The phone's own Telegram connection, with Secret Chats (on by default for new chats), comes in a later update.

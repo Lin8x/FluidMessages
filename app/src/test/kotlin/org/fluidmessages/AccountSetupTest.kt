@@ -136,17 +136,23 @@ class AccountSetupTest {
         assertEquals("Your normal email, shown as chats. Only the conversations you choose show up.", ServiceGuides.of(MessageProtocol.EMAIL).about)
         assertEquals("Big public chat rooms for hobbies and open-source projects. No sign-up needed: just pick a nickname.",
             ServiceGuides.of(MessageProtocol.IRC).about)
+        assertEquals("A popular chat app run by one company. FluidMessages Web shows your cloud chats, groups, and channels.",
+            ServiceGuides.of(MessageProtocol.TELEGRAM).about)
+        // Telegram accounts are made in Telegram's own app, so there's no server to fill in.
+        assertTrue(ServiceGuides.of(MessageProtocol.TELEGRAM).examplePreset.isEmpty())
         assertEquals(mapOf("homeserver" to "https://matrix-client.matrix.org"), ServiceGuides.of(MessageProtocol.MATRIX).examplePreset)
         assertEquals(mapOf("server" to "irc.libera.chat", "port" to "6697"), ServiceGuides.of(MessageProtocol.IRC).examplePreset)
         assertTrue(ServerDirectory.xmpp.any { it.preset == ServiceGuides.of(MessageProtocol.XMPP).examplePreset })
         assertEquals("Use the email you already have", ServiceGuides.of(MessageProtocol.EMAIL).exampleTitle)
         assertTrue(ServiceGuides.of(MessageProtocol.EMAIL).examplePreset.isEmpty())
-        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC)) {
+        for (protocol in listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC, MessageProtocol.TELEGRAM)) {
             val guide = ServiceGuides.of(protocol)
             assertEquals(3, guide.steps.size)
             val words = (listOf(guide.title, guide.about, guide.exampleTitle, guide.exampleLine, guide.exampleUrlLabel) + guide.steps).joinToString(" ").lowercase()
-            // No brand-name chat apps, and short sentences a first-timer can follow.
-            for (brand in listOf("discord", "slack", "whatsapp", "telegram", "signal", "element", "teams")) assertFalse(brand, Regex("\\b$brand\\b").containsMatchIn(words))
+            // No other brand-name chat apps, and short sentences a first-timer can follow. Telegram's own guide names Telegram.
+            val brands = listOf("discord", "slack", "whatsapp", "telegram", "signal", "element", "teams")
+                .filter { protocol != MessageProtocol.TELEGRAM || it != "telegram" }
+            for (brand in brands) assertFalse(brand, Regex("\\b$brand\\b").containsMatchIn(words))
             for (step in guide.steps) assertTrue(step, step.length <= 110)
         }
     }

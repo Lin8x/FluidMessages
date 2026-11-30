@@ -89,6 +89,8 @@ def network_service(protocol, name):
         return ":" not in name or local in ("server", "notices", "server-notices", "_server")
     if protocol == "email":
         return bool(MAIL_SERVICE.fullmatch(name))
+    if protocol == "telegram":
+        return not re.fullmatch(r"(user|chat|channel):[0-9]{1,20}", name)
     return False
 
 
@@ -143,14 +145,15 @@ def _insert(gateway, route):
                    (route["address"], route["protocol"], json.dumps(route)))
 
 
-def inbound_route(gateway, protocol, target, account="", title="", known=False):
-    """A one-to-one chat for an IRC nick or XMPP address that wrote first. Marked "request" unless [known] (in your
-    XMPP roster, say); the browser and phone then decide with the request rule. None for network services."""
-    if protocol not in ("irc", "xmpp", "email") or network_service(protocol, target):
+def inbound_route(gateway, protocol, target, account="", title="", known=False, group=False):
+    """A chat for an IRC nick, XMPP address, or Telegram chat that wrote first. Marked "request" unless [known] (in
+    your XMPP roster or Telegram contacts, say); the browser and phone then decide with the request rule. [group]: a
+    Telegram group or channel you're in. None for network services."""
+    if protocol not in ("irc", "xmpp", "email", "telegram") or network_service(protocol, target):
         return None
     account = account or gateway.default_account(protocol)
     draft = {"address": _address("req-", account, protocol, target), "protocol": protocol, "target": target,
-             "title": (title or target)[:120], "account": account, "joined": gateway.time()}
+             "title": (title or target)[:120], "account": account, "joined": gateway.time(), "group": bool(group)}
     try:
         route = gateway.validate_route(draft, gateway.routes)
     except ValueError:

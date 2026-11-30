@@ -67,7 +67,7 @@ function applyChatWallpaper() {
 // colors on top. Kept on FluidMessages Web only (web_appearance.chatThemes): the settings merge has no item for
 // them, so they never reach the phone, and the phone's chat themes don't come here. The wallpaper does sync.
 
-const CHAT_ROLES = ['sms', 'rcs', 'automated', 'matrix', 'xmpp', 'email', 'irc', 'nearby'];
+const CHAT_ROLES = ['sms', 'rcs', 'automated', 'matrix', 'xmpp', 'email', 'irc', 'nearby', 'telegram'];
 
 /** The bubble and background colors a chat uses, or null when it follows the global look. */
 function chatColors(address, profile = webLook.chatThemes?.[address]) {

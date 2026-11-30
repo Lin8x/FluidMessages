@@ -22,7 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NAME = "FluidMessages Web"
 SERVER_MODULES = ["main", "auth", "accounts", "cloud_backup", "companion_tls", "link_fetch", "protocol_gateway", "irc_client", "matrix_e2ee", "xmpp_client",
-                  "xmpp_omemo", "omemo_legacy", "omemo_trust", "updates", "desktop_window", "lan_announce", "nearby_pair"]
+                  "xmpp_omemo", "omemo_legacy", "omemo_trust", "updates", "desktop_window", "lan_announce", "nearby_pair",
+                  "telegram_client"]
 
 
 def icons(work):
@@ -40,7 +41,7 @@ def pyinstaller(work, system):
                "--add-data", data, "--paths", str(ROOT / "server")]
     for module in SERVER_MODULES:
         command += ["--hidden-import", module]
-    for optional in ("slixmpp", "aiohttp", "nio", "omemo", "doubleratchet", "x3dh", "xeddsa"):
+    for optional in ("slixmpp", "aiohttp", "nio", "omemo", "doubleratchet", "x3dh", "xeddsa", "telethon"):
         try:
             __import__(optional)
             command += ["--collect-all", optional]

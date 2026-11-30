@@ -49,6 +49,8 @@ const ACCOUNT_FIELDS = {
     ['nickserv_password', 'Older networks: NickServ password (optional)', 'Only if Password doesn’t sign you in', true, IRC_WORDS.nickserv],
     ['channels', 'Channels (comma-separated)', '#example'],
     ['ctcp_replies', 'Answer CTCP VERSION and PING (off keeps your client private)', '', 'check']],
+  // Telegram has no form to fill in: it signs in one step at a time with your phone number (telegramSignIn).
+  telegram: [],
 };
 const TIMERS = [[0, 'Off'], [30, '30 seconds'], [300, '5 minutes'], [3600, '1 hour'], [28800, '8 hours'], [86400, '1 day'],
   [604800, '1 week'], [2419200, '4 weeks']];
@@ -272,7 +274,8 @@ function appearanceSection(settings) {
   const colorInputs = {};
   // The phone's order: message colors, then the background, buttons, and toolbar tints.
   for (const [key, label] of [['sms', 'Your texts'], ['incoming', 'Incoming'], ['automated', 'Automated texts'], ['rcs', 'RCS (preview)'],
-    ['matrix', 'Matrix'], ['xmpp', 'XMPP'], ['email', 'Email'], ['irc', 'IRC'], ['nearby', 'Nearby'], ['canvas', 'Background color'],
+    ['matrix', 'Matrix'], ['xmpp', 'XMPP'], ['email', 'Email'], ['irc', 'IRC'], ['telegram', 'Telegram'], ['nearby', 'Nearby'],
+    ['canvas', 'Background color'],
     ['controls', 'Buttons and unread indicators'], ['chrome', 'Toolbar and composer tint']]) {
     const input = Object.assign(element('input', ''), {type: 'color'});
     input.addEventListener('input', () => { saveWebLook({...webLook, colors: {...(webLook.colors || {}), [key]: input.value}}); drawPreview(); });
@@ -344,7 +347,8 @@ function appearanceSection(settings) {
 async function accountRows(list, again) {
   const result = await api('protocols/accounts');
   list.replaceChildren();
-  const blurbs = {matrix: 'Chat, groups, and calls', xmpp: 'Jabber and XMPP chat', email: 'Any IMAP and SMTP mailbox', irc: 'Channels and private messages'};
+  const blurbs = {matrix: 'Chat, groups, and calls', xmpp: 'Jabber and XMPP chat', email: 'Any IMAP and SMTP mailbox', irc: 'Channels and private messages',
+    telegram: result.telegram === false ? 'Needs Telethon on this server' : 'Your Telegram cloud chats'};
   const backButton = (label, run) => {
     const back = element('button', '', 'sheet-back');
     back.type = 'button';
@@ -356,7 +360,7 @@ async function accountRows(list, again) {
   const open = (protocol, account, {simple = false, preset = {}, guided = false} = {}) => {
     list.replaceChildren(guided ? backButton('About ' + labels[protocol], () => guide(protocol)) : backButton('Accounts', again),
       element('h3', (account ? '' : 'Add ') + labels[protocol] + (account ? ' · ' + account.name : ' account')),
-      element('p', typeof SERVER_HELP === 'object' ? SERVER_HELP[protocol] : '', 'muted'),
+      element('p', typeof SERVER_HELP === 'object' ? SERVER_HELP[protocol] || '' : '', 'muted'),
       accountForm(protocol, account, () => again(), {add: !account, simple, preset}));
     top();
     if (typeof focusAccountForm === 'function') focusAccountForm(list); else list.querySelector('input')?.focus();
@@ -392,7 +396,13 @@ async function accountRows(list, again) {
         element('span', account.error || (account.source === 'compose' ? 'Set by the server · read-only' : account.source === 'file' ? 'Set in the server’s config file'
           : mine.length > 1 && account.primary ? 'First account · chats from before stay here' : 'On FluidMessages Web'), 'muted'));
       row.append(who);
-      if (account.source === 'phone') {
+      if (account.source === 'phone' && protocol === 'telegram') {
+        // Nothing to edit: signing in again replaces the session. Removing signs this server out of Telegram here.
+        row.append(confirmButton('Remove', 'Tap again to remove', async () => {
+          await api('protocols/accounts/delete', {protocol, id: account.id}).catch(showError);
+          again();
+        }, 'quiet'));
+      } else if (account.source === 'phone') {
         const edit = element('button', 'Edit');
         edit.type = 'button';
         edit.setAttribute('aria-label', 'Edit ' + (account.name || labels[protocol]));
@@ -418,6 +428,7 @@ async function accountRows(list, again) {
 
 /** An account's fields. [add] adds another account; with [account] it edits that one. [preset] pre-fills fields. */
 function accountForm(protocol, account, done, {add = false, preset = {}, simple = false} = {}) {
+  if (protocol === 'telegram' && typeof telegramSignIn === 'function') return telegramSignIn(done);
   const form = element('form', '', 'settings-section');
   const inputs = {};
   for (const [name, label, hint, secret, help] of ACCOUNT_FIELDS[protocol]) {
@@ -1267,7 +1278,7 @@ async function messagePerson(person, prefill = '') {
   const chat = person.chats.find((key) => threads.has(key)) || person.chats[0];
   if (chat) { openThread(chat); fill(); return; }
   if (person.numbers.length) { openThread(threadKey({address: person.numbers[0], protocol: 'sms'})); fill(); return; }
-  const account = person.accounts.find((item) => ['matrix', 'xmpp', 'email', 'irc'].includes(item.protocol));
+  const account = person.accounts.find((item) => ['matrix', 'xmpp', 'email', 'irc', 'telegram'].includes(item.protocol));
   if (!account) throw new Error('There’s no number or chat address for ' + person.name + ' yet.');
   if (sampleOn) throw new Error('Sample inbox · nothing was sent.');
   openThread(account.address ? threadKey({address: account.address, protocol: account.protocol})
@@ -1415,13 +1426,13 @@ async function openDetails({back} = {}) {
   detailsPage('Conversation details', nodes, back);
 }
 
-// Link an address: reach the same person on Matrix, XMPP, Email, or IRC from this chat, like the phone's conversation
+// Link an address: reach the same person on Matrix, XMPP, Email, IRC, or Telegram from this chat, like the phone's conversation
 // details (MainActivity linkAddress and confirmUnlink). A link is a route with this chat's address, so their messages
 // on that service belong to this person; with Combine linked conversations on, they're in this one chat.
 
-const LINK_SERVICES = ['matrix', 'xmpp', 'email', 'irc'];
+const LINK_SERVICES = ['matrix', 'xmpp', 'email', 'irc', 'telegram'];
 const LINK_HINTS = {matrix: '@maya:example.org', xmpp: 'maya@example.org or room@conference.example.org', email: 'maya@example.org',
-  irc: 'nickname or #channel'};
+  irc: 'nickname or #channel', telegram: '@username or +1 202 555 0143'};
 
 /** The addresses linked to a chat: routes with its address on another service. Its own route isn't one. */
 function linkedRoutes(key) {
@@ -1447,8 +1458,8 @@ function detailsRowButton(title, detail, run) {
 const REACH_WAYS = {
   title: 'Ways to reach them',
   button: (name) => '+ Add another way to reach ' + name,
-  detail: (ready) => ready ? 'Link their Matrix, XMPP, email, or IRC to this chat. Your past chats are searched to help you find them.'
-    : 'First sign in to Matrix, XMPP, Email, or IRC in Accounts. Then link their address here.',
+  detail: (ready) => ready ? 'Link their Matrix, XMPP, email, IRC, or Telegram to this chat. Your past chats are searched to help you find them.'
+    : 'First sign in to Matrix, XMPP, Email, IRC, or Telegram in Accounts. Then link their address here.',
 };
 
 function linkedSection(key, name, back) {
@@ -1483,7 +1494,7 @@ function openLinkAddress(key, name, done) {
   for (const service of LINK_SERVICES) {
     const ready = usable.includes(service);
     box.append(detailsRowButton(labels[service], ready ? LINK_HINTS[service]
-      : chatAccounts.some((account) => account.protocol === service) ? 'Turned off in Settings → Chat services' : 'Add ' + (service === 'matrix' ? 'a ' : 'an ') + labels[service] + ' account in Settings → Accounts first',
+      : chatAccounts.some((account) => account.protocol === service) ? 'Turned off in Settings → Chat services' : 'Add ' + (['matrix', 'telegram'].includes(service) ? 'a ' : 'an ') + labels[service] + ' account in Settings → Accounts first',
     () => (ready ? linkAddressForm(key, name, service, () => openLinkAddress(key, name, done), done) : openSettings(chatAccounts.some((account) => account.protocol === service) ? 'ways' : 'accounts').catch(showError))));
   }
   detailsPage('Link an address', [box], done);

@@ -69,7 +69,9 @@ internal object RunningNowPage {
             .getOrDefault(mutableSetOf())
         val known = mutableSetOf(SyncJob.PERIODIC_ID, Outbox.JOB)
 
-        val connections = listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC).map { p ->
+        // Telegram is listed once the phone connects to it itself; until then it's never on here (DirectProtocols.supported).
+        val connections = listOf(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
+            MessageProtocol.TELEGRAM).map { p ->
             val status = DirectProtocols.status(prefs, p)
             val on = DirectProtocols.on(prefs, p) && (p.enabled(prefs) || Calling.keepsConnected(prefs, p))
             val usesWeb = on && p == MessageProtocol.IRC && DirectProtocols.deferredToWeb(prefs, p, DirectProtocols.account(app, p))

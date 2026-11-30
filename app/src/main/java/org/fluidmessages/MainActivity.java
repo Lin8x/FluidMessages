@@ -1481,7 +1481,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (textingGated()) return;
         if (folder.equals(HIDDEN_FOLDER) && !Privacy.vaultOpen() && !emptyHidden) folder = "Inbox";
         // A filter turned off in Settings → Inbox filters goes back to Inbox.
-        if (!folder.equals(HIDDEN_FOLDER) && !InboxFilters.menu(InboxFilters.read(prefs), Set.of("SMS", "MATRIX", "XMPP", "EMAIL", "IRC")).contains(folder)) folder = "Inbox";
+        if (!folder.equals(HIDDEN_FOLDER) && !InboxFilters.menu(InboxFilters.read(prefs), Set.of("SMS", "MATRIX", "XMPP", "EMAIL", "IRC", "TELEGRAM")).contains(folder)) folder = "Inbox";
         render("inbox");
         prefs.edit().putString("lastTab", "messages").apply();
         // An internet account alone is enough to start chats, with texting off.
@@ -2756,6 +2756,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
      */
     private Set<MessageProtocol> reachableProtocols(boolean ready) {
         var result = new LinkedHashSet<MessageProtocol>();
+        // Telegram isn't here: its chats are ids that come from FluidMessages Web, never an address you type.
         for (var format : List.of(MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC)) {
             if (!format.enabled(prefs)) continue;
             boolean has = DirectProtocols.on(prefs, format) || GatewayClient.hasAccount(prefs, format);
@@ -4273,7 +4274,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private void locksSettings() {
         List<SettingsAction> codes = new ArrayList<>();
         for (var format : List.of(MessageProtocol.SMS, MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL,
-                MessageProtocol.IRC, MessageProtocol.NEARBY)) {
+                MessageProtocol.IRC, MessageProtocol.TELEGRAM, MessageProtocol.NEARBY)) {
             String scope = Privacy.protocolScope(format);
             String label = format == MessageProtocol.SMS ? "All texts" : "All " + format.label + " chats";
             lockRows(scope, label.toLowerCase(Locale.ROOT), "these chats", label, codes, this::locksSettings);
@@ -4499,7 +4500,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void chooseHiddenProtocols() {
-        var formats = List.of(MessageProtocol.SMS, MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC);
+        var formats = List.of(MessageProtocol.SMS, MessageProtocol.MATRIX, MessageProtocol.XMPP, MessageProtocol.EMAIL, MessageProtocol.IRC,
+            MessageProtocol.TELEGRAM);
         var hidden = Privacy.hiddenProtocols(prefs);
         List<String[]> items = new ArrayList<>();
         List<Integer> selected = new ArrayList<>();
@@ -4896,7 +4898,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 action("messaging", "Messaging", "Timestamps, inbox filters, communities, and gestures", this::messagingSettings),
                 action("sounds", "Sounds and notifications", soundsDetail(), this::soundsSettings))),
             new SettingsSection("Chats and accounts", List.of(
-                action("account", "Accounts", "Sign in to Matrix, XMPP, Email, or IRC to chat there too", this::accounts),
+                action("account", "Accounts", "Sign in to Matrix, XMPP, Email, IRC, or Telegram to chat there too", this::accounts),
                 action("ways", "Chat services", MessageProtocol.anyEnabled(prefs) ? "Turn services on or off, and combine one person's chats"
                     : "All off · read-only, nothing is sent", this::protocolSettings),
                 action("calls", "Calls", Calling.anyAllowed(prefs) ? "Recent calls and meeting links" : "All off · you can't place calls",
@@ -4945,7 +4947,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             new SettingsSearch("Themes and appearance", look, "theme color colour dark light mode wallpaper background bubble font size motion animation", this::theme, "palette"),
             new SettingsSearch("Messaging", look, "timestamps time inbox filters swipe gestures communities tabs counts send enter", this::messagingSettings, "messaging"),
             new SettingsSearch("Sounds and notifications", look, "sound tone ringtone volume vibrate vibration haptics notification preview alert", this::soundsSettings, "sounds"),
-            new SettingsSearch("Accounts", chats, "matrix xmpp jabber email mail irc sign in login account server", this::accounts, "account"),
+            new SettingsSearch("Accounts", chats, "matrix xmpp jabber email mail irc telegram sign in login account server", this::accounts, "account"),
+            new SettingsSearch(TelegramSettings.SECRET_TITLE, chats, "telegram secret chats end to end encrypted private new chat", this::accounts, "account"),
             new SettingsSearch("Chat services", chats, "services sms mms rcs texts combine merge protocols turn off", this::protocolSettings, "ways"),
             new SettingsSearch("Calls", chats, "call voice video meeting links jitsi zoom", this::callsSettings, "calls"),
             new SettingsSearch("Media, GIFs, and fun", chats, "gif sticker photo picture quality link previews effects games confetti", this::gifSettings, "media"),

@@ -94,7 +94,7 @@ function detectAddress(text) {
 }
 // address-detect:end
 
-const SERVICE_LABELS = {sms: 'SMS', matrix: 'Matrix', xmpp: 'XMPP', email: 'Email', irc: 'IRC', sip: 'SIP'};
+const SERVICE_LABELS = {sms: 'SMS', matrix: 'Matrix', xmpp: 'XMPP', email: 'Email', irc: 'IRC', telegram: 'Telegram', sip: 'SIP'};
 
 // Contacts made here (main.py web_contacts): kept for every browser and fetched by the phone, which saves them into
 // its contacts once you allow it. In the sample inbox, new contacts stay on this page only.
@@ -927,7 +927,7 @@ async function openPersonPage(person, {back} = {}) {
   }
   // Saved addresses without a chat yet: Message starts one there.
   for (const account of person.accounts) {
-    if (account.address || !['matrix', 'xmpp', 'email', 'irc'].includes(account.protocol)) continue;
+    if (account.address || !['matrix', 'xmpp', 'email', 'irc', 'telegram'].includes(account.protocol)) continue;
     if (chats.some((key) => threadProtocol(key) === account.protocol)) continue;
     options.push({kind: 'message', via: protocolName(account.protocol), target: account.target, run: () => {
       if (sampleOn) { report('Sample inbox · nothing was sent.'); return; }
@@ -1080,7 +1080,7 @@ function blockSection(person, chats) {
 // what this browser already has (knownPeople). What's typed is never sent anywhere to search. The same rule as the
 // phone (LinkSuggestions.kt).
 
-const LINKABLE_SERVICES = ['matrix', 'xmpp', 'email', 'irc'];
+const LINKABLE_SERVICES = ['matrix', 'xmpp', 'email', 'irc', 'telegram'];
 
 /** People on [service] (any linkable one when empty) whose name or address has [query]; starts-with first. */
 function linkSuggestions(query, service = '', people = knownPeople(), limit = 6) {
@@ -1149,7 +1149,7 @@ function linkSuggestionBox(input, serviceOf, pick) {
 // server for every browser (main.py web_contacts); the phone fetches them and saves them into Android's contacts once
 // you allow it. In the sample inbox they stay on this page.
 
-const CONTACT_SERVICES = ['matrix', 'xmpp', 'email', 'irc', 'sip'];
+const CONTACT_SERVICES = ['matrix', 'xmpp', 'email', 'irc', 'telegram', 'sip'];
 
 /** [contact] is a stored contact to edit, or null for a new one; [prefill] fills a new one (from the keypad, say). */
 function openContactEditor(contact = null, {back, prefill = {}} = {}) {
@@ -1229,7 +1229,7 @@ function openContactEditor(contact = null, {back, prefill = {}} = {}) {
   numberSet.append(element('legend', 'Phone numbers'), numbers, addNumber);
   const addressSet = element('fieldset', '', 'contact-set');
   addressSet.append(element('legend', 'Chat addresses'),
-    element('p', 'Matrix @name:server, XMPP or email name@server, IRC nickname (riley@irc.libera.chat for a network), or SIP name@provider. '
+    element('p', 'Matrix @name:server, XMPP or email name@server, IRC nickname (riley@irc.libera.chat for a network), Telegram @username or +number, or SIP name@provider. '
       + 'The service is picked from what you type; change it if it’s wrong.', 'hint'), addresses, addAddress);
   const save = element('button', editing ? 'Save changes' : 'Save contact', 'primary');
   const cancel = element('button', 'Cancel', 'quiet');
