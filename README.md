@@ -16,7 +16,7 @@ A free messaging app with no ads, no tracking, and no big company in the middle.
 
 <br>
 
-<a href="#android"><img src="docs/images/button-android.svg" height="56" alt="Install for Android"></a> <a href="#get-it"><img src="docs/images/button-desktop.svg" height="56" alt="Use it on any computer"></a>
+<a href="#android"><img src="docs/images/get-android.svg" height="56" alt="Get it for Android"></a> <a href="#windows"><img src="docs/images/get-windows.svg" height="56" alt="Get it for Windows"></a> <a href="#mac"><img src="docs/images/get-mac.svg" height="56" alt="Get it for Mac"></a><br><a href="#linux"><img src="docs/images/get-linux.svg" height="56" alt="Get it for Linux"></a> <a href="#iphone-and-ipad"><img src="docs/images/get-iphone.svg" height="56" alt="Use it on iPhone or iPad"></a> <a href="#self-hosting"><img src="docs/images/get-docker.svg" height="56" alt="Run it with Docker"></a>
 
 </div>
 
