@@ -154,9 +154,27 @@ def sums(text):
     return found
 
 
-def download(release, asset, get=fetch):
-    """The asset's bytes, only if they match the release's SHA-256 list."""
-    listed = sums(get(release["assets"]["SHA256SUMS.txt"], 200_000).decode("utf-8", "replace"))
+# The release's minisign public key (the Base64 line of minisign.pub, from scripts/make-signing-key). Once it's here,
+# updates install only when SHA256SUMS.txt carries a valid signature by it (SHA256SUMS.txt.minisig, sign-release.yml),
+# so a changed checksum list on GitHub isn't enough to change what installs. Empty: the SHA-256 list alone.
+RELEASE_KEY = ""
+
+
+def checked_sums(release, get=fetch, key=None):
+    """The release's SHA-256 list, after checking its signature when a release key is set."""
+    key = RELEASE_KEY if key is None else key
+    text = get(release["assets"]["SHA256SUMS.txt"], 200_000)
+    if key:
+        import fluid_crypto
+        signature = release["assets"].get("SHA256SUMS.txt.minisig")
+        if not signature or not fluid_crypto.minisign_verify(key, get(signature, 10_000).decode("utf-8", "replace"), text):
+            raise ValueError("This release's checksums aren't signed by FluidMessages, so nothing was changed.")
+    return sums(text.decode("utf-8", "replace"))
+
+
+def download(release, asset, get=fetch, key=None):
+    """The asset's bytes, only if they match the release's SHA-256 list (signed, once RELEASE_KEY is set)."""
+    listed = checked_sums(release, get, key)
     expected = listed.get(asset)
     if not expected:
         raise ValueError("The release doesn't list a checksum for %s, so nothing was changed." % asset)

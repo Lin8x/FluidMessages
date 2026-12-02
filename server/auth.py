@@ -36,6 +36,8 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
+import fluid_crypto
+
 REMEMBER_SECONDS = 30 * 86400
 SHORT_SECONDS = 12 * 3600
 MIN_PASSWORD, MAX_PASSWORD = 8, 1024
@@ -118,9 +120,11 @@ def _stream(key, nonce, length):
 
 
 class Sealer:
-    """Encrypts small server secrets with a random key in a private file (0600) in the data folder: HMAC-SHA256 in
-    counter mode, then an HMAC-SHA256 tag over the nonce and the encrypted bytes (encrypt-then-MAC). Standard
-    library only. Without the key file a sealed value can't be read, and a changed one is refused."""
+    """Encrypts small server secrets with a random key in a private file (0600) in the data folder, wrapped with
+    DPAPI on Windows. Version 2 boxes are AES-256-GCM-SIV from pyca/cryptography (fluid_crypto). Version 1 boxes,
+    from before, used HMAC-SHA256 in counter mode then an HMAC-SHA256 tag (encrypt-then-MAC); they're still read,
+    and sealed again as version 2 when next saved. Without the key file a sealed value can't be read, and a changed
+    one is refused."""
 
     def __init__(self, path):
         self.path = Path(path)
@@ -129,28 +133,43 @@ class Sealer:
     def key(self, make=True):
         with self.lock:
             try:
-                value = bytes.fromhex(self.path.read_text().strip())
+                stored = self.path.read_text()
+                value = fluid_crypto.unprotect_key(stored)
                 if len(value) == 32:
+                    # A key saved before Windows wrapping is wrapped now.
+                    if fluid_crypto.protect_key(value).startswith("dpapi:") and not stored.startswith("dpapi:"):
+                        self._write(value)
                     return value
             except (OSError, ValueError):
                 pass
             if not make:
                 return None
-            self.path.parent.mkdir(parents=True, exist_ok=True)
             value = os.urandom(32)
-            temporary = self.path.with_suffix(".tmp")
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(descriptor, "w") as output:
-                output.write(value.hex() + "\n")
-            os.replace(temporary, self.path)
+            self._write(value)
             return value
+
+    def _write(self, value):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w") as output:
+            output.write(fluid_crypto.protect_key(value) + "\n")
+        os.replace(temporary, self.path)
 
     @staticmethod
     def _keys(key):
         return (hmac.new(key, b"fluid-seal-encrypt", hashlib.sha256).digest(),
                 hmac.new(key, b"fluid-seal-mac", hashlib.sha256).digest())
 
+    AAD = b"FluidMessages Web sealed secret v2"
+
+    @staticmethod
+    def _aead_key(key):
+        return hmac.new(key, b"fluid-seal-aead", hashlib.sha256).digest()
+
     def seal(self, data):
+        if fluid_crypto.AVAILABLE:
+            return fluid_crypto.seal(self._aead_key(self.key()), data, self.AAD)
         encrypt, mac = self._keys(self.key())
         nonce = os.urandom(16)
         sealed = bytes(a ^ b for a, b in zip(data, _stream(encrypt, nonce, len(data))))
@@ -160,6 +179,8 @@ class Sealer:
         """The original bytes, or None when the key file is missing or the value was changed."""
         try:
             key = self.key(make=False)
+            if key is not None and isinstance(box, dict) and box.get("v") == 2:
+                return fluid_crypto.open_box(self._aead_key(key), box, self.AAD)
             if key is None or box.get("v") != 1:
                 return None
             nonce, sealed = bytes.fromhex(box["nonce"]), bytes.fromhex(box["data"])
@@ -184,20 +205,39 @@ def _digest(value):
 
 
 def hash_password(password):
+    """Argon2id (fluid_crypto.ARGON2) where pyca/cryptography has it, else scrypt at 128 MiB, else PBKDF2."""
     salt = os.urandom(16)
+    if fluid_crypto.Argon2id is not None:
+        settings = dict(fluid_crypto.ARGON2)
+        return {"scheme": "argon2id", **settings, "salt": salt.hex(), "hash": fluid_crypto.argon2_hash(password, salt, settings).hex()}
     if hasattr(hashlib, "scrypt"):
-        n, r, p = 2 ** 15, 8, 1
-        value = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=64 * 1024 * 1024, dklen=32)
+        n, r, p = 2 ** 17, 8, 1
+        value = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=256 * 1024 * 1024, dklen=32)
         return {"scheme": "scrypt", "n": n, "r": r, "p": p, "salt": salt.hex(), "hash": value.hex()}
     iterations = 600_000
     value = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
     return {"scheme": "pbkdf2-sha256", "iterations": iterations, "salt": salt.hex(), "hash": value.hex()}
 
 
+def password_current(stored):
+    """Whether a stored hash is in the form hash_password makes now; older ones are made again after a match."""
+    try:
+        if fluid_crypto.Argon2id is not None:
+            return stored["scheme"] == "argon2id" and all(int(stored[name]) >= value for name, value in fluid_crypto.ARGON2.items())
+        return stored["scheme"] == "scrypt" and int(stored["n"]) >= 2 ** 17
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def check_password(stored, password):
     try:
         salt, expected = bytes.fromhex(stored["salt"]), bytes.fromhex(stored["hash"])
-        if stored["scheme"] == "scrypt":
+        if stored["scheme"] == "argon2id":
+            if fluid_crypto.Argon2id is None or not fluid_crypto.argon2_usable(stored) or not 16 <= len(expected) <= 64:
+                return False
+            settings = {name: int(stored[name]) for name in ("m", "t", "p")}
+            value = fluid_crypto.argon2_hash(password, salt, settings, len(expected))
+        elif stored["scheme"] == "scrypt":
             n, r, p = int(stored["n"]), int(stored["r"]), int(stored["p"])
             if not (2 ** 10 <= n <= 2 ** 20 and 1 <= r <= 16 and 1 <= p <= 4):
                 return False
@@ -322,6 +362,8 @@ class Auth:
         stored = self._get(db, name)
         usable = isinstance(code, str) and 0 < len(code) <= MAX_CODE
         match = check_password(stored["hash"] if stored else self.dummy(), code if usable else "-")
+        if stored and usable and match and not password_current(stored["hash"]):
+            self._set(db, name, {**stored, "hash": hash_password(code)})
         return bool(stored) and usable and match
 
     def set_secret(self, db, name, code):
@@ -539,6 +581,8 @@ class Auth:
         usable = isinstance(password, str) and 0 < len(password) <= MAX_PASSWORD
         given = password if usable else "-"
         real = check_password(owner["password"], given) and usable
+        if real and not password_current(owner["password"]):
+            self._set(db, "owner", {**owner, "password": hash_password(password)})
         decoy = self.check_secret(db, "decoy", given)
         distress = self.check_secret(db, "distress", given)
         if not (real or decoy or distress):

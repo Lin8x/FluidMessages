@@ -418,7 +418,7 @@ object SecurityDialogs {
                     }
                     item {
                         Notice("$name needs FluidMessages, or an app that reads FluidMessages encryption, with the same key. " +
-                            "Everyone else sees scrambled text starting with FM1:. Messages can be up to 1,000 characters.")
+                            "Everyone else sees scrambled text starting with FM1: or FM2:. Messages can be up to 1,000 characters.")
                     }
                 }
                 problem?.let { item { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }

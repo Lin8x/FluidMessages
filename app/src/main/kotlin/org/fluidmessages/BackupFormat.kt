@@ -38,7 +38,7 @@ import org.tukaani.xz.XZOutputStream
  * header doesn't open. Plain, the compressed JSON is followed by SHA-256(header and payload) to catch damage.
  *
  * The same layout is written and read by FluidMessages Web (settings.js) and scripts/make-fmb-vectors.
- * Deriving the key takes about a second and 64 MiB, so callers run this off the main thread.
+ * Deriving the key takes a few seconds and 64 to 256 MiB, so callers run this off the main thread.
  */
 object BackupFormat {
     const val MAX = 64 * 1024 * 1024
@@ -80,7 +80,7 @@ object BackupFormat {
         }
     }
 
-    /** What the phone writes: xz, and Argon2id with 64 MiB, 3 passes, 1 lane when there's a password. */
+    /** The defaults: xz, and Argon2id with 64 MiB, 3 passes, 1 lane. The phone asks for more memory when it has it (Backup.java). */
     data class Choice(val compression: Compression = Compression.XZ, val key: Key = Key.ARGON2ID)
 
     /** A new FMB2 file holding [json]. An empty [password] makes a plain file with a SHA-256 check at the end. */

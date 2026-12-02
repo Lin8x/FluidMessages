@@ -39,16 +39,24 @@ import org.json.JSONObject;
  * Privacy on the phone itself.
  *
  * <p>Stored messages and secrets are sealed with a data key that only this install's Android Keystore can
- * unwrap. Hidden chats live in a separate vault: anything moved there is encrypted to a vault public key, so
+ * unwrap (in the phone's StrongBox security chip when it has one). {@code e2:} values are XChaCha20-Poly1305 (Seal.kt);
+ * {@code e1:} values from older versions are AES-256-GCM under an older data key, still read, and sealed again as
+ * {@code e2:} the next time they're saved. Hidden chats live in a separate vault: anything moved there is encrypted to a vault public key, so
  * new hidden messages can be stored while the vault is closed, but only the vault code opens them again.
  * Chats and protocols can also carry their own codes, checked against a slow salted hash.
  */
 final class Privacy {
     private static final String WRAP_KEY = "fluid-at-rest";
+    private static final String WRAP_KEY_2 = "fluid-at-rest-2";
     private static final String SEALED = "e1:";
+    private static final String SEALED_2 = "e2:";
+    private static final byte[] AT_REST = "FluidMessages at rest e2".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] VAULT = "FluidMessages private folder v2".getBytes(StandardCharsets.US_ASCII);
+    /** PBKDF2 rounds for passcodes saved before Argon2id; read only, and saved again as Argon2id when they match. */
     private static final int ITERATIONS = 120_000;
     private static final SecureRandom random = new SecureRandom();
     private static SecretKey dataKey;
+    private static byte[] dataKey2;
     private static PrivateKey vaultKey;
     /** Chats and protocols opened with their code since the app last went to the background. */
     private static final Set<String> opened = Collections.synchronizedSet(new HashSet<>());
@@ -88,20 +96,70 @@ final class Privacy {
         return dataKey;
     }
 
-    static boolean sealed(String value) { return value != null && value.startsWith(SEALED); }
+    /** The keystore key that wraps the e2 data key: in StrongBox when the phone has one, else the phone's secure area. */
+    private static SecretKey wrapKey2() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.getKey(WRAP_KEY_2, null) instanceof SecretKey existing) return existing;
+        for (boolean strongBox : new boolean[]{true, false}) {
+            try {
+                var generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                generator.init(new KeyGenParameterSpec.Builder(WRAP_KEY_2, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256).setIsStrongBoxBacked(strongBox).build());
+                return generator.generateKey();
+            } catch (java.security.ProviderException noStrongBox) { // StrongBoxUnavailableException, or a phone that refuses it
+                if (!strongBox) throw noStrongBox;
+            }
+        }
+        throw new IllegalStateException("No keystore");
+    }
+
+    /** The e2 data key: 32 random bytes, stored only wrapped by [wrapKey2]. Kept in memory so a full inbox opens quickly. */
+    private static synchronized byte[] dataKey2(SharedPreferences prefs) throws Exception {
+        if (dataKey2 != null) return dataKey2;
+        SecretKey wrap = wrapKey2();
+        String wrapped = prefs.getString("atRestKey2", "");
+        if (!wrapped.isEmpty()) {
+            byte[] blob = Base64.decode(wrapped, Base64.NO_WRAP);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, wrap, new GCMParameterSpec(128, blob, 0, 12));
+            cipher.updateAAD(AT_REST);
+            dataKey2 = cipher.doFinal(blob, 12, blob.length - 12);
+            return dataKey2;
+        }
+        byte[] raw = Seal.randomBytes(Seal.KEY);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, wrap);
+        cipher.updateAAD(AT_REST);
+        prefs.edit().putString("atRestKey2", Base64.encodeToString(concat(cipher.getIV(), cipher.doFinal(raw)), Base64.NO_WRAP)).commit();
+        dataKey2 = raw;
+        return dataKey2;
+    }
+
+    static boolean sealed(String value) { return value != null && (value.startsWith(SEALED_2) || value.startsWith(SEALED)); }
 
     static String seal(SharedPreferences prefs, String value) {
-        try { return SEALED + Base64.encodeToString(aesSeal(dataKey(prefs), value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP); }
+        try { return SEALED_2 + Base64.encodeToString(Seal.seal(dataKey2(prefs), value.getBytes(StandardCharsets.UTF_8), AT_REST), Base64.NO_WRAP); }
         catch (Exception error) { throw new IllegalStateException("Could not encrypt stored data", error); }
     }
 
-    /** Opens a sealed value; values written before encryption was added pass through unchanged. */
+    /** Opens a sealed value (e2, or e1 from older versions); values written before encryption was added pass through unchanged. */
     static String open(SharedPreferences prefs, String value) {
-        if (!sealed(value)) return value;
+        if (value == null) return null;
         try {
-            return new String(aesOpen(dataKey(prefs), Base64.decode(value.substring(SEALED.length()), Base64.NO_WRAP)), StandardCharsets.UTF_8);
+            if (value.startsWith(SEALED_2)) {
+                return new String(Seal.open(dataKey2(prefs), Base64.decode(value.substring(SEALED_2.length()), Base64.NO_WRAP), AT_REST), StandardCharsets.UTF_8);
+            }
+            if (value.startsWith(SEALED)) {
+                return new String(aesOpen(dataKey(prefs), Base64.decode(value.substring(SEALED.length()), Base64.NO_WRAP)), StandardCharsets.UTF_8);
+            }
+            return value;
         } catch (Exception error) { throw new IllegalStateException("Could not decrypt stored data", error); }
     }
+
+    /** Whether a sealed value is in an older form, to seal again in the current one. */
+    static boolean oldSeal(String value) { return value != null && value.startsWith(SEALED); }
 
     static String token(SharedPreferences prefs) {
         String value = prefs.getString("token", "");
@@ -110,8 +168,16 @@ final class Privacy {
 
     /** Seals secrets saved by versions that stored them in the clear. */
     static void migrate(SharedPreferences prefs) {
-        String token = prefs.getString("token", "");
-        if (token != null && !token.isEmpty() && !sealed(token)) prefs.edit().putString("token", seal(prefs, token)).apply();
+        // Secrets saved in the clear, or sealed the older way, are sealed again in the current form.
+        var edit = prefs.edit();
+        boolean changed = false;
+        for (String key : List.of("token", "smsKey.default", "smsKey.chats", "decoy.allowed", "hidden.addresses", "hidden.protocols", "decoys")) {
+            String value = prefs.getString(key, "");
+            if (value == null || value.isEmpty() || (sealed(value) && !oldSeal(value))) continue;
+            if (!key.equals("token") && !sealed(value)) continue;
+            try { edit.putString(key, seal(prefs, open(prefs, value))); changed = true; } catch (RuntimeException unreadable) { /* left as it was */ }
+        }
+        if (changed) edit.apply();
     }
 
     // Hidden chats
@@ -136,27 +202,48 @@ final class Privacy {
             publicKey = Base64.encodeToString(pair.getPublic().getEncoded(), Base64.NO_WRAP);
         }
         byte[] salt = randomBytes(16);
-        byte[] sealedKey = aesSeal(stretch(code, salt), privateKey.getEncoded());
+        byte[] key = Seal.argon2id(code, salt, Seal.Stretch.CODE);
+        byte[] privateBytes = privateKey.getEncoded();
+        byte[] sealedKey;
+        try { sealedKey = Seal.seal(key, privateBytes, VAULT); } finally { java.util.Arrays.fill(key, (byte) 0); java.util.Arrays.fill(privateBytes, (byte) 0); }
         prefs.edit().putString("vault.public", publicKey).putString("vault.salt", b64(salt))
-            .putString("vault.private", b64(sealedKey)).commit();
+            .putString("vault.kdf", "a2$" + Seal.Stretch.CODE).putString("vault.private", b64(sealedKey)).commit();
         vaultKey = privateKey;
+    }
+
+    /** The private folder's key, opened with its passcode: Argon2id and XChaCha20-Poly1305, or PBKDF2 and AES-GCM before. */
+    private static byte[] openVaultKey(SharedPreferences prefs, String code) throws Exception {
+        byte[] salt = unb64(prefs.getString("vault.salt", ""));
+        byte[] sealedKey = unb64(prefs.getString("vault.private", ""));
+        String kdf = prefs.getString("vault.kdf", "");
+        if (kdf.isEmpty()) return aesOpen(stretch(code, salt), sealedKey);
+        if (!kdf.startsWith("a2$")) throw new IllegalStateException("Made by a newer version");
+        var settings = Seal.Stretch.parse(kdf.substring(3));
+        if (settings == null) throw new IllegalStateException("Damaged");
+        byte[] key = Seal.argon2id(code, salt, settings);
+        try { return Seal.open(key, sealedKey, VAULT); } finally { java.util.Arrays.fill(key, (byte) 0); }
     }
 
     /** Tries a code against the vault. Codes shorter than four characters are never checked. */
     static synchronized boolean openVault(SharedPreferences prefs, String code) {
         if (!vaultExists(prefs) || code == null || code.length() < 4) return false;
         try {
-            byte[] raw = aesOpen(stretch(code, unb64(prefs.getString("vault.salt", ""))), unb64(prefs.getString("vault.private", "")));
+            byte[] raw = openVaultKey(prefs, code);
             vaultKey = KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(raw));
-            return true;
+            java.util.Arrays.fill(raw, (byte) 0);
         } catch (Exception wrongCode) { return false; }
+        // A folder locked the older way is locked again with Argon2id now that the passcode is known.
+        if (!prefs.getString("vault.kdf", "").equals("a2$" + Seal.Stretch.CODE)) {
+            try { setVaultCode(prefs, code); } catch (Exception keepOld) { /* still opens the old way */ }
+        }
+        return true;
     }
 
     /** Whether this is the private folder passcode, without opening or closing anything. */
     static boolean checkVaultCode(SharedPreferences prefs, String code) {
         if (!vaultExists(prefs) || code == null || code.length() < 4) return false;
         try {
-            aesOpen(stretch(code, unb64(prefs.getString("vault.salt", ""))), unb64(prefs.getString("vault.private", "")));
+            java.util.Arrays.fill(openVaultKey(prefs, code), (byte) 0);
             return true;
         } catch (Exception wrongCode) { return false; }
     }
@@ -226,7 +313,7 @@ final class Privacy {
     /** Removes the vault after its hidden chats have been restored. */
     static synchronized void removeVault(SharedPreferences prefs) {
         disableDeviceUnlock(prefs);
-        prefs.edit().remove("vault.public").remove("vault.salt").remove("vault.private").remove("hidden.addresses")
+        prefs.edit().remove("vault.public").remove("vault.salt").remove("vault.kdf").remove("vault.private").remove("hidden.addresses")
             .remove("hidden.protocols").remove("vault.inSettings").apply();
         vaultKey = null;
     }
@@ -379,20 +466,26 @@ final class Privacy {
             opened.remove(scope);
             return;
         }
-        byte[] salt = randomBytes(16);
-        prefs.edit().putString("code." + scope, b64(salt) + "." + b64(stretch(code, salt).getEncoded()))
-            .remove(SCREEN_LOCK + scope).apply();
+        prefs.edit().putString("code." + scope, Seal.hashCode(code)).remove(SCREEN_LOCK + scope).apply();
         opened.add(scope);
     }
 
+    /** Checks a chat, kind, or erase passcode. One saved the older way (PBKDF2) is saved again with Argon2id when it matches. */
     static boolean checkCode(SharedPreferences prefs, String scope, String code) {
-        String[] stored = prefs.getString("code." + scope, "").split("\\.", 2);
-        if (stored.length != 2 || code == null) return false;
-        try {
-            boolean match = MessageDigest.isEqual(stretch(code, unb64(stored[0])).getEncoded(), unb64(stored[1]));
-            if (match) opened.add(scope);
-            return match;
-        } catch (Exception error) { return false; }
+        String stored = prefs.getString("code." + scope, "");
+        if (stored.isEmpty() || code == null) return false;
+        boolean match;
+        if (stored.startsWith("a2$")) match = Seal.checkCode(stored, code);
+        else {
+            String[] parts = stored.split("\\.", 2);
+            if (parts.length != 2) return false;
+            try { match = MessageDigest.isEqual(stretch(code, unb64(parts[0])).getEncoded(), unb64(parts[1])); }
+            catch (Exception error) { return false; }
+        }
+        if (!match) return false;
+        if (!Seal.currentCode(stored)) prefs.edit().putString("code." + scope, Seal.hashCode(code)).apply();
+        opened.add(scope);
+        return true;
     }
 
     /** The codes a conversation still needs before it opens: its own, then its protocol's. */

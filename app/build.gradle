@@ -10,8 +10,8 @@ android {
         applicationId 'org.fluidmessages'
         minSdk 33
         targetSdk 35
-        versionCode 73
-        versionName '0.58.1'
+        versionCode 74
+        versionName '0.59.0'
         // F-Droid builds (./gradlew assembleRelease -Pfdroid=true) leave updates to F-Droid: no update checks or downloads.
         buildConfigField 'boolean', 'FDROID', String.valueOf(project.findProperty('fdroid') == 'true')
         // App store builds (./gradlew bundleRelease -Pstore=true, and F-Droid's) leave updates to the store too.
@@ -110,6 +110,9 @@ dependencies {
     // Backups (BackupFormat.kt): xz compression from XZ for Java (0BSD, about 150 KB of APK). Their Argon2id key comes from
     // the Bouncy Castle above; no other crypto library.
     implementation 'org.tukaani:xz:1.10'
+    // Stored data, lock codes, and FM2 texts (Seal.kt): XChaCha20-Poly1305 from Google's Tink (Apache-2.0), pure Java,
+    // so the same code runs in the JVM tests. Nothing is written by hand; the Argon2id key comes from Bouncy Castle above.
+    implementation 'com.google.crypto.tink:tink-android:1.24.0'
     // Backups to file servers: SFTP (JSch) and FTP/FTPS (Apache Commons Net). WebDAV uses Android's own HTTPS.
     implementation 'com.github.mwiede:jsch:2.28.8'
     implementation 'commons-net:commons-net:3.13.0'

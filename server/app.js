@@ -838,7 +838,7 @@ function showMessages(preserve = false) {
     else bubble.textContent = message.body;
     // "/me waves" as "* maya waves", and a mark on messages that mention you (chat-commands.js).
     if (!quoted && !forwarded && typeof chatActionText === 'function') chatActionText(message, bubble, row);
-    if (/^FM1:/.test(message.body || '')) {
+    if (/^FM[12]:/.test(message.body || '')) {
       // FluidMessages encryption: only phones with the shared key can read it.
       bubble.textContent = '🔒 Encrypted with FluidMessages. Read it on your phone.';
       bubble.classList.add('sealed');
@@ -848,7 +848,7 @@ function showMessages(preserve = false) {
       || (typeof meetingCard === 'function' && meetingCard(message, bubble));
     if (!carded && typeof richCard === 'function') richCard(message, bubble, history);
     // Only messages sent with an effect; each plays once, and screen effects take turns (cards.js).
-    if (typeof messageEffect === 'function' && /\(sent with /.test(message.body || '') && !/^FM1:/.test(message.body)) {
+    if (typeof messageEffect === 'function' && /\(sent with /.test(message.body || '') && !/^FM[12]:/.test(message.body)) {
       const recent = position >= history.length - 3;
       setTimeout(() => messageEffect(message, bubble, recent));
     }
@@ -1097,7 +1097,7 @@ function threadButton(key, messages, showTags) {
   if (hint) (copy.querySelector('.tags') || copy).append(element('span', 'from ' + hint, 'account-hint'));
   const meetingLine = (typeof meetingPreview === 'function' ? meetingPreview(message.body || '') : null)
     || (typeof cardPreview === 'function' ? cardPreview(message.body || '') : null);
-  copy.append(element('small', /^FM1:/.test(message.body || '') ? '🔒 Encrypted with FluidMessages' : meetingLine || message.body));
+  copy.append(element('small', /^FM[12]:/.test(message.body || '') ? '🔒 Encrypted with FluidMessages' : meetingLine || message.body));
   const time = timeOf(message);
   // Photos where one is known, like the sample contacts' (people.js), otherwise tinted initials.
   const face = setAvatar(element('span', '', 'avatar'), threadTitle(key));

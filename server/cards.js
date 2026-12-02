@@ -819,7 +819,7 @@ function richCard(message, bubble, history) {
   const spot = !/^FM\d:/.test(body) && findMapLink(body);
   if (spot) { bubble.append(locationCard(spot, false)); return false; }
   const link = previewableLink(body);
-  if (link && !/^FM1:/.test(body) && prefs.linkPreviews) {
+  if (link && !/^FM[12]:/.test(body) && prefs.linkPreviews) {
     if (linkLoads(message)) linkPreview(link, bubble);
     else bubble.append(tapToLoad(TAP_PREVIEW, message, () => linkPreview(link, bubble)));
   }

@@ -687,11 +687,12 @@ function linksPrivacySection() {
 // Storage and devices → Backups: the phone's .fmb format (BackupFormat.kt). A web backup holds this server's
 // conversation settings (pinned, archived, blocked, muted, exact times) and internet messages, always with a password.
 // Written as FMB2: gzip (browsers can't write xz), AES-256-GCM over it with the header as associated data, and an
-// Argon2id key (64 MiB, 3 passes, 1 lane) from the vendored hash-wasm, or PBKDF2 (600 000 rounds) without WebAssembly.
+// Argon2id key (256 MiB, 3 passes, 1 lane, or 64 MiB where the browser can't spare that) from the vendored hash-wasm, or PBKDF2 (600 000 rounds) without WebAssembly.
 // Read: FMB1, and FMB2 with gzip or xz (the vendored xz-decompress), PBKDF2 or Argon2id, encrypted or plain.
 
 const FMB_MAX = 64 * 1024 * 1024;
-const FMB_ARGON2 = {memory: 65536, time: 3, parallel: 1};
+const FMB_ARGON2 = {memory: 262144, time: 3, parallel: 1};
+const FMB_ARGON2_SMALL = {memory: 65536, time: 3, parallel: 1};
 // Readers refuse more than this, so a crafted file can't use up the browser's memory or time.
 const FMB_LIMITS = {memory: 1024 * 1024, time: 20, parallel: 8, rounds: 10000000};
 const FMB_WORDS = {
@@ -755,7 +756,14 @@ async function fmbWrite(archive, password, choice = {}) {
   if (choice.kdf !== 'pbkdf2') {
     try {
       kdf = {kind: 2, ...FMB_ARGON2, ...choice};
-      key = await fmbKey(password, salt, ['encrypt'], kdf);
+      try {
+        key = await fmbKey(password, salt, ['encrypt'], kdf);
+      } catch (error) {
+        // A phone browser that can't give 256 MiB to WebAssembly uses 64 MiB; the header says which.
+        if (/HTTPS/.test(error.message) || choice.memory) throw error;
+        kdf = {kind: 2, ...FMB_ARGON2_SMALL};
+        key = await fmbKey(password, salt, ['encrypt'], kdf);
+      }
     } catch (error) {
       if (/HTTPS/.test(error.message)) throw error;
       // No WebAssembly here (or it's blocked): PBKDF2, which every reader opens too.
@@ -910,7 +918,7 @@ function backupExportSection() {
   status.setAttribute('role', 'status');
   const save = element('button', 'Save backup', 'primary');
   form.append(Object.assign(element('input', ''), {type: 'text', name: 'username', autocomplete: 'username', value: 'FluidMessages backup', hidden: true}),
-    what, field('Backup password', password, 'At least 8 characters. You need it to restore; it can’t be recovered.'), field('Type it again', again), save, status);
+    what, field('Backup password', password, 'At least 8 characters. You need it to restore; it can’t be recovered.'), ...(typeof strengthMeter === 'function' ? [strengthMeter(password)] : []), field('Type it again', again), save, status);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (password.value !== again.value) { status.textContent = 'The two passwords don’t match.'; return; }

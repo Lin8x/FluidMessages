@@ -155,7 +155,7 @@ def main():
               f"Without WebAssembly an Argon2id backup gave {results['noWasmArgon2']}")
 
         # What the web wrote: its own reader opens it, a wrong password doesn't, and so does the Python reference.
-        layouts = {"web-default.fmb": (ref.ARGON2ID, 65536, 3, 1), "web-argon2id-small.fmb": (ref.ARGON2ID, 256, 2, 1),
+        layouts = {"web-default.fmb": (ref.ARGON2ID, 262144, 3, 1), "web-argon2id-small.fmb": (ref.ARGON2ID, 256, 2, 1),
                    "web-pbkdf2.fmb": (ref.PBKDF2, 600000, 0, 0), "web-no-wasm.fmb": (ref.PBKDF2, 600000, 0, 0)}
         for name, (kdf, memory, time, parallel) in layouts.items():
             data = (out / name).read_bytes()

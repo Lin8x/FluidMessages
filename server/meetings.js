@@ -343,7 +343,7 @@ function meetingCard(message, bubble) {
 /** "Join meeting · Zoom" under an everyday message that has a Zoom, Google Meet, Teams, or Jitsi link in it. */
 function meetingChip(message, bubble) {
   const body = message.body || '';
-  if (!body.includes('https://') || /^FM1:/.test(body)) return false;
+  if (!body.includes('https://') || /^FM[12]:/.test(body)) return false;
   const found = findMeetingLink(body, myMeetings().jitsiServer);
   if (!found) return false;
   const chip = meetingAnchor('Join meeting · ' + meetingService(found.service).label, found.link, 'meeting-chip');

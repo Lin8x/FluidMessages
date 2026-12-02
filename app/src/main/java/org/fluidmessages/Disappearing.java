@@ -253,7 +253,7 @@ final class Disappearing {
      */
     static void track(Context context, JSONObject row) {
         try {
-            if (row.optString("body").startsWith(SmsCrypto.PREFIX)) wakeBy(context, System.currentTimeMillis() + 1000);
+            if (SmsCrypto.scrambled(row.optString("body"))) wakeBy(context, System.currentTimeMillis() + 1000);
             else wakeBy(context, expiry(prefs(context), row, row.optString("address")));
         } catch (Exception ignored) {}
     }

@@ -18,7 +18,7 @@ PY
 if [[ ! -d .venv ]]; then python3 -m venv .venv; fi
 # The same optional libraries the Docker image and desktop apps include: XMPP, OMEMO encryption, Matrix, and Telegram.
 .venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q "slixmpp==1.17.0" "aiohttp>=3.10" "omemo==2.1.0" "doubleratchet==1.3.0" "x3dh==1.3.0" "xeddsa==1.2.0" \
+.venv/bin/pip install -q "slixmpp==1.17.0" "aiohttp>=3.10" "cryptography>=44" "omemo==2.1.0" "doubleratchet==1.3.0" "x3dh==1.3.0" "xeddsa==1.2.0" \
   "matrix-nio[e2e]==0.26.0" "telethon==1.46.0" || echo "setup: some optional libraries didn't install; their features are skipped in tests." >&2
 echo "Server: ready. Start it with ./scripts/dev.sh"
 if ((SERVER_ONLY)); then exit 0; fi

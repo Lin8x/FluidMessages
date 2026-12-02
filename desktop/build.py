@@ -41,7 +41,7 @@ def pyinstaller(work, system):
                "--add-data", data, "--paths", str(ROOT / "server")]
     for module in SERVER_MODULES:
         command += ["--hidden-import", module]
-    for optional in ("slixmpp", "aiohttp", "nio", "omemo", "doubleratchet", "x3dh", "xeddsa", "telethon"):
+    for optional in ("cryptography", "slixmpp", "aiohttp", "nio", "omemo", "doubleratchet", "x3dh", "xeddsa", "telethon"):
         try:
             __import__(optional)
             command += ["--collect-all", optional]

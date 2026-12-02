@@ -21,6 +21,7 @@ Anything that could let someone read, change, or delete messages they shouldn't;
 - **Regular texts** are stored by Android, like in any texting app. FluidMessages locks chat-service messages, picture messages, and saved accounts and passwords on the phone, but not Android's own text storage.
 - **Locked texts between two FluidMessages users** use a secret code that both people type in. There is no automatic key swap or safety-number check yet.
 - **Linking a computer** copies your texts to the computer you run FluidMessages Web on, where they are stored readable by that computer.
+- **Encryption**: [How FluidMessages encrypts](docs/encryption.md) lists every format, algorithm, and setting.
 - **Downloads** come from GitHub Releases. The Android app checks that updates are signed with the same key before installing them. The Windows and Mac apps aren't code-signed yet. [Check your download](docs/verify.md) shows the official signing key and how to compare SHA-256 sums.
 
 See [docs/privacy.md](docs/privacy.md) for what the app sends and where.

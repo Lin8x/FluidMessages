@@ -2275,23 +2275,46 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         });
     }
 
+    /** Passcodes typed into search are checked here, one at a time and only the newest, so search never waits on them. */
+    private final java.util.concurrent.ExecutorService passcodeWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile String passcodeLatest = "";
+    private volatile String passcodeTried = "";
+
+    /**
+     * Typing the hidden-chats code into search opens them until the app leaves the screen; the emergency erase code
+     * erases. Each check is a deliberately slow Argon2id hash, so it runs beside the search, skipping keystrokes
+     * that a newer one has already replaced.
+     */
+    private void probeSearchPasscode(String typed) {
+        if (typed.length() < 4 || typed.equals(passcodeTried)) return;
+        boolean vault = !Privacy.vaultOpen() && Privacy.vaultExists(prefs);
+        boolean erase = typed.length() >= 6 && Privacy.hasCode(prefs, DISTRESS);
+        if (!vault && !erase) return;
+        passcodeLatest = typed;
+        passcodeWorker.execute(() -> {
+            if (!typed.equals(passcodeLatest)) return;
+            passcodeTried = typed;
+            if (erase && distress(typed)) return;
+            if (vault && !Privacy.vaultOpen() && Privacy.openVault(prefs, typed)) {
+                // Typed again after the folder closes, the same passcode opens it again.
+                passcodeTried = "";
+                invalidateRows();
+                // The passcode also ends decoy mode.
+                Privacy.setDecoyMode(prefs, false);
+                runOnUiThread(() -> {
+                    filter = "";
+                    folder = HIDDEN_FOLDER;
+                    toast("The private folder is open until you leave the app");
+                    inbox();
+                });
+            }
+        });
+    }
+
     private void buildInbox(InboxScreen target, int version, MessageSearch query, String selectedFolder, int contactRevision,
                             String typed) {
             try {
-                // Typing the hidden-chats code into search opens them until the app leaves the screen.
-                if (typed.length() >= 6 && distress(typed)) return;
-                if (!Privacy.vaultOpen() && typed.length() >= 4 && Privacy.vaultExists(prefs) && Privacy.openVault(prefs, typed)) {
-                    invalidateRows();
-                    // The passcode also ends decoy mode.
-                    Privacy.setDecoyMode(prefs, false);
-                    runOnUiThread(() -> {
-                        filter = "";
-                        folder = HIDDEN_FOLDER;
-                        toast("The private folder is open until you leave the app");
-                        inbox();
-                    });
-                    return;
-                }
+                probeSearchPasscode(typed);
                 var data = messageRows();
                 Set<String> pinned = list("pinned"), archived = list("archived"), blocked = list("blocked"), muted = Mutes.mutedAddresses(prefs);
                 // Running mutes, for each row's bell-with-a-slash mark (Mutes); read once for the whole list.

@@ -80,7 +80,7 @@ final class ProtocolStore extends SQLiteOpenHelper {
     private long hiddenExpiry(JSONObject message) {
         try {
             var row = message;
-            if (message.optString("body").startsWith(SmsCrypto.PREFIX)) {
+            if (SmsCrypto.scrambled(message.optString("body"))) {
                 row = new JSONObject(message.toString());
                 SmsCrypto.reveal(prefs(), row);
             }

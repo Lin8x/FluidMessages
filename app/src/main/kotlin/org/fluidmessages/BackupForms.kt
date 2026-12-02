@@ -173,6 +173,7 @@ private fun BackupForm(mode: BackupFormMode, smsAllowed: Boolean, defaults: Back
                             else -> "Backup password"
                         }) },
                     )
+                    if (!importing && encrypted && password.isNotEmpty()) PasswordMeter(password)
                     if (encrypted && defaults.savedPassword) Text("Leave blank to keep your saved password.",
                         color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     if (scheduled) BackupToggle("Require unmetered network", wifi) { wifi = it }

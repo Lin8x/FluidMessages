@@ -12,6 +12,7 @@ BuildArch:      noarch
 BuildRequires:  desktop-file-utils
 Requires:       python3
 Requires:       python3-aiohttp
+Requires:       python3-cryptography
 Requires:       openssl
 Requires:       xdg-utils
 Recommends:     python3-slixmpp

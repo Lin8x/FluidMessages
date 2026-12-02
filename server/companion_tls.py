@@ -95,7 +95,7 @@ class TlsServer(ThreadingHTTPServer):
 
     def __init__(self, address, handler, cert, key):
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        self.context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.context.minimum_version = ssl.TLSVersion.TLSv1_3
         self.context.load_cert_chain(str(cert), str(key))
         super().__init__(address, handler)
 

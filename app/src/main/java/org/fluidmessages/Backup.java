@@ -79,8 +79,12 @@ final class Backup {
         if (options.has(BackupCategory.APPEARANCE) || options.has(BackupCategory.EFFECTS)) object.put("theme", theme);
         if (options.has(BackupCategory.CHAT_SETTINGS) || options.has(BackupCategory.CHAT_THEMES)) object.put("settings", settings);
         byte[] json = object.toString().getBytes(StandardCharsets.UTF_8);
-        // FMB2 (BackupFormat): xz, and with a password AES-256-GCM under an Argon2id key. Callers are off the main thread.
-        byte[] file = BackupFormat.encode(json, password);
+        // FMB2 (BackupFormat): xz, and with a password AES-256-GCM under an Argon2id key using as much memory as the app
+        // may (up to 256 MiB; the settings are in the file's header). Callers are off the main thread.
+        var stretch = Seal.Stretch.forBackups(Runtime.getRuntime().maxMemory());
+        var choice = new BackupFormat.Choice(BackupFormat.Compression.XZ,
+            new BackupFormat.Key(BackupFormat.Key.ARGON2ID_KIND, stretch.getMemory(), stretch.getTime(), stretch.getParallel()));
+        byte[] file = BackupFormat.encode(json, password, choice);
         try (var stream = "file".equals(uri.getScheme()) ? new FileOutputStream(uri.getPath())
                 : context.getContentResolver().openOutputStream(uri, "wt")) {
             if (stream == null) throw new IOException("Unable to write the backup");

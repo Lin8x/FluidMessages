@@ -636,8 +636,9 @@ function passwordForm(changing, done) {
   const save = element('button', changing ? 'Change password' : 'Save password', 'primary');
   form.append(Object.assign(element('input', ''), {type: 'text', name: 'username', autocomplete: 'username', value: 'FluidMessages Web', hidden: true}));
   if (changing) form.append(field('Current password', current));
-  form.append(field(changing ? 'New password' : 'Password', next, 'At least 8 characters. A few words together is easy to remember and hard to guess.'),
-    field('Type it again', again), status, save);
+  form.append(field(changing ? 'New password' : 'Password', next, 'At least 8 characters. A few words together is easy to remember and hard to guess.'));
+  if (typeof strengthMeter === 'function') form.append(strengthMeter(next));
+  form.append(field('Type it again', again), status, save);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (next.value !== again.value) { status.textContent = 'The two passwords don’t match.'; return; }

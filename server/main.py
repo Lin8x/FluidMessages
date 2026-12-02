@@ -53,7 +53,7 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/reactions.js": ("reactions.js", "text/javascript"),
          "/style.css": ("style.css", "text/css"), "/icon.webp": ("icon.webp", "image/webp"),
          "/companion.js": ("companion.js", "text/javascript"), "/call.js": ("shared/call.js", "text/javascript"),
-         "/cards.js": ("cards.js", "text/javascript"), "/map-links.js": ("map-links.js", "text/javascript"), "/chess.js": ("shared/chess.js", "text/javascript"),
+         "/cards.js": ("cards.js", "text/javascript"), "/map-links.js": ("map-links.js", "text/javascript"), "/strength.js": ("strength.js", "text/javascript"), "/chess.js": ("shared/chess.js", "text/javascript"),
          "/welcome.js": ("welcome.js", "text/javascript"), "/link-cleaner.js": ("link-cleaner.js", "text/javascript"),
          "/disguise-icons.js": ("disguise-icons.js", "text/javascript"), "/disguise.js": ("disguise.js", "text/javascript"),
          "/qr.js": ("qr.js", "text/javascript"), "/two-step.js": ("two-step.js", "text/javascript"),

@@ -52,7 +52,7 @@ function notificationFor(message, {test = false} = {}) {
   const sealed = !test && typeof chatLocked === 'function' && chatLocked(key);
   let words = '';
   if (sealed || !notifyPreview()) words = 'New message';
-  else if (/^FM1:/.test(message.body || '')) words = 'Encrypted message';
+  else if (/^FM[12]:/.test(message.body || '')) words = 'Encrypted message';
   else {
     const body = message.body || '';
     words = (typeof meetingPreview === 'function' ? meetingPreview(body) : null) || (typeof cardPreview === 'function' ? cardPreview(body) : null)

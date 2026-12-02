@@ -126,7 +126,7 @@ public final class SmsDelivery extends BroadcastReceiver {
                 if (contact != null) name = contact.name();
             } catch (RuntimeException ignored) {}
             // A text locked with a secret code both people typed shows its words when this phone has the code.
-            if (text.startsWith(SmsCrypto.PREFIX)) {
+            if (SmsCrypto.scrambled(text)) {
                 SmsCrypto.Opened opened = null;
                 try { opened = SmsCrypto.open(preferences, text, java.util.List.of(address)); } catch (RuntimeException ignored) {}
                 text = opened == null ? NotificationContent.LOCKED_TEXT : opened.text();

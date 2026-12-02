@@ -3011,7 +3011,7 @@ def sign_in_test():
         check(call("/api/inbox", cookie=cookie)[0] == 200, "The session cookie didn't open the inbox")
         with closing(sqlite3.connect(request.directory / "demo.sqlite")) as db:
             stored = json.dumps(db.execute("SELECT * FROM auth_state").fetchall() + db.execute("SELECT * FROM auth_sessions").fetchall())
-        check(password not in stored and cookie.split("=", 1)[1] not in stored and "scrypt" in stored,
+        check(password not in stored and cookie.split("=", 1)[1] not in stored and "argon2id" in stored,
               "The password and session must only be stored as hashes")
 
         change = {"follow_phone": False, "web_appearance": {"theme": "ember", "mode": "dark", "radius": 99,
@@ -3766,7 +3766,7 @@ def web_privacy_test():
         check(call("/api/auth/password", {"current": password, "password": distress}, cookie=real)[0] == 400,
               "The password could be changed to the emergency passcode")
         saved = stored()
-        check(all(value not in saved for value in (password, decoy, code, distress)) and saved.count("scrypt") >= 4,
+        check(all(value not in saved for value in (password, decoy, code, distress)) and saved.count("argon2id") >= 4,
               "A password or passcode is stored in the clear")
 
         # Wrong codes count toward the sign-in rate limit, from one address.
@@ -7387,6 +7387,139 @@ console.log(wrong.join('\n'));
     print("PASS  map links from any maps app open in any other, on the phone and the web")
 
 
+def encryption_test():
+    """Phase 1 of stronger encryption on the server: sealed secrets are AES-256-GCM-SIV and name their algorithm,
+    old HMAC boxes still open, passwords are Argon2id at 256 MiB and older hashes are made again after a match,
+    the phone link only speaks TLS 1.3, and a pinned release key makes updates need a valid minisign signature."""
+    sys.path.insert(0, str(ROOT / "server"))
+    import base64
+    import hashlib
+    import http.server
+    import sqlite3
+    import ssl
+    import auth
+    import companion_tls
+    import fluid_crypto
+    import updates
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
+
+    check(fluid_crypto.AVAILABLE and fluid_crypto.ALGORITHM == "aes-256-gcm-siv" and fluid_crypto.Argon2id is not None,
+          "pyca/cryptography with OpenSSL 3.2 or newer should give AES-256-GCM-SIV and Argon2id here")
+    # RFC 8452, appendix C.2: AES-256-GCM-SIV with an empty message.
+    check(AESGCMSIV(bytes([1]) + bytes(31)).encrypt(bytes([3]) + bytes(11), b"", None).hex() == "07f5f4169bbf55a8400cd47ea6fd400f",
+          "AES-256-GCM-SIV known answer failed")
+    # RFC 9106, section 5.3, through the same library the server hashes with.
+    from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+    check(Argon2id(salt=bytes([2] * 16), length=32, iterations=3, lanes=4, memory_cost=32, ad=bytes([4] * 12),
+                   secret=bytes([3] * 8)).derive(bytes([1] * 32)).hex()
+          == "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659", "Argon2id known answer failed")
+
+    key = os.urandom(32)
+    box = fluid_crypto.seal(key, b"fictional secret", b"place")
+    check(box["v"] == 2 and box["alg"] == "aes-256-gcm-siv" and fluid_crypto.open_box(key, box, b"place") == b"fictional secret",
+          "A v2 box didn't round-trip")
+    check(fluid_crypto.open_box(key, box, b"other place") is None, "A box opened with the wrong associated data")
+    check(fluid_crypto.open_box(key, {**box, "data": ("ff" if box["data"][:2] != "ff" else "00") + box["data"][2:]}, b"place") is None,
+          "A changed box opened")
+    check(fluid_crypto.open_box(os.urandom(32), box, b"place") is None, "A box opened with another key")
+    check(fluid_crypto.open_box(key, {**box, "alg": "rot13"}, b"place") is None, "A box naming an unknown algorithm opened")
+
+    with tempfile.TemporaryDirectory(prefix="fluid-encryption-") as directory:
+        folder = Path(directory)
+        sealer = auth.Sealer(folder / "auth-secret.key")
+        fluid_crypto.AVAILABLE = False
+        try:
+            old = sealer.seal(b"older secret")
+        finally:
+            fluid_crypto.AVAILABLE = True
+        check(old["v"] == 1 and sealer.open(old) == b"older secret", "A version 1 box from before must still open")
+        new = sealer.seal(b"newer secret")
+        check(new["v"] == 2 and sealer.open(new) == b"newer secret" and auth.Sealer(folder / "x.key").open(new) is None,
+              "The sealer should write version 2 boxes only its own key opens")
+        check(sealer.open({**new, "nonce": "00" * 12}) is None, "A v2 box with a changed nonce opened")
+
+        stored = auth.hash_password("maple lantern harbor")
+        check(stored["scheme"] == "argon2id" and stored["m"] == 262144 and stored["t"] == 3 and auth.password_current(stored),
+              "New passwords should be Argon2id at 256 MiB")
+        check(auth.check_password(stored, "maple lantern harbor") and not auth.check_password(stored, "maple lantern harbour"),
+              "Argon2id password check failed")
+        check(not auth.check_password({**stored, "m": 4 * 1024 * 1024}, "maple lantern harbor"), "A greedy Argon2id hash was run")
+        salt = os.urandom(16)
+        legacy = {"scheme": "scrypt", "n": 2 ** 15, "r": 8, "p": 1, "salt": salt.hex(),
+                  "hash": hashlib.scrypt(b"maple lantern harbor", salt=salt, n=2 ** 15, r=8, p=1, maxmem=64 << 20, dklen=32).hex()}
+        check(auth.check_password(legacy, "maple lantern harbor") and not auth.password_current(legacy), "Older scrypt hashes must still check")
+
+        db = sqlite3.connect(":memory:")
+        db.executescript(auth.SCHEMA)
+        auth.Auth.migrate(db)
+        authority = auth.Auth(lambda: db, folder)
+        authority._set(db, "owner", {"password": legacy, "created": 1})
+        check(authority.login(db, "198.51.100.7", "maple lantern harbor", False)[2] == "real", "An older password hash should sign in")
+        check(authority._get(db, "owner")["password"]["scheme"] == "argon2id", "Signing in should save the password as Argon2id")
+        check(authority.login(db, "198.51.100.7", "maple lantern harbor", False)[2] == "real", "The new hash should sign in")
+
+        cert_folder = folder / "tls"
+        cert, private = companion_tls.ensure(cert_folder)
+        server = companion_tls.TlsServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler, cert, private)
+        check(server.context.minimum_version == ssl.TLSVersion.TLSv1_3, "The phone link must only accept TLS 1.3")
+        server.server_close()
+
+    # A release key in updates.py: the checksum list needs its minisign signature. The signature is made here by
+    # hand in minisign's format (Ed25519 over BLAKE2b-512, then over the signature and trusted comment).
+    signer = Ed25519PrivateKey.generate()
+    raw_public = signer.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    key_id = os.urandom(8)
+    public_text = "untrusted comment: test key\n" + base64.b64encode(b"Ed" + key_id + raw_public).decode()
+    sums_text = ("%s  FluidMessages-Server.zip\n" % hashlib.sha256(b"fictional zip").hexdigest()).encode()
+
+    def minisig(data, signer=signer, key_id=key_id, comment="timestamp:1"):
+        sig = signer.sign(hashlib.blake2b(data, digest_size=64).digest())
+        return ("untrusted comment: test\n" + base64.b64encode(b"ED" + key_id + sig).decode() + "\ntrusted comment: " + comment
+                + "\n" + base64.b64encode(signer.sign(sig + comment.encode())).decode() + "\n")
+
+    check(fluid_crypto.minisign_verify(public_text, minisig(sums_text), sums_text), "A good minisign signature was refused")
+    check(not fluid_crypto.minisign_verify(public_text, minisig(sums_text), sums_text + b" "), "A changed file passed its signature")
+    check(not fluid_crypto.minisign_verify(public_text, minisig(sums_text, signer=Ed25519PrivateKey.generate()), sums_text),
+          "Another key's signature passed")
+    lines = minisig(sums_text).splitlines()
+    lines[2] = "trusted comment: timestamp:2"
+    check(not fluid_crypto.minisign_verify(public_text, "\n".join(lines), sums_text), "A changed trusted comment passed")
+
+    release = {"assets": {"SHA256SUMS.txt": "sums", "FluidMessages-Server.zip": "zip", "SHA256SUMS.txt.minisig": "sig"}}
+    files = {"sums": sums_text, "zip": b"fictional zip", "sig": minisig(sums_text).encode()}
+    get = lambda url, limit: files[url]
+    check(updates.download(release, "FluidMessages-Server.zip", get, key=public_text) == b"fictional zip", "A signed release should install")
+    for broken in ({**files, "sig": minisig(b"other").encode()}, ):
+        try:
+            updates.download(release, "FluidMessages-Server.zip", lambda url, limit: broken[url], key=public_text)
+            check(False, "A badly signed release installed")
+        except ValueError:
+            pass
+    unsigned = {"assets": {key: value for key, value in release["assets"].items() if key != "SHA256SUMS.txt.minisig"}}
+    try:
+        updates.download(unsigned, "FluidMessages-Server.zip", get, key=public_text)
+        check(False, "An unsigned release installed while a release key is set")
+    except ValueError:
+        pass
+    check(updates.download(unsigned, "FluidMessages-Server.zip", get) == b"fictional zip" if not updates.RELEASE_KEY else True,
+          "Without a release key, the SHA-256 list alone should still work")
+    # The strength meter: server/strength.js against the cases PasswordStrengthTest.kt also runs.
+    script = ("const s = require(process.argv[1]); const f = require(process.argv[2]); let bad = [];"
+              "for (const c of f.cases) { const b = Math.round(s.passwordBits(c.password) * 100) / 100;"
+              " if (Math.abs(b - c.bits) > 0.001 || s.passwordScore(c.password) !== c.score) bad.push(c.password); }"
+              "if (bad.length) { console.error('Strength cases failed: ' + bad.length); process.exit(1); }")
+    result = subprocess.run(["node", "-e", script, str(ROOT / "server/strength.js"), str(ROOT / "app/src/test/resources/password-strength.json")],
+                            capture_output=True, text=True)
+    check(result.returncode == 0, "server/strength.js: " + result.stderr.strip())
+    for name, text in (("index.html", '<script src="/strength.js" defer></script>'), ("sw.js", "'/strength.js'"),
+                       ("main.py", '"/strength.js": ("strength.js"'), ("companion.js", "strengthMeter(next)"),
+                       ("settings.js", "strengthMeter(password)")):
+        check(text in (ROOT / "server" / name).read_text(), "The strength meter isn't wired into " + name)
+    print("Encryption: AES-256-GCM-SIV boxes, Argon2id passwords, TLS 1.3, signed updates, and the strength meter pass.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="open a temporary browser demo after smoke checks")
@@ -7448,6 +7581,7 @@ def main():
         telegram_test()
         omemo_test()
         map_links_test()
+        encryption_test()
         android(args)
         if args.demo:
             demo(args.no_browser)

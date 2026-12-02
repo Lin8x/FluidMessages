@@ -20,13 +20,22 @@ import org.json.JSONObject;
  * AES key is PBKDF2-HMAC-SHA256 of the shared key, salt {@code FluidMessages SMS 1}, 100,000 rounds. Inside is a
  * version byte (1), a 4-byte disappear-after time in seconds (0 for never), then the UTF-8 text. Everyone else
  * sees the scrambled form, and the Base64 alphabet keeps it in the carrier's 7-bit character set.
+ *
+ * <p>{@code FM2:} is the stronger form: Base64 of a 4-byte key id, then XChaCha20-Poly1305 (a 24-byte nonce, the
+ * ciphertext, a 16-byte tag; Seal.kt) with "FM2" and the key id as associated data. Its key is Argon2id v1.3 of the
+ * shared key (64 MiB, 3 passes, 1 lane, salt {@code FluidMessages SMS 2}); the inside is the same as FM1's. Both are
+ * read. FM1 is still what's sent unless the other person has sent FM2, so people who haven't updated can read it.
  */
 final class SmsCrypto {
     static final String PREFIX = "FM1:";
+    static final String PREFIX_2 = "FM2:";
     /** UTF-8 bytes; the encoded result still fits in Android's 1,600-character text limit. */
     static final int MAX_TEXT = 1000;
     private static final byte[] SALT = "FluidMessages SMS 1".getBytes(StandardCharsets.US_ASCII);
     private static final Map<String, SecretKey> derived = new ConcurrentHashMap<>();
+
+    /** Whether a stored or received text is in either encrypted form. */
+    static boolean scrambled(String body) { return body != null && (body.startsWith(PREFIX) || body.startsWith(PREFIX_2)); }
 
     record Opened(String text, int expireSeconds) {}
 
@@ -129,14 +138,23 @@ final class SmsCrypto {
     /** The text to hand the carrier: scrambled when this chat is encrypted, otherwise unchanged. */
     static String outgoing(Context context, String conversation, MessageProtocol protocol, String text) throws Exception {
         var prefs = prefs(context);
-        if (text == null || text.isBlank() || text.startsWith(PREFIX)) return text;
+        if (text == null || text.isBlank() || scrambled(text)) return text;
         // Chat setting notices stay readable in any app, so someone without the key still learns encryption changed.
         if (ExtrasKt.isChatNotice(text)) return text;
         boolean wantedHere = wanted(prefs, conversation, protocol);
         if (!wantedHere) return text;
         String key = sendingKey(prefs, conversation);
         if (key.isEmpty()) throw new IllegalStateException("Add a text encryption key for this chat in its details, or turn encryption off");
-        return seal(key, text, Disappearing.seconds(prefs, conversation));
+        int expire = Disappearing.seconds(prefs, conversation);
+        return prefs.getBoolean("fm2." + conversation, false) ? seal2(key, text, expire) : seal(key, text, expire);
+    }
+
+    /** An FM2 text. */
+    static String seal2(String sharedKey, String text, int expireSeconds) throws Exception {
+        byte[] plain = text.getBytes(StandardCharsets.UTF_8);
+        if (plain.length > MAX_TEXT) throw new IllegalArgumentException("Encrypted texts can be up to " + MAX_TEXT + " characters");
+        byte[] inner = ByteBuffer.allocate(5 + plain.length).put((byte) 1).putInt(Math.max(0, expireSeconds)).put(plain).array();
+        return PREFIX_2 + Privacy.b64(TextSeal.seal(sharedKey, inner));
     }
 
     static String seal(String sharedKey, String text, int expireSeconds) throws Exception {
@@ -149,11 +167,12 @@ final class SmsCrypto {
 
     /** Opens a scrambled text with any key that could apply to it, or returns null. */
     static Opened open(SharedPreferences prefs, String body, List<String> addresses) {
-        if (body == null || !body.startsWith(PREFIX)) return null;
+        if (!scrambled(body)) return null;
+        boolean second = body.startsWith(PREFIX_2);
         byte[] blob;
         try { blob = Privacy.unb64(body.substring(PREFIX.length()).trim()); }
         catch (IllegalArgumentException error) { return null; }
-        if (blob.length < 4 + 12 + 16 + 5) return null;
+        if (blob.length < 4 + (second ? Seal.NONCE : 12) + 16 + 5) return null;
         var candidates = new ArrayList<String>();
         for (String address : addresses) {
             String own = chatKey(prefs, address);
@@ -162,6 +181,13 @@ final class SmsCrypto {
         String fallback = defaultKey(prefs);
         if (!fallback.isEmpty()) candidates.add(fallback);
         for (String candidate : candidates) {
+            if (second) {
+                try {
+                    byte[] inner = TextSeal.open(candidate, blob);
+                    if (inner == null || inner.length < 5 || inner[0] != 1) continue;
+                    return new Opened(new String(inner, 5, inner.length - 5, StandardCharsets.UTF_8), ByteBuffer.wrap(inner, 1, 4).getInt());
+                } catch (Exception wrongKey) { continue; }
+            }
             try {
                 SecretKey key = derive(candidate);
                 if (!java.security.MessageDigest.isEqual(keyId(key), java.util.Arrays.copyOf(blob, 4))) continue;
@@ -181,7 +207,7 @@ final class SmsCrypto {
      */
     static void reveal(SharedPreferences prefs, JSONObject row) {
         String body = row.optString("body");
-        if (!body.startsWith(PREFIX)) return;
+        if (!scrambled(body)) return;
         try {
             var addresses = new ArrayList<String>();
             addresses.add(row.optString("address"));
@@ -193,6 +219,9 @@ final class SmsCrypto {
                 return;
             }
             row.put("body", opened.text());
+            // They can read FM2, so replies to them use it too.
+            if (body.startsWith(PREFIX_2) && row.optInt("type", 1) == 1 && !row.optString("address").isEmpty()
+                && !prefs.getBoolean("fm2." + row.optString("address"), false)) prefs.edit().putBoolean("fm2." + row.optString("address"), true).apply();
             if (opened.expireSeconds() > 0) row.put("expires", row.optLong("date") + opened.expireSeconds() * 1000L);
         } catch (Exception ignored) {}
     }
