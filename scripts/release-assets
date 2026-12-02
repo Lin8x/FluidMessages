@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# The files every FluidMessages release must have, shared by scripts/release-finish (which waits for them) and
+# scripts/status.sh (which checks the latest release has them). Source it, then call: expected_assets 0.59.0
+#
+# The signatures (SHA256SUMS.txt.asc, .minisig) and the SBOM are added by sign-release.yml; status.sh checks them too.
+expected_assets() {
+  local v="${1:?expected_assets VERSION}"
+  printf '%s\n' \
+    "FluidMessages-$v.apk" "FluidMessages-$v-armeabi-v7a.apk" "FluidMessages-$v-x86_64.apk" \
+    "FluidMessages-$v.aab" "FluidMessages-Server-$v.zip" \
+    "FluidMessages-Web-$v-Windows.exe" "FluidMessages-Web-$v-Windows.msix" \
+    "FluidMessages-Web-$v-macOS.dmg" "FluidMessages-Web-$v-Linux-x86_64.AppImage" \
+    "FluidMessages-Web-$v-Linux-amd64.deb" "FluidMessages-Web-$v-Linux-x86_64.rpm" \
+    "FluidMessages-Web-$v-Windows.msi" "FluidMessages-Web-$v-Windows-portable.zip" \
+    "FluidMessages-Web-$v-macOS-Intel.dmg" "FluidMessages-Web-$v-Linux-x86_64.tar.gz" \
+    FluidMessages.apk FluidMessages-armeabi-v7a.apk FluidMessages-x86_64.apk FluidMessages-Server.zip \
+    FluidMessages-Web-Windows.exe FluidMessages-Web-Windows.msix FluidMessages-Web-macOS.dmg \
+    FluidMessages-Web-Linux-x86_64.AppImage FluidMessages-Web-Linux-amd64.deb FluidMessages-Web-Linux-x86_64.rpm \
+    FluidMessages-Web-Windows.msi FluidMessages-Web-Windows-portable.zip FluidMessages-Web-macOS-Intel.dmg \
+    FluidMessages-Web-Linux-x86_64.tar.gz
+}

@@ -14,6 +14,10 @@
 #   ./scripts/release --no-main       don't move main up to this release
 #   ./scripts/release --no-wait       don't wait for the desktop apps to be attached
 #
+# It starts by checking the working tree is clean and pulling the branch from GitHub (fast-forward only: if the branch
+# and GitHub have diverged, it stops and changes nothing). It ends with ./scripts/status.sh, which shows the version on
+# this computer, on main, and in the release.
+#
 # Releasing from another branch also moves main up to it (fast-forward only), so GitHub's front page, README, and
 # website match the latest release. If main has commits the branch doesn't, main is left alone with a warning.
 #
@@ -29,7 +33,7 @@ while (($#)); do
     --no-main) MAIN=0 ;;
     --no-wait) WAIT=0 ;;
     --notes) NOTES="${2:?--notes needs text}"; shift ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -42,6 +46,31 @@ command -v gh >/dev/null || fail "Install the GitHub CLI (gh) and run: gh auth l
 gh auth status >/dev/null 2>&1 || fail "Sign in to GitHub first: gh auth login"
 [[ -n "${ANDROID_HOME:-}" ]] || export ANDROID_HOME="$HOME/Android/Sdk"
 [[ -d "$ANDROID_HOME" ]] || fail "Set ANDROID_HOME to your Android SDK"
+show_status() { echo; ./scripts/status.sh --no-fetch || true; }
+
+# Start from a clean tree that has everything already on GitHub. Pulling is fast-forward only, so it never merges,
+# resets or overwrites anything; if the branch has diverged from GitHub, stop and say how to fix it.
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+[[ "$BRANCH" != "HEAD" ]] || fail "You're not on a branch (detached HEAD). Check out main, or the branch to release, first."
+if [[ -n "$(git status --porcelain)" ]]; then
+  git status --short >&2
+  if ((DRY)); then echo "release: (dry run) a real release would stop here: commit or stash these changes first." >&2
+  else fail "These changes aren't committed. Commit or stash them first, then run the release again."; fi
+fi
+git fetch --quiet origin || fail "Couldn't reach GitHub to fetch. Check your connection, then try again."
+if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+  if ((DRY)); then echo "would run: git pull --ff-only origin $BRANCH"
+  elif ! git pull --ff-only --quiet origin "$BRANCH"; then
+    fail "$BRANCH and origin/$BRANCH have diverged, so pulling can't fast-forward. Nothing was changed.
+Look at both with: git log --oneline --graph $BRANCH origin/$BRANCH
+then rebase or merge them yourself and run the release again."
+  fi
+fi
+# Releasing from another branch moves main up to it, which only works if the branch already has everything on main.
+if ((MAIN)) && [[ "$BRANCH" != "main" ]] && ! git merge-base --is-ancestor origin/main HEAD; then
+  fail "main has commits that $BRANCH doesn't, so main couldn't be moved up to this release. Nothing was changed.
+Merge or rebase onto origin/main first, or release with --no-main."
+fi
 
 GRADLE=app/build.gradle
 version() { sed -n "s/.*versionName '\([0-9.]*\)'.*/\1/p" "$GRADLE"; }
@@ -53,16 +82,16 @@ if ((BUMP)); then
   echo "Bumping $(version) (code $(code)) → $next (code $(($(code) + 1)))"
   if ((! DRY)); then
     sed -i "s/versionName '$(version)'/versionName '$next'/; s/versionCode $(code)/versionCode $(($(code) + 1))/" "$GRADLE"
+  else DRY_VERSION=$next  # a dry run doesn't edit app/build.gradle, so carry on as if it had
   fi
 fi
 
-VERSION=$(version)
+VERSION=${DRY_VERSION:-$(version)}
 TAG="v$VERSION"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Couldn't read versionName from $GRADLE"
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git ls-remote --exit-code --tags origin "$TAG" >/dev/null 2>&1; then
   fail "$TAG already exists. Run with --bump, or raise versionName and versionCode in $GRADLE."
 fi
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
 echo "Releasing FluidMessages $VERSION from branch $BRANCH"
 
 # Build a fresh APK and run the local checks; stop on any failure.
@@ -187,10 +216,11 @@ if [[ -n "$NOTES" ]]; then
 else
   run gh release create "$TAG" "${ASSETS[@]}" "$AAB" "$WEB" "${STABLE[@]}" "$SUMS" --title "FluidMessages $VERSION" --generate-notes
 fi
-if ((DRY)); then echo "Dry run only: nothing was built, committed, pushed, or published."; exit 0; fi
+if ((DRY)); then echo "Dry run only: nothing was built, committed, pushed, or published."; show_status; exit 0; fi
 echo "Published $TAG with ${ASSETS[*]}, $AAB, and $WEB."
-if ((! WAIT)); then echo "GitHub Actions is adding the Windows, macOS, and Linux apps to the release in a few minutes."; exit 0; fi
+if ((! WAIT)); then echo "GitHub Actions is adding the Windows, macOS, and Linux apps to the release in a few minutes."; show_status; exit 0; fi
 
 # Waiting for the desktop apps, then signing and the package managers: scripts/release-finish, which also finishes a
 # release that was interrupted.
-FLUID_RELEASE_MAIN=$MAIN exec ./scripts/release-finish "$VERSION"
+FLUID_RELEASE_MAIN=$MAIN ./scripts/release-finish "$VERSION"
+echo; ./scripts/status.sh || true
