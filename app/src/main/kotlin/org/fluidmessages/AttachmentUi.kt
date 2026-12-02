@@ -1,5 +1,8 @@
 package org.fluidmessages
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.combinedClickable
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -257,20 +261,57 @@ private fun VoiceTranscript(uri: android.net.Uri, foreground: Color) {
     }
 }
 
-/** A shared location: coordinates, an optional note, and a button that opens the device's map app. */
+/**
+ * A shared place: the location sent from FluidMessages or a link from any maps app. Tapping the card opens the
+ * phone's maps app; the buttons open the same place in another maps app, and holding one copies its link, so a
+ * Google Maps link can go to a friend as an Apple Maps or OpenStreetMap one. Short links (maps.app.goo.gl,
+ * maps.apple/p/…) are only looked up when tapped.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun LocationCard(location: SharedLocation, foreground: Color) {
+internal fun LocationCard(location: MapSpot, foreground: Color) {
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var spot by remember(location) { mutableStateOf(location) }
+    var status by remember(location) { mutableStateOf("") }
+    fun withPlace(then: (MapSpot) -> Unit) {
+        if (!spot.short) { then(spot); return }
+        status = "Finding the place…"
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { MapLinks.expand(spot) }.getOrNull() }
+            if (found == null) {
+                status = "Couldn’t read this short link. Opening it as it is."
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(spot.link))) }
+            } else { spot = found; status = ""; then(found) }
+        }
+    }
+    val own = location.link.startsWith("https://www.openstreetmap.org/?mlat=") && location.name.isEmpty()
     Column(Modifier.widthIn(min = 200.dp).clip(RoundedCornerShape(10.dp)).background(foreground.copy(alpha = .13f))
-        .clickable(onClickLabel = "Open location in maps") { openLocation(context, location) }
-        .padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        .clickable(onClickLabel = "Open in your maps app") { withPlace { openLocation(context, it) } }
+        .padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DrawGlyph(Glyph.Pin, foreground, Modifier.size(24.dp))
-            Text("Shared location", Modifier.padding(start = 6.dp), color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (own) "Shared location" else spot.name.ifEmpty { "Map link" }, Modifier.padding(start = 6.dp), color = foreground,
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(String.format(Locale.ROOT, "%.5f, %.5f", location.latitude, location.longitude), color = foreground.copy(alpha = .85f),
-            fontSize = 12.sp)
-        Text("Open in maps", color = foreground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(when { spot.hasPoint -> spot.label; spot.short -> "Short link · tap to find the place"; else -> "Search: " + spot.name },
+            color = foreground.copy(alpha = .85f), fontSize = 12.sp)
+        val apps = remember { val prefs = context.getSharedPreferences("fluid", android.content.Context.MODE_PRIVATE); MapApp.entries.filter { mapAppShown(prefs, it) } }
+        if (apps.isNotEmpty()) Text("Open in", color = foreground.copy(alpha = .85f), fontSize = 11.sp)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (app in apps) {
+                Text(app.title, Modifier.clip(RoundedCornerShape(50)).background(foreground.copy(alpha = .16f))
+                    .combinedClickable(onClickLabel = "Open in " + app.title, onLongClickLabel = "Copy the " + app.title + " link",
+                        onLongClick = { withPlace { clipboard.setText(androidx.compose.ui.text.AnnotatedString(MapLinks.linkFor(it, app))); status = app.title + " link copied" } },
+                        onClick = { withPlace { openLocation(context, it, app) } })
+                    .padding(horizontal = 10.dp, vertical = 5.dp), color = foreground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("Copy", Modifier.clip(RoundedCornerShape(50)).background(foreground.copy(alpha = .16f))
+                .clickable(onClickLabel = "Copy the place") { withPlace { clipboard.setText(androidx.compose.ui.text.AnnotatedString(it.label)); status = "Copied" } }
+                .padding(horizontal = 10.dp, vertical = 5.dp), color = foreground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (status.isNotEmpty()) Text(status, color = foreground.copy(alpha = .85f), fontSize = 11.sp)
     }
 }
 

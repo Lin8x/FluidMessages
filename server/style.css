@@ -586,6 +586,7 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 .amount-row input { border: 0; font-size: 1.7rem; font-weight: 650; outline: none; background: none; }
 .amount-unit { color: var(--muted); font-weight: 650; }
 .location-card { display: grid; gap: .4rem; min-width: 200px; }
+.location-card .card-actions a:not(.primary) { padding: .4rem .8rem; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); color: inherit; text-decoration: none; }
 .compose-menu { min-width: 220px; max-height: min(70vh, 520px); overflow-y: auto; background: var(--raised, var(--surface)); }
 .compose-menu button { min-height: 42px; }
 .compose-menu button:hover, .compose-menu button:focus-visible { background: color-mix(in srgb, var(--action, var(--accent)) 12%, transparent); }

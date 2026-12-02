@@ -117,33 +117,28 @@ internal enum class AttachmentSource(val label: String, val glyph: Glyph, val ne
 }
 
 // A location travels as a map link so it reads correctly on every protocol and in other apps.
-private val osmLink = Regex("""openstreetmap\.org/\?mlat=(-?\d{1,2}(?:\.\d+)?)&mlon=(-?\d{1,3}(?:\.\d+)?)""")
-private val geoLink = Regex("""\bgeo:(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)""")
-private val googleLink = Regex("""maps\.google\.com/\?q=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)""")
-
 internal fun locationText(latitude: Double, longitude: Double): String {
     val lat = String.format(Locale.ROOT, "%.6f", latitude)
     val lon = String.format(Locale.ROOT, "%.6f", longitude)
     return "📍 Location: https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=17/$lat/$lon"
 }
 
-internal data class SharedLocation(val latitude: Double, val longitude: Double, val note: String)
+/** A place shared in a message: our own location text, or a link from any maps app (see [MapLinks]). */
+internal fun parseLocation(text: String): MapSpot? = MapLinks.find(text)
 
-internal fun parseLocation(text: String): SharedLocation? {
-    val match = osmLink.find(text) ?: geoLink.find(text) ?: googleLink.find(text) ?: return null
-    val lat = match.groupValues[1].toDoubleOrNull() ?: return null
-    val lon = match.groupValues[2].toDoubleOrNull() ?: return null
-    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
-    val note = text.lines().filterNot { match.value in it || it.startsWith("📍") }.joinToString("\n").trim()
-    return SharedLocation(lat, lon, note)
-}
+/** The message's words around the map link: the link itself and our "📍 Location:" line drop out under the card. */
+internal fun locationNote(text: String, spot: MapSpot): String =
+    text.lines().filterNot { it.trimStart().startsWith("📍 Location:") }.joinToString("\n").replace(spot.link, "")
+        .let { if (spot.link.length > 0 && it.trim() == spot.label) "" else it }.trim()
 
-internal fun openLocation(context: Context, location: SharedLocation) {
-    val geo = Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}")
-    try { context.startActivity(Intent(Intent.ACTION_VIEW, geo)) }
+/** Opens [spot] in [app]; the phone's own maps app falls back to OpenStreetMap in the browser. */
+internal fun openLocation(context: Context, spot: MapSpot, app: MapApp = MapApp.DEVICE) {
+    val link = MapLinks.linkFor(spot, app)
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+    if (app != MapApp.DEVICE) intent.addCategory(Intent.CATEGORY_BROWSABLE)
+    try { context.startActivity(intent) }
     catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(locationText(location.latitude, location.longitude)
-            .substringAfter("Location: "))).addCategory(Intent.CATEGORY_BROWSABLE))
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.linkFor(spot, MapApp.OSM)))) }
     }
 }
 

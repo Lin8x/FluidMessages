@@ -53,7 +53,7 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/reactions.js": ("reactions.js", "text/javascript"),
          "/style.css": ("style.css", "text/css"), "/icon.webp": ("icon.webp", "image/webp"),
          "/companion.js": ("companion.js", "text/javascript"), "/call.js": ("shared/call.js", "text/javascript"),
-         "/cards.js": ("cards.js", "text/javascript"), "/chess.js": ("shared/chess.js", "text/javascript"),
+         "/cards.js": ("cards.js", "text/javascript"), "/map-links.js": ("map-links.js", "text/javascript"), "/chess.js": ("shared/chess.js", "text/javascript"),
          "/welcome.js": ("welcome.js", "text/javascript"), "/link-cleaner.js": ("link-cleaner.js", "text/javascript"),
          "/disguise-icons.js": ("disguise-icons.js", "text/javascript"), "/disguise.js": ("disguise.js", "text/javascript"),
          "/qr.js": ("qr.js", "text/javascript"), "/two-step.js": ("two-step.js", "text/javascript"),
@@ -93,6 +93,8 @@ PREFS = ("effects", "reactionEffects", "games", "random", "gifs", "linkPreviews"
 # no items for them, so the phone keeps its own.
 WEB_SWITCHES = ("sendGifs", "sendStickers", "callMatrix", "callMeetings")
 PREFS += WEB_SWITCHES
+# Settings → Media, GIFs, and fun → Map links: which maps apps a map link offers. Web-only, every one on by default.
+PREFS += ("mapDevice", "mapGoogle", "mapApple", "mapOsm", "mapWaze")
 # Settings → Accounts → IRC: call and meeting-link buttons in IRC chats. Off unless turned on, since many channels ban
 # call and meeting links.
 OFF_PREFS = ("ircCalls",)
@@ -1604,6 +1606,13 @@ class Handler(BaseHTTPRequestHandler):
             # Settings → Media → API address: a compatible server or proxy in place of Tenor's or GIPHY's own.
             base = (self.headers.get("X-Fluid-Gif-Api") or "")[:300]
             self.reply(200, {"results": link_fetch.gif_search(pick("provider"), pick("q"), key, pick("stickers") == "1", base)})
+            return
+        if self.path.startswith("/api/maps/expand?url="):
+            # A short map link (maps.app.goo.gl, maps.apple/p/…) only says where it points; nothing else is fetched.
+            try:
+                self.reply(200, {"url": link_fetch.expand_map_link(unquote(self.path.split("?url=", 1)[1])[:600])})
+            except (OSError, ValueError, link_fetch.Refused):
+                self.reply(502, {"error": "Couldn’t read that short map link"})
             return
         if self.path.startswith(("/api/preview?url=", "/api/picture?url=")):
             target = unquote(self.path.split("?url=", 1)[1])

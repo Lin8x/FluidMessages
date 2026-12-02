@@ -1336,7 +1336,7 @@ private fun MessageBubble(
                         // Hide automatic captions ("Photo", a file name) that only repeat the attachment card.
                         val action = line.text.startsWith("/me ")
                         val shown = when {
-                            location != null -> location.note
+                            location != null -> locationNote(line.text, location)
                             money != null -> ""
                             meeting != null -> ""
                             card -> ""

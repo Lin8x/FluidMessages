@@ -4827,9 +4827,16 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             prefs.edit().putBoolean("autoPictures", !pictures).apply(); gifSettings(); }));
         links.add(toggleRow("Link previews", "A card with the title and picture of shared links, like videos and songs", previews, () -> {
             prefs.edit().putBoolean("linkPreviews", !previews).apply(); gifSettings(); }));
+        // Which maps apps a map link offers (MapLinks.kt); every one is on unless turned off.
+        List<SettingsAction> maps = new ArrayList<>();
+        for (MapApp app : MapApp.getEntries()) {
+            boolean shown = MapLinksKt.mapAppShown(prefs, app);
+            maps.add(toggleRow(app.getTitle(), app == MapApp.DEVICE ? "Whatever maps app this phone uses; tapping the card opens it too" : "",
+                shown, () -> { prefs.edit().putBoolean(MapLinksKt.mapAppKey(app), !shown).apply(); gifSettings(); }));
+        }
         SettingsPages.mount(root, prefs, List.of(new SettingsSection("GIFs and stickers", gifs), new SettingsSection("GIF sites to browse", sites),
             new SettingsSection("Photos and videos", media),
-            new SettingsSection("Links", links), new SettingsSection("Fun and effects", funRows())));
+            new SettingsSection("Links", links), new SettingsSection("Open map links in", maps), new SettingsSection("Fun and effects", funRows())));
     }
 
     /** Switches for what plays and shows in chats: effects, reaction animations, games, and dice. */
@@ -4977,7 +4984,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             new SettingsSearch(TelegramSettings.SECRET_TITLE, chats, "telegram secret chats end to end encrypted private new chat", this::accounts, "account"),
             new SettingsSearch("Chat services", chats, "services sms mms rcs texts combine merge protocols turn off", this::protocolSettings, "ways"),
             new SettingsSearch("Calls", chats, "call voice video meeting links jitsi zoom", this::callsSettings, "calls"),
-            new SettingsSearch("Media, GIFs, and fun", chats, "gif sticker photo picture quality link previews effects games confetti", this::gifSettings, "media"),
+            new SettingsSearch("Media, GIFs, and fun", chats, "gif sticker photo picture quality link previews effects games confetti map maps google apple openstreetmap waze location", this::gifSettings, "media"),
             new SettingsSearch("Payments", chats, "pay money monero bitcoin paypal venmo request", this::paymentSettings, "payments"),
             new SettingsSearch("Privacy", privacy, "privacy private hide hidden who sees", this::privacySettings, "privacy"),
             new SettingsSearch("Security", security, "security app lock fingerprint face pin screen lock", this::securitySettings, "security"),

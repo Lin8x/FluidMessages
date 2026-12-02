@@ -73,9 +73,12 @@ class _Pinned(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
 
 
-def fetch(url, limit, accept):
-    """Returns (final url, content type, body bytes). Follows up to four redirects, each one checked again."""
+def fetch(url, limit, accept, stop=None):
+    """Returns (final url, content type, body bytes). Follows up to four redirects, each one checked again.
+    With stop, returns (url, "", b"") as soon as stop(url) is true, without asking that address."""
     for _ in range(5):
+        if stop and stop(url):
+            return url, "", b""
         parts = urlsplit(url)
         if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
             raise Refused("only https links")
@@ -117,6 +120,25 @@ def fetch(url, limit, accept):
         finally:
             connection.close()
     raise Refused("too many redirects")
+
+
+MAP_SHORT_HOSTS = ("maps.app.goo.gl", "goo.gl", "maps.apple")
+
+
+def expand_map_link(url):
+    """The full link a short map link stands for. Only the short-link hosts are asked; the first address elsewhere is
+    returned without being opened, and Google's consent page hands back the link it was given."""
+    host = (urlsplit(url).hostname or "").lower()
+    if host not in MAP_SHORT_HOSTS:
+        raise Refused("not a short map link")
+
+    def elsewhere(target):
+        return (urlsplit(target).hostname or "").lower() not in MAP_SHORT_HOSTS
+
+    final, _, _ = fetch(url, 256 * 1024, "text/html", stop=elsewhere)
+    if final == url:
+        raise Refused("the short link didn't point anywhere")
+    return final
 
 
 def _meta(page, *names):

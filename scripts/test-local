@@ -7332,6 +7332,61 @@ def omemo_glue_test():
           " fingerprints, new devices held after verifying, and broken messages")
 
 
+def map_links_test():
+    """Map links from any maps app open in any other one: server/map-links.js reads and writes every case in the
+    shared map-links.json (MapLinksTest.kt runs the same file on the phone), both apps show the card, and the
+    short-link lookup only asks the short-link hosts."""
+    sys.path.insert(0, str(ROOT / "server"))
+    import link_fetch
+    for bad in ("https://example.com/maps/x", "https://www.google.com/maps/@1,2,3z", "http://192.168.1.2/"):
+        try:
+            link_fetch.expand_map_link(bad)
+            check(False, "Short map link lookup must refuse " + bad)
+        except link_fetch.Refused:
+            pass
+    asked = []
+    original = link_fetch.fetch
+    link_fetch.fetch = lambda url, limit, accept, stop=None: (asked.append(url), ("https://www.google.com/maps/@1.5,2.5,15z", "", b""))[1]
+    try:
+        check(link_fetch.expand_map_link("https://maps.app.goo.gl/Abc123") == "https://www.google.com/maps/@1.5,2.5,15z", "Short map links expand")
+    finally:
+        link_fetch.fetch = original
+    check(asked == ["https://maps.app.goo.gl/Abc123"], "Short map link lookup asks only the short link")
+    server = ROOT / "server"
+    main_py, sw_js, index_html, cards_js = ((server / name).read_text() for name in ("main.py", "sw.js", "index.html", "cards.js"))
+    check('"/map-links.js"' in main_py and "'/map-links.js'" in sw_js and 'src="/map-links.js"' in index_html, "map-links.js is served and cached")
+    check("/api/maps/expand?url=" in main_py and "/api/maps/expand?url=" in cards_js, "The web card can look up short map links")
+    check("findMapLink(body)" in cards_js and "MAP_APPS" in cards_js, "Web chats show the map card for any maps link")
+    ui = (ROOT / "app/src/main/kotlin/org/fluidmessages/AttachmentUi.kt").read_text()
+    check("MapApp.entries" in ui and "MapLinks.expand" in ui and "MapLinks.linkFor" in ui, "Phone chats show Open in buttons for every maps app")
+    check(all('"%s"' % key in main_py for key in ("mapDevice", "mapGoogle", "mapApple", "mapOsm", "mapWaze")), "Each maps app has a web setting, on by default")
+    check("MAP_APP_PREFS[app]" in (server / "companion.js").read_text() and "prefs[MAP_APP_PREFS[app]] !== false" in cards_js, "Web map cards follow the maps app settings")
+    main_java = (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text()
+    check('"Open map links in"' in main_java and "mapAppShown(prefs, it)" in ui, "Phone map cards follow Settings → Media → Open map links in")
+    node = os.environ.get("NODE") or shutil.which("node")
+    if not node:
+        print("SKIP  map links in Node: node is missing")
+        return
+    script = (server / "map-links.js").read_text() + r"""
+const cases = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+const wrong = [];
+for (const k of cases.read) {
+  const s = findMapLink(k.text);
+  const ok = k.none ? !s : k.short ? s && s.short
+    : s && (k.lat === undefined ? s.lat === null : Math.abs(s.lat - k.lat) < 1e-9 && Math.abs(s.lon - k.lon) < 1e-9) && s.name === (k.name || '');
+  if (!ok) wrong.push('read ' + k.text);
+}
+for (const k of cases.write) {
+  const s = {lat: k.lat ?? null, lon: k.lon ?? null, name: k.name || ''};
+  for (const [app] of MAP_APPS) if (k[app] && mapLinkFor(s, app) !== k[app]) wrong.push('write ' + app + ' ' + mapLinkFor(s, app));
+}
+console.log(wrong.join('\n'));
+"""
+    result = subprocess.run([node, "-e", script, str(ROOT / "app/src/test/resources/map-links.json")], capture_output=True, text=True, timeout=60)
+    check(result.returncode == 0 and not result.stdout.strip(), "Map links in the browser: " + (result.stdout + result.stderr)[-600:])
+    print("PASS  map links from any maps app open in any other, on the phone and the web")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="open a temporary browser demo after smoke checks")
@@ -7392,6 +7447,7 @@ def main():
         running_status_test()
         telegram_test()
         omemo_test()
+        map_links_test()
         android(args)
         if args.demo:
             demo(args.no_browser)

@@ -114,7 +114,7 @@ const SETTINGS_WORDS = {
   accounts: 'matrix xmpp jabber email mail irc telegram sign in login account server phone code api id hash',
   ways: 'services sms texts combine merge protocols turn off telegram',
   calls: 'call voice video meeting links jitsi zoom',
-  media: 'gif sticker photo picture quality link previews effects games confetti',
+  media: 'gif sticker photo picture quality link previews effects games confetti map maps google apple openstreetmap waze location',
   payments: 'pay money monero bitcoin paypal venmo request',
   privacy: 'privacy private folder decoy fake pretend tab name icon disguise tracking links utm directory block blocked requests spam disappearing quick setup',
   security: 'security encryption encrypt chat codes lock locks passcode erase emergency wipe tor onion proxy only encrypted',

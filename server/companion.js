@@ -533,6 +533,11 @@ function funSections(settings) {
   links.append(element('h3', 'Links'),
     checkbox('Show pictures and GIFs from links', current.gifs, save('gifs'), 'GIFs, stickers, and pictures from links. Off shows the link instead.'),
     checkbox('Link previews', current.linkPreviews, save('linkPreviews'), 'A card with the page’s title and picture. Your server fetches it, so the site never sees your browser. Links from people you don’t know wait for Tap to load preview, since loading tells the site the message was opened.'));
+  links.append(element('h4', 'Map links'), element('p', 'A map link from any maps app (Google Maps, Apple Maps, OpenStreetMap, Waze, geo:, or plain coordinates) shows a card that opens the same place in the apps you pick here.', 'muted'));
+  for (const [app, label] of MAP_APPS) {
+    const about = app === 'DEVICE' ? 'Whatever maps app your Android phone or tablet uses. Shown in Android browsers only.' : '';
+    links.append(checkbox(label, current[MAP_APP_PREFS[app]] !== false, save(MAP_APP_PREFS[app]), about));
+  }
   const fun = element('section', '', 'settings-section');
   fun.id = 'settings-fun';
   const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? ' Your device asks for reduced motion, so animations stay off.' : '';

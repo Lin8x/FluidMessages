@@ -815,7 +815,9 @@ function richCard(message, bubble, history) {
   const gameLink = prefs.games && parseGameLink(body);
   if (gameLink) { bubble.replaceChildren(gameLinkCard(gameLink, message.type !== 1)); return true; }
   const place = LOCATION.exec(body.trim());
-  if (place) { bubble.replaceChildren(locationCard(place)); return true; }
+  if (place) { bubble.replaceChildren(locationCard(findMapLink(body), true)); return true; }
+  const spot = !/^FM\d:/.test(body) && findMapLink(body);
+  if (spot) { bubble.append(locationCard(spot, false)); return false; }
   const link = previewableLink(body);
   if (link && !/^FM1:/.test(body) && prefs.linkPreviews) {
     if (linkLoads(message)) linkPreview(link, bubble);
@@ -1111,14 +1113,47 @@ function locationText(lat, lon) {
   return '📍 Location: https://www.openstreetmap.org/?mlat=' + a + '&mlon=' + b + '#map=17/' + a + '/' + b;
 }
 
-function locationCard(match) {
-  const [, lat, lon] = match;
+// A shared place, from our own location text or a link from any maps app (map-links.js): Open in each maps app, so a
+// Google Maps link opens in Apple Maps or OpenStreetMap (and right-click copies that app's link). Short links
+// (maps.app.goo.gl, maps.apple/p/…) are only looked up when asked.
+function locationCard(spot, own) {
   const card = element('div', '', 'location-card');
-  card.append(element('span', 'LOCATION', 'card-kind'), element('strong', '📍 ' + Number(lat).toFixed(4) + ', ' + Number(lon).toFixed(4)));
-  const actions = element('div', '', 'card-actions');
-  actions.append(Object.assign(element('a', 'Open map', 'primary'), {href: 'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lon + '#map=17/' + lat + '/' + lon,
-    target: '_blank', rel: 'noopener noreferrer'}));
-  card.append(actions);
+  const title = own ? 'LOCATION' : 'MAP LINK';
+  const fill = (place) => {
+    const where = place.lat !== null ? '📍 ' + place.lat.toFixed(5) + ', ' + place.lon.toFixed(5) : place.short ? '📍 Short map link' : '🔎 ' + place.name;
+    card.replaceChildren(element('span', title, 'card-kind'));
+    if (place.name && place.lat !== null) card.append(element('strong', place.name));
+    card.append(element(place.name && place.lat !== null ? 'span' : 'strong', where));
+    const actions = element('div', '', 'card-actions');
+    if (place.short) {
+      const find = element('button', 'Find the place', 'primary');
+      const note = element('span', '', 'muted');
+      find.addEventListener('click', () => {
+        find.disabled = true; note.textContent = 'Looking it up…';
+        api('/api/maps/expand?url=' + encodeURIComponent(place.link)).then((result) => {
+          const found = result && result.url && readMapLink(result.url);
+          if (found && !found.short) fill(found); else throw new Error();
+        }).catch(() => { find.disabled = false; note.textContent = 'Couldn’t read this short link. '; note.append(Object.assign(element('a', 'Open it as it is'),
+          {href: place.link, target: '_blank', rel: 'noopener noreferrer'})); });
+      });
+      actions.append(find, note);
+    } else {
+      if (MAP_APPS.some(([app]) => (app !== 'DEVICE' || phone) && prefs[MAP_APP_PREFS[app]] !== false)) actions.append(element('span', 'Open in', 'muted'));
+      const phone = /Android/i.test(navigator.userAgent || '');
+      MAP_APPS.filter(([app]) => (app !== 'DEVICE' || phone) && prefs[MAP_APP_PREFS[app]] !== false).forEach(([app, label], index) => {
+        actions.append(Object.assign(element('a', label, index === 0 ? 'primary' : ''), {href: mapLinkFor(place, app),
+          target: '_blank', rel: 'noopener noreferrer', title: 'Open in ' + label + ' (right-click to copy its link)'}));
+      });
+      if (navigator.clipboard?.writeText) {
+        const copy = element('button', 'Copy');
+        const text = place.lat !== null ? mapCoords(place.lat, place.lon).replace(',', ', ') : place.name;
+        copy.addEventListener('click', () => navigator.clipboard.writeText(text).then(() => { copy.textContent = 'Copied'; }).catch(() => {}));
+        actions.append(copy);
+      }
+    }
+    card.append(actions);
+  };
+  fill(spot);
   return card;
 }
 
@@ -1140,7 +1175,7 @@ function openLocation() {
     status.textContent = 'Finding you…';
     navigator.geolocation.getCurrentPosition((position) => {
       text = locationText(position.coords.latitude, position.coords.longitude);
-      preview.replaceChildren(locationCard(LOCATION.exec(text)));
+      preview.replaceChildren(locationCard(findMapLink(text), true));
       status.textContent = 'Accurate to about ' + Math.round(position.coords.accuracy) + ' m. Check it, then send.';
       sendButton.disabled = false;
       sendButton.focus();
