@@ -6,6 +6,13 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.59.0 (2026-12-02)
+
+- Stronger encryption on your phone: stored messages and secrets now use XChaCha20-Poly1305, with the key kept in your phone's StrongBox security chip when it has one. Chat and private folder passcodes now use Argon2id. Older data is upgraded the next time it's saved.
+- Encrypted texts can use the new FM2 format. FluidMessages reads it now and replies with it once the other person sends one.
+- Backups use more memory (up to 256 MiB) to protect their password. A strength meter shows how hard your backup password is to guess.
+- FluidMessages Web stores passwords with Argon2id and its secrets with AES-256-GCM-SIV, only talks to your phone over TLS 1.3, and has a strength meter for new passwords.
+
 ## 0.58.1 (2026-12-01)
 
 - FluidMessages Web and the desktop apps give text more room: lines no longer sit too close together, and the Chats and Communities switch no longer touches the Messages title.
