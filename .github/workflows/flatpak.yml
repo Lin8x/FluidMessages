@@ -31,7 +31,7 @@ jobs:
       UPLOAD: ${{ github.event_name == 'release' || inputs.upload }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the release's tag
         if: env.TAG != ''
         run: |
@@ -74,7 +74,7 @@ jobs:
           # The install buttons at the top of the release notes now include the Flatpak.
           ./scripts/release-buttons "$TAG" || true
       - if: env.UPLOAD != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: flatpak
           path: FluidMessages-Web-Linux-x86_64.flatpak
