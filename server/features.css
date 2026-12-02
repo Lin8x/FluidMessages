@@ -333,7 +333,7 @@ button.member-row:hover { background: color-mix(in srgb, var(--action, var(--acc
 
 /* Messages → Chats | Communities (servers.js): a segmented control under the title, then each server as a
    collapsible section of chat rows. */
-.inbox-view { display: flex; gap: 2px; margin: -.35rem 1rem .55rem; padding: 2px; border-radius: 11px; background: var(--surface); }
+.inbox-view { display: flex; gap: 2px; margin: .35rem 1rem .55rem; padding: 2px; border-radius: 11px; background: var(--surface); }
 .inbox-view[hidden] { display: none; }
 :root[data-search="top"] .inbox-view { order: -3; }
 .inbox-view .segment { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 34px;
