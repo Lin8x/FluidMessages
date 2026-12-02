@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.58.0 (2026-12-01)
+
+- Map links open in any maps app: a Google Maps, Apple Maps, OpenStreetMap, Waze, or geo: link (or plain coordinates) shows a card with Open in buttons. Hold a button to copy that app's link, so a Google Maps place can go to a friend as an Apple Maps link. Pick which apps show in Settings → Media, GIFs, and fun.
+
 ## 0.57.0 (2026-11-30)
 
 - Settings is easier to find your way around: Privacy and Security are now two pages instead of one long list.
