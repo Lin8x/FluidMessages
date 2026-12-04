@@ -1,7 +1,7 @@
 plugins {
-    id 'com.android.application' version '8.9.2'
-    id 'org.jetbrains.kotlin.android' version '2.1.20'
-    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.20'
+    id 'com.android.application' version '9.5.3'
+    id 'org.jetbrains.kotlin.android' version '2.4.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21'
 }
 android {
     namespace 'org.fluidmessages'
@@ -94,7 +94,7 @@ configurations.configureEach { exclude group: 'xpp3' }
 dependencies {
     implementation 'androidx.activity:activity:1.10.1'
     implementation 'androidx.activity:activity-compose:1.10.1'
-    implementation platform('androidx.compose:compose-bom:2025.05.01')
+    implementation platform('androidx.compose:compose-bom:2026.11.01')
     implementation 'androidx.compose.material3:material3'
     // Removes document information and XMP from PDFs before sending (Apache-2.0).
     // BouncyCastle only serves encrypted PDFs, which are sent unchanged, so it stays out of the APK.
@@ -102,14 +102,14 @@ dependencies {
     // Connecting from the phone: Email (JavaMail for Android) and XMPP (Smack).
     implementation 'com.sun.mail:android-mail:1.6.8'
     implementation 'com.sun.mail:android-activation:1.6.8'
-    implementation 'org.igniterealtime.smack:smack-android-extensions:4.4.8'
-    implementation 'org.igniterealtime.smack:smack-tcp:4.4.8'
+    implementation 'org.igniterealtime.smack:smack-android-extensions:4.5.0'
+    implementation 'org.igniterealtime.smack:smack-tcp:4.5.0'
     // OMEMO on the phone (OmemoCore.java) uses its X25519 and Ed25519 (Bouncy Castle License, MIT-style). Smack's
     // OpenPGP support already brings this same version into the APK; it's named here so OMEMO doesn't rely on that.
-    implementation 'org.bouncycastle:bcprov-jdk15on:1.65'
+    implementation 'org.bouncycastle:bcprov-jdk15on:1.70'
     // Backups (BackupFormat.kt): xz compression from XZ for Java (0BSD, about 150 KB of APK). Their Argon2id key comes from
     // the Bouncy Castle above; no other crypto library.
-    implementation 'org.tukaani:xz:1.10'
+    implementation 'org.tukaani:xz:1.12'
     // Stored data, lock codes, and FM2 texts (Seal.kt): XChaCha20-Poly1305 from Google's Tink (Apache-2.0), pure Java,
     // so the same code runs in the JVM tests. Nothing is written by hand; the Argon2id key comes from Bouncy Castle above.
     implementation 'com.google.crypto.tink:tink-android:1.24.0'
@@ -118,10 +118,10 @@ dependencies {
     implementation 'commons-net:commons-net:3.13.0'
     // Scanning FluidMessages Web's pairing QR code: CameraX for the camera, ZXing core to read the code (also makes and reads Nearby codes) (both Apache-2.0).
     // No Google Play services or ML Kit.
-    implementation 'androidx.camera:camera-camera2:1.4.2'
-    implementation 'androidx.camera:camera-lifecycle:1.4.2'
-    implementation 'androidx.camera:camera-view:1.4.2'
-    implementation 'com.google.zxing:core:3.5.3'
+    implementation 'androidx.camera:camera-camera2:1.7.0'
+    implementation 'androidx.camera:camera-lifecycle:1.7.0'
+    implementation 'androidx.camera:camera-view:1.7.0'
+    implementation 'com.google.zxing:core:3.5.4'
     // Connect through Tor runs Tor inside the app (BuiltInTor): Guardian Project's tor-android, BSD-3-Clause, which
     // brings jtorctl 0.4.5.7 (BSD-3-Clause) for Tor's control connection. Tor for arm64-v8a, armeabi-v7a, x86, and
     // x86_64. 0.4.8.22 is the newest that builds with compileSdk 35: 0.4.9.x needs compileSdk 37 and a newer Android
@@ -132,13 +132,13 @@ dependencies {
         implementation 'info.guardianproject:jtorctl:0.4.5.7'
         implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
     } else {
-        implementation('info.guardianproject:tor-android:0.4.8.22') { exclude group: 'org.jetbrains.kotlin' }
+        implementation('info.guardianproject:tor-android:0.4.9.17') { exclude group: 'org.jetbrains.kotlin' }
     }
     // Telegram notifications without Google (TelegramPush): the UnifiedPush connector (Apache-2.0), used only when a
     // UnifiedPush app (a distributor) is installed. 2.5.0 needs nothing but the Kotlin standard library; 3.x brings
     // Google's Tink and protobuf for Web Push encryption, which Telegram's simple push doesn't use.
-    implementation 'org.unifiedpush.android:connector:2.5.0'
+    implementation 'org.unifiedpush.android:connector:3.3.6'
     testImplementation 'junit:junit:4.13.2'
     // The real org.json for JVM tests that read stored messages and links (Android's own copy only runs on a phone).
-    testImplementation 'org.json:json:20240303'
+    testImplementation 'org.json:json:20260814'
 }
