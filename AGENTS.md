@@ -10,6 +10,14 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing the app. Treat the curre
 - Use white text on colored bubbles and shade bright fills for readable contrast. Choose black or white for neutral fills, including during preview animations. Use the same rule in sample and live conversations. Keep RCS labeled as a preview until carrier support works.
 - Use screenshots as references for the requested design qualities. Use original visuals and fictional message fixtures. Exclude conversation contents, contact details, pairing tokens, and keys from logs and deliverables.
 
+## UI/UX mockups first
+
+- Before building new or reworked UI, make an interactive HTML prototype (a clickable mockup) and publish it as a Claude Artifact so the user can click through it and approve the UI/UX. Build the real screens only after the user approves.
+- Make each mockup a plain web page with no framework: `index.html`, a stylesheet, and `app.js`. It only simulates the screens. The real app stays native: Compose on Android, and the existing web app in `server/`.
+- Keep each mockup in `mockups/<name>/` with a `mockup.json` that records its artifact link, approval date, app version, commit, and the real source files it stands for. See [mockups/README.md](mockups/README.md).
+- Run `./scripts/mockup-status` before using a mockup as a reference. If a mockup is stale, check it against the real app instead of trusting it, and offer to update it.
+- Use fictional people and messages in mockups, as everywhere else.
+
 ## Verification
 
 - Run `./scripts/test-emulator.sh --headless` for adjacent UI flows. Review the rendered screen for visual work. A passing build alone is insufficient evidence for placement, colors, or contrast.

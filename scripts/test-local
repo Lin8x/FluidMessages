@@ -5842,9 +5842,12 @@ def release_names():
              "FluidMessages.apk", "FluidMessages-armeabi-v7a.apk", "FluidMessages-x86_64.apk"]
     for name in names:
         check(name.replace(version, "$VERSION") in release, f"scripts/release doesn't publish {name}")
-    finish = (ROOT / "scripts/release-finish").read_text()
+    # scripts/release-finish waits for the list scripts/release-assets gives (also used by scripts/status.sh).
+    check("expected_assets" in (ROOT / "scripts/release-finish").read_text(), "scripts/release-finish doesn't use scripts/release-assets")
+    expected = subprocess.run(["bash", "-c", 'source "$1"; expected_assets "$2"', "_", str(ROOT / "scripts/release-assets"), version],
+                              capture_output=True, text=True).stdout.split()
     for name in names:
-        check(name.replace(version, "$VERSION") in finish, f"scripts/release-finish doesn't expect {name}")
+        check(name in expected, f"scripts/release-finish doesn't expect {name}")
     obtainium = re.compile(r"^FluidMessages-[0-9.]+\.apk$")
     check([name for name in names if obtainium.match(name)] == [f"FluidMessages-{version}.apk"],
           "Obtainium's filter must match only the arm64-v8a APK")
@@ -6051,7 +6054,7 @@ def platforms_test():
     build = (ROOT / "desktop/build.py").read_text()
     for piece in ("Windows-portable.zip", "Windows.msi", "macOS{'-Intel' if intel else ''}.dmg", "Linux-x86_64.tar.gz", 'Scope="perUser"'):
         check(piece in build, "desktop/build.py doesn't make " + piece)
-    release = (ROOT / "scripts/release").read_text() + (ROOT / "scripts/release-finish").read_text()
+    release = (ROOT / "scripts/release").read_text() + (ROOT / "scripts/release-finish").read_text() + (ROOT / "scripts/release-assets").read_text()
     for name in ("Windows.msi", "Windows-portable.zip", "macOS-Intel.dmg", "Linux-x86_64.tar.gz", "sign-release.yml",
                  "release-finish", "CHANGELOG.md"):
         check(name in release, "scripts/release doesn't handle " + name)
@@ -7582,6 +7585,8 @@ def main():
         omemo_test()
         map_links_test()
         encryption_test()
+        mockups = subprocess.run([str(ROOT / "scripts/mockup-status"), "--check"], capture_output=True, text=True)
+        check(mockups.returncode == 0, "A UI mockup's mockup.json is broken:\n" + mockups.stdout)
         android(args)
         if args.demo:
             demo(args.no_browser)

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Whether each UI/UX mockup in mockups/ still matches the real app (see mockups/README.md).
+
+For each mockups/<name>/mockup.json, it counts the commits that changed the real files the mockup stands for
+("mirrors") since the commit it was made against, and the minor releases shipped since its version.
+
+  ./scripts/mockup-status           report each mockup: current, drifting, or stale
+  ./scripts/mockup-status --check   also exit 1 if a mockup.json is missing, malformed, or names an unknown commit
+"""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FOLDER = ROOT / "mockups"
+DRIFT, STALE, RELEASES_BEHIND = 1, 5, 3
+FIELDS = {"title": str, "artifact": str, "version": str, "commit": str, "mirrors": list}
+
+
+def git(*args):
+    result = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
+    return result.returncode, result.stdout.strip()
+
+
+def minor(version):
+    match = re.match(r"(\d+)\.(\d+)", version or "")
+    return (int(match[1]), int(match[2])) if match else None
+
+
+def problems(data):
+    found = [f"needs \"{name}\" ({kind.__name__})" for name, kind in FIELDS.items() if not isinstance(data.get(name), kind)]
+    if "approved" not in data or not (data["approved"] is None or re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(data["approved"]))):
+        found.append('needs "approved": a date like 2026-12-05, or null while it is a draft')
+    if isinstance(data.get("mirrors"), list) and not data["mirrors"]:
+        found.append('"mirrors" must list at least one real source file')
+    if isinstance(data.get("commit"), str) and git("cat-file", "-e", data["commit"] + "^{commit}")[0] != 0:
+        found.append("commit %s isn't in this repository" % data["commit"])
+    return found
+
+
+def status(data, current_version):
+    missing = [path for path in data["mirrors"] if not (ROOT / path).exists()]
+    _, log = git("log", "--format=%h", data["commit"] + "..HEAD", "--", *data["mirrors"])
+    commits = len(log.splitlines()) if log else 0
+    behind = None
+    then, now = minor(data["version"]), minor(current_version)
+    if then and now:
+        behind = (now[1] - then[1]) if now[0] == then[0] else 99
+    if missing or commits >= STALE or (behind is not None and behind >= RELEASES_BEHIND):
+        verdict = "stale"
+    elif commits >= DRIFT:
+        verdict = "drifting"
+    else:
+        verdict = "current"
+    return verdict, commits, behind, missing
+
+
+def main():
+    check = "--check" in sys.argv[1:]
+    current_version = (ROOT / "server/version.txt").read_text().strip()
+    folders = sorted(path for path in FOLDER.iterdir() if path.is_dir()) if FOLDER.is_dir() else []
+    if not folders:
+        print("No mockups yet (mockups/<name>/mockup.json).")
+        return 0
+    failed = False
+    for folder in folders:
+        name = folder.name
+        try:
+            data = json.loads((folder / "mockup.json").read_text())
+            issues = problems(data) if isinstance(data, dict) else ["isn't a JSON object"]
+        except FileNotFoundError:
+            issues = ["has no mockup.json"]
+        except json.JSONDecodeError as error:
+            issues = ["mockup.json isn't valid JSON: %s" % error]
+        missing_files = [file for file in ("index.html", "app.js") if not (folder / file).exists()]
+        if missing_files:
+            issues.append("is missing " + ", ".join(missing_files))
+        if issues:
+            failed = True
+            print(f"{name}: broken: " + "; ".join(issues))
+            continue
+        verdict, commits, behind, missing = status(data, current_version)
+        draft = "" if data["approved"] else " (draft, not approved yet)"
+        details = [f"{commits} commit{'s' if commits != 1 else ''} to its files since {data['commit']}"]
+        if behind is not None:
+            details.append(f"made for {data['version']}, app is {current_version}")
+        if missing:
+            details.append("gone: " + ", ".join(missing))
+        print(f"{name}: {verdict}{draft} · " + " · ".join(details) + f" · {data['title']}")
+    return 1 if check and failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
