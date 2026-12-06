@@ -1,0 +1,18 @@
+{
+  "title": "Sync schedule and memory use",
+  "artifact": "https://claude.ai/artifact/NoN9iQNgyyvz6UNTogRoNd",
+  "approved": null,
+  "version": "0.69.0",
+  "commit": "55d0e8a",
+  "mirrors": [
+    "app/src/main/kotlin/org/fluidmessages/LinkedComputers.kt",
+    "app/src/main/java/org/fluidmessages/SyncJob.java",
+    "app/src/main/java/org/fluidmessages/WebWait.java",
+    "server/settings.js",
+    "server/app.js",
+    "server/cards.js",
+    "server/mirrors.py",
+    "desktop/launcher.py",
+    "server/desktop_window.py"
+  ]
+}
