@@ -884,9 +884,9 @@ async function shareMedia(list) {
 // Forward on a photo, video, or set: the files wait in the next chat's row (or preview) with their words in the box.
 let forwarding = null;
 
-function forwardMedia(list) {
+function forwardMedia(list, words) {
   forwarding = {list, until: Date.now() + 10 * 60 * 1000};
-  openNewChat(mediaWords(list[0]));
+  openNewChat(words);
 }
 
 /** Called once the forwarded-to chat is open (companion.js): stages what Forward picked. */
@@ -910,4 +910,31 @@ async function takeForwardedMedia() {
 function stageOneVideo(file) {
   const items = [{file, name: file.name, url: URL.createObjectURL(file)}];
   renderBatch(items);
+}
+
+// How a photo, video, or file is named in replies and forwards: kind, when it was sent, and file name, like
+// "Photo · Dec 6, 2026, 9:41 AM · IMG_2041.jpg" (the phone's MediaSets.kt quoteText). A set is named by its count.
+
+const sentLabel = (message) => new Date(message.date).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
+
+function mediaKind(message) {
+  const mime = message.attachment?.mime || '';
+  if (/^image\//.test(mime)) return 'Photo';
+  if (/^video\//.test(mime)) return 'Video';
+  if (/^audio\//.test(mime)) return message.attachment.kind === 'voice' ? 'Voice message' : 'Audio';
+  return 'File';
+}
+
+function quoteOf(message) {
+  if (!message.attachment) return message.body || '';
+  const set = messageSets.get(message.id);
+  const words = mediaWords(message);
+  if (set) {
+    const kinds = new Set(set.map(mediaKind));
+    const noun = kinds.size === 1 && kinds.has('Photo') ? 'photos' : kinds.size === 1 && kinds.has('Video') ? 'videos' : 'photos and videos';
+    return set.length + ' ' + noun + ' · ' + sentLabel(message) + (words ? ': ' + words : '');
+  }
+  const kind = mediaKind(message);
+  const name = message.attachment.name && message.attachment.name !== kind && !message.attachment.name.startsWith('sticker') ? message.attachment.name : '';
+  return [kind, sentLabel(message), name].filter(Boolean).join(' · ') + (words ? ': ' + words : '');
 }

@@ -431,15 +431,17 @@ function messageActions(message, row) {
   };
   // Every sample chat can reply and react, group texts included (chats.js).
   const sendable = senderAddress(threadAddress(active)) || internet(threadProtocol(active)) || (typeof sampleOn !== 'undefined' && sampleOn);
-  if (sendable) action('Reply', () => { setReply(message.body, message.id); get('body').focus(); });
+  if (sendable) action('Reply', () => { setReply(quoteOf(message), message.id); get('body').focus(); });
   action(messageSets?.get?.(message.id) ? 'Forward all ' + messageSets.get(message.id).length : 'Forward', () => {
-    // Photos and videos forward as themselves (all of a set's), waiting in the next chat's row (media.js).
-    if (typeof forwardMedia === 'function' && setMedia(message)) { forwardMedia(messageSets.get(message.id) || [message]); return; }
     const author = message.type === 1 ? excerpt(message.address.replace(/[“”\r\n]/g, ' '), 90) : 'Me';
     const prefix = 'Forwarded “';
     const suffix = '” by “' + author + '”';
     const max = 1600 - prefix.length - suffix.length;
-    const body = message.body.length <= max ? message.body : message.body.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
+    // A photo, video, or file is named by kind, when it was sent, and its file name (media.js quoteOf).
+    const quoted = quoteOf(message);
+    const body = quoted.length <= max ? quoted : quoted.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
+    // Photos and videos forward as themselves (all of a set's), waiting in the next chat's row (media.js).
+    if (typeof forwardMedia === 'function' && setMedia(message)) { forwardMedia(messageSets.get(message.id) || [message], prefix + body + suffix); return; }
     // Pick who gets it, on any account; the forwarded text waits in their message box.
     openNewChat(prefix + body + suffix);
   });
@@ -483,7 +485,7 @@ function swipeToReply(row, message) {
     }
     arrow?.remove();
     arrow = null;
-    if (reply) { setReply(message.body, message.id); get('body').focus({preventScroll: true}); }
+    if (reply) { setReply(quoteOf(message), message.id); get('body').focus({preventScroll: true}); }
     if (swiping) {
       // The tap that ends a swipe isn't also a tap on a link or card in the bubble.
       const swallow = (event) => { event.preventDefault(); event.stopImmediatePropagation(); };

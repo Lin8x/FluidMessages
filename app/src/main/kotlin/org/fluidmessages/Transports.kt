@@ -56,7 +56,7 @@ internal data class MessageRelation(
         .put("emoji", emoji).put("own", ownMessage).put("removed", removed).put("previous", previous)
 
     companion object {
-        @JvmStatic fun reply(target: ChatLine) = MessageRelation(RelationKind.REPLY, target.id, target.text, target.author.orEmpty())
+        @JvmStatic fun reply(target: ChatLine) = MessageRelation(RelationKind.REPLY, target.id, target.quoteText(), target.author.orEmpty())
         @JvmStatic fun reaction(target: ChatLine, emoji: String, ownMessage: Boolean) =
             MessageRelation(RelationKind.REACTION, target.id, target.text, target.author.orEmpty(), emoji, ownMessage,
                 targetMedia = target.wordlessMedia())

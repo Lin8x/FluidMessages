@@ -227,3 +227,40 @@ private fun Thumb(media: Attachment, modifier: Modifier) {
     val picture by produceState<ImageBitmap?>(null, uri) { value = withContext(Dispatchers.IO) { MediaThumbs.load(context, uri, media.mime, 480) } }
     picture?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
 }
+
+/** When a message was sent, for labels: "Dec 6, 2026, 9:41 AM" from its stored time, else its shown day and time. */
+internal fun ChatLine.whenLabel(): String = if (at > 0)
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(at))
+else listOf(day.ifEmpty { "Today" }, time).filter(String::isNotEmpty).joinToString(", ")
+
+/**
+ * How a photo, video, or file is named in replies and forwards: its kind, when it was sent, and its file name,
+ * like "Photo · Dec 6, 2026, 9:41 AM · IMG_2041.jpg". Null for a message without one.
+ */
+internal fun ChatLine.mediaLabel(): String? {
+    val media = media?.takeIf { it.kind != AttachmentKind.LOCATION } ?: return null
+    val name = media.name.takeIf { it.isNotBlank() && it != media.kind.label && !it.startsWith("sticker") }
+    return listOfNotNull(media.kind.label, whenLabel(), name).joinToString(" · ")
+}
+
+/** What a reply or forward quotes: the words, or for a photo or video its label (and words, if it has any). */
+internal fun ChatLine.quoteText(): String {
+    val label = mediaLabel() ?: return text
+    val words = mediaWords()
+    return if (words.isEmpty()) label else "$label: $words"
+}
+
+/** A set, named for replies and forwards: "3 photos and videos · Dec 6, 2026, 9:41 AM". */
+internal fun setLabel(lines: List<ChatLine>): String {
+    val kinds = lines.mapNotNull { it.media?.kind }.toSet()
+    val noun = when (kinds) {
+        setOf(AttachmentKind.PHOTO) -> "photos"
+        setOf(AttachmentKind.VIDEO) -> "videos"
+        else -> "photos and videos"
+    }
+    val words = lines.first().mediaWords()
+    return "${lines.size} $noun · ${lines.first().whenLabel()}" + if (words.isEmpty()) "" else ": $words"
+}
+
+/** A stand-in for a whole set when replying to it: the first item's id, quoting the set's label. */
+internal fun setReplyTarget(lines: List<ChatLine>): ChatLine = lines.first().copy(text = setLabel(lines), photo = null, attachment = null)

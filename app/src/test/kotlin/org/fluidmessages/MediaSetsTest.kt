@@ -35,3 +35,25 @@ class MediaSetsTest {
         assertEquals("Received", statusWords(line("pic9", "9:41 AM", outgoing = false)))
     }
 }
+
+class MediaLabelTest {
+    private fun photo(name: String, text: String = "Photo", kind: AttachmentKind = AttachmentKind.PHOTO) = ChatLine("pic", text, "Dec 6", true, "",
+        "9:41 AM", attachment = Attachment(kind, null, name, if (kind == AttachmentKind.VIDEO) "video/mp4" else "image/jpeg"))
+
+    @Test fun repliesAndForwardsNameTheKindTimeAndFile() {
+        assertEquals("Photo · Dec 6, 9:41 AM · IMG_2041.jpg", photo("IMG_2041.jpg").quoteText())
+        assertEquals("Video · Dec 6, 9:41 AM · clip.mp4: At the lake", photo("clip.mp4", "At the lake", AttachmentKind.VIDEO).quoteText())
+        // A picture with no file name of its own still says what and when.
+        assertEquals("Photo · Dec 6, 9:41 AM", photo("Photo").quoteText())
+        assertEquals("Just words", ChatLine("t", "Just words", "", true, "", "9:41 AM").quoteText())
+        assertEquals("Forwarded “Photo · Dec 6, 9:41 AM · IMG_2041.jpg” by “Me”", forwardAsSms(photo("IMG_2041.jpg").quoteText(), "Me"))
+    }
+
+    @Test fun aSetIsNamedByCountKindAndTime() {
+        val lines = listOf(photo("a.jpg", "From the lake"), photo("b.jpg"), photo("c.mp4", kind = AttachmentKind.VIDEO))
+        assertEquals("3 photos and videos · Dec 6, 9:41 AM: From the lake", setLabel(lines))
+        assertEquals("2 photos · Dec 6, 9:41 AM", setLabel(listOf(photo("a.jpg"), photo("b.jpg"))))
+        assertEquals("pic", setReplyTarget(lines).id)
+        assertEquals(setLabel(lines), setReplyTarget(lines).quoteText())
+    }
+}

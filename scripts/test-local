@@ -7421,6 +7421,15 @@ def multi_photo_test():
           "Holding a photo, video, or set on the phone should open the message menu")
     check("'Show as a set'" in chats and "deleteAllForMe(set)" in chats and "function forwardMedia(" in media and "takeForwardedMedia()" in (ROOT / "server/companion.js").read_text()
           and "action('Copy photo'" in chats, "The web's menu on photos and sets should forward, copy, delete, and regroup them")
+    app = (ROOT / "server/app.js").read_text()
+    # Replies and forwards name a photo or video by kind, when it was sent, and file name (a set by its count), and the
+    # phone's hold menu on a picture opens where it was pressed, kept on screen.
+    check("target.quoteText()" in (kotlin / "Transports.kt").read_text() and "forwardAsSms(line.quoteText()" in screens
+          and "setLines?.let(::setReplyTarget)" in screens and "fun ChatLine.mediaLabel()" in sets,
+          "Phone replies and forwards should name photos and videos by kind, time, and file name")
+    check("pressAt?.takeIf { tall }" in screens and "screenHeightDp * .72f" in screens, "The phone's hold menu on pictures should open where pressed")
+    check("function quoteOf(" in media and "setReply(quoteOf(message), message.id)" in app and "const quoted = quoteOf(message);" in app,
+          "Web replies and forwards should name photos and videos by kind, time, and file name")
     check("fetch(src)" not in media, "Blob addresses can't be fetched under the web app's Content Security Policy; read blobFiles instead")
     check("HorizontalPager(" in viewer and "fun MediaInfoSheet(" in viewer and "dismissDrag.value < -140f -> { info = true" in viewer,
           "The phone's viewer should flip through a set and show Info on a swipe up or the Info button")
@@ -7428,7 +7437,6 @@ def multi_photo_test():
           "The phone's Message details should show time, status, and how it was sent")
     check("val at: Long = 0L," in screens and 'entry.optBoolean("mention"), date));' in (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text(),
           "Chat lines should carry their time so photos group by the minute")
-    app = (ROOT / "server/app.js").read_text()
     check("function findMediaSets(" in media and "function openSetViewer(" in media and "function mediaSetGrid(" in media
           and "findMediaSets(history, sender)" in app and "mediaSetGrid(set, bubble)" in app,
           "The web should show photos and videos from the same minute as one set")

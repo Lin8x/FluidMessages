@@ -930,7 +930,10 @@ internal class ConversationScreen @JvmOverloads constructor(
                             val sourceIndex = quoted?.let { section ->
                                 (index - 1 downTo 0).firstOrNull {
                                     val source = messages[it].line.text
-                                    source == section.quote || messageExcerpt(source, 240) == section.quote
+                                    val named = messages[it].line.quoteText()
+                                    source == section.quote || messageExcerpt(source, 240) == section.quote ||
+                                        named == section.quote || messageExcerpt(named, 240) == section.quote ||
+                                        mediaSets[it]?.let { set -> setLabel(set.map { item -> messages[item].line }) == section.quote } == true
                                 }
                             }
                             if (ircMode && !line.outgoing && line.author != null && (!grouped || previous?.event == true)) {
@@ -977,7 +980,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                         if (palette.appearance.speed == 0) list.scrollToItem(listIndex)
                                         else list.animateScrollToItem(listIndex)
                                     }; Unit }
-                                }, { if (blocked.isEmpty()) replyTo = line else error = blocked }, {
+                                }, { if (blocked.isEmpty()) replyTo = setLines?.let(::setReplyTarget) ?: line else error = blocked }, {
                                     val own = if (sample) line.senderKey() == sendAs else line.outgoing
                                     // Tapping your current reaction takes it back; another one replaces it.
                                     val current = display.bySender[if (sample) sendAs else null]
@@ -986,7 +989,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                         targetMedia = line.wordlessMedia()))
                                 },
                                 { forward.accept(if (forwarded != null) line.text else
-                                    forwardAsSms(line.text, if (line.outgoing) "Me" else line.author ?: name), line.media) },
+                                    forwardAsSms(line.quoteText(), if (line.outgoing) "Me" else line.author ?: name), line.media) },
                                 { delete.accept(line) }, download?.let { action -> { action.accept(line) } },
                                 removeFailed?.let { remove -> {
                                     // Resend the same readable text and file, then drop the failed copy.
@@ -1004,7 +1007,8 @@ internal class ConversationScreen @JvmOverloads constructor(
                                 set = setLines,
                                 setActions = setLines?.let { items -> SetActions(
                                     expand = { openedSets.add(line.id) },
-                                    forwardAll = forwardSet?.let { action -> { action.accept(items.first().mediaWords(), items.mapNotNull { it.setMedia() }) } },
+                                    forwardAll = forwardSet?.let { action -> { action.accept(forwardAsSms(setLabel(items),
+                                        if (line.outgoing) "Me" else line.author ?: name), items.mapNotNull { it.setMedia() }) } },
                                     deleteAll = deleteSet?.let { action -> { action.accept(items) } },
                                 ) },
                                 regroup = openedItems[index]?.let { id -> { openedSets.remove(id); Unit } })
@@ -1017,7 +1021,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
                             .background(palette.wash, RoundedCornerShape(12.dp)).padding(start = 12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("Reply to “${messageExcerpt(reply.text, 160)}”", Modifier.weight(1f), color = palette.ink,
+                            Text("Reply to “${messageExcerpt(reply.quoteText(), 160)}”", Modifier.weight(1f), color = palette.ink,
                                 fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             ActionIcon("Cancel reply", Glyph.Close, palette.toolbarAction) { replyTo = null }
                         }
@@ -1328,6 +1332,7 @@ private fun MessageBubble(
         reactionProgress.animateTo(1f, tween(animation.millis, easing = androidx.compose.animation.core.LinearEasing))
     }
     var editingMessage by remember { mutableStateOf(false) }
+    var pressAt by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (grouped) 3.dp else 8.dp)) {
         val bubbleWidth = minOf(maxWidth * .80f, 460.dp)
         Column(Modifier.align(if (line.outgoing) Alignment.CenterEnd else Alignment.CenterStart)
@@ -1343,6 +1348,14 @@ private fun MessageBubble(
             Box(Modifier.onGloballyPositioned { coordinates ->
                 val at = coordinates.positionInRoot()
                 bubbleBounds[0] = at.x; bubbleBounds[1] = at.y; bubbleBounds[2] = coordinates.size.width.toFloat()
+            }.pointerInput(line.id) {
+                // Where the bubble was pressed: a tall photo, video, or set opens its menu there, not past its far edge.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        event.changes.firstOrNull { it.pressed && !it.previousPressed }?.let { pressAt = it.position }
+                    }
+                }
             }) {
                 Column(Modifier.widthIn(max = bubbleWidth)
                     .bubbleTail(fill, palette.appearance.tails && !continues && !sticker, line.outgoing).clip(shape).background(fill)
@@ -1462,8 +1475,14 @@ private fun MessageBubble(
                         if (!card && !inkHidden && line.attachment == null) MeetingChip(shown, foreground)
                     }
                 }
+                // Text bubbles anchor the menu to the bubble; taller ones with pictures anchor it where they were held,
+                // so it opens beside your finger and the menu keeps to the screen (scrolling if it must) either way.
+                val tall = set != null || line.media != null
+                val anchor = pressAt?.takeIf { tall }
+                Box(if (anchor != null) Modifier.offset { androidx.compose.ui.unit.IntOffset(anchor.x.toInt(), anchor.y.toInt()) }.size(1.dp)
+                    else Modifier.matchParentSize()) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                    modifier = Modifier.widthIn(max = 310.dp)) {
+                    modifier = Modifier.widthIn(max = 310.dp).heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .72f).dp)) {
                     Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.widthIn(max = 256.dp).horizontalScroll(rememberScrollState())) {
                             for (reaction in SmsReaction.entries) {
@@ -1534,6 +1553,7 @@ private fun MessageBubble(
                     if (markUnread != null) DropdownMenuItem(text = { Text("Mark unread from here") }, onClick = { menu = false; markUnread() })
                     DropdownMenuItem(text = { Text(if (set != null) "Delete all ${set.size} for me" else "Delete for me", color = MaterialTheme.colorScheme.error) },
                         onClick = { menu = false; setActions?.deleteAll?.invoke() ?: delete() })
+                }
                 }
                 if (editingMessage && editMessage != null) {
                     var words by remember { mutableStateOf(effect?.first ?: line.text) }
