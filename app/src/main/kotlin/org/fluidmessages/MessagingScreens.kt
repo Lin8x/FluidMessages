@@ -554,6 +554,8 @@ internal class ConversationScreen @JvmOverloads constructor(
      */
     var markUnread: Consumer<ChatLine>? = null
     var draftAttachment by mutableStateOf<Attachment?>(null)
+    /** Several photos or videos picked at once (DraftBatch), sent one message each, in order. */
+    var draftBatch by mutableStateOf<List<Attachment>>(emptyList())
     /** Opens Settings → GIFs and stickers from the picker; set by the live chat. */
     var openGifSettings: Runnable? = null
     /** Opens Quick setup, from the reason shown while Only send encrypted messages keeps this chat from sending. */
@@ -635,14 +637,34 @@ internal class ConversationScreen @JvmOverloads constructor(
             var pendingEffect by remember { mutableStateOf<MessageEffect?>(null) }
             var randomDialog by remember { mutableStateOf(false) }
             var editing by remember { mutableStateOf<Uri?>(null) }
+            // Which waiting photo the editor is changing, when it was opened from the row of several.
+            var editingIndex by remember { mutableStateOf<Int?>(null) }
+            var watching by remember { mutableStateOf<Attachment?>(null) }
             val pickToEdit = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) editing = uri }
             var notice by remember { mutableStateOf<String?>(null) }
             var recorder by remember { mutableStateOf<VoiceRecorder?>(null) }
             var cameraTarget by remember { mutableStateOf<Uri?>(null) }
             fun attach(uri: Uri?, kind: AttachmentKind? = null) {
-                if (uri != null) draftAttachment = runCatching { Attachment.describe(context, uri, kind) }.getOrNull()
+                if (uri == null) return
+                val item = runCatching { Attachment.describe(context, uri, kind) }.getOrNull() ?: return
+                // With several photos waiting, another photo or video joins them.
+                if (draftBatch.isNotEmpty() && (item.kind == AttachmentKind.PHOTO || item.kind == AttachmentKind.VIDEO)) {
+                    if (draftBatch.size >= PHOTO_BATCH_MAX) notice = "You can send up to $PHOTO_BATCH_MAX at a time."
+                    else draftBatch = draftBatch + item
+                } else draftAttachment = item
             }
-            val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { attach(it) }
+            fun addPicked(uris: List<Uri>) {
+                if (uris.isEmpty()) return
+                // One photo works as it always has; several wait in a row above the message box.
+                if (uris.size == 1 && draftBatch.isEmpty()) { attach(uris[0]); return }
+                val single = draftAttachment?.takeIf { draftBatch.isEmpty() && (it.kind == AttachmentKind.PHOTO || it.kind == AttachmentKind.VIDEO) }
+                val picked = uris.mapNotNull { runCatching { Attachment.describe(context, it, null) }.getOrNull() }
+                val all = (draftBatch.ifEmpty { listOfNotNull(single) } + picked).distinctBy { it.uri ?: it }
+                draftBatch = all.take(PHOTO_BATCH_MAX)
+                draftAttachment = null
+                notice = if (all.size > PHOTO_BATCH_MAX) "You can send up to $PHOTO_BATCH_MAX at a time." else null
+            }
+            val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PHOTO_BATCH_MAX)) { addPicked(it) }
             val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
                 if (taken) attach(cameraTarget, AttachmentKind.PHOTO)
             }
@@ -996,6 +1018,15 @@ internal class ConversationScreen @JvmOverloads constructor(
                             ActionIcon("Remove effect", Glyph.Close, palette.toolbarAction) { pendingEffect = null }
                         }
                     }
+                    if (draftBatch.isNotEmpty()) DraftBatch(draftBatch, palette.ink, palette.muted, palette.toolbarAction,
+                        remove = { index -> draftBatch = draftBatch.filterIndexed { i, _ -> i != index } },
+                        clear = { draftBatch = emptyList(); notice = null },
+                        open = { index ->
+                            val item = draftBatch[index]
+                            if (item.kind == AttachmentKind.PHOTO && item.uri != null) { editingIndex = index; editing = item.uri } else watching = item
+                        },
+                        add = { notice = null; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
+                    watching?.let { item -> item.uri?.let { uri -> MediaViewer(uri, item.mime, item.name) { watching = null } } }
                     draftAttachment?.let { item ->
                         DraftAttachment(item, palette.ink, palette.muted, { draftAttachment = null }, palette.toolbarAction,
                             item.uri?.let { uri -> { editing = uri } })
@@ -1013,8 +1044,15 @@ internal class ConversationScreen @JvmOverloads constructor(
                         composerFocus.requestFocus()
                     }
                     editing?.let { uri ->
-                        MediaEditor(uri, { editing = null }) { edited, sendNow ->
+                        MediaEditor(uri, { editing = null; editingIndex = null }) { edited, sendNow ->
                             editing = null
+                            // A photo from the row of several goes back in its place; Send sends them all with the message.
+                            val index = editingIndex
+                            editingIndex = null
+                            if (index != null && index < draftBatch.size) {
+                                draftBatch = draftBatch.mapIndexed { i, item -> if (i == index) edited else item }
+                                return@MediaEditor
+                            }
                             // Send goes straight to the chat; Done puts the edit in the composer for a caption.
                             if (sendNow && filesAllowed) { if (submit("", replyTo?.let(MessageRelation::reply), edited)) replyTo = null }
                             else draftAttachment = edited
@@ -1102,9 +1140,9 @@ internal class ConversationScreen @JvmOverloads constructor(
                     } else Composer(draft, { draft = it }, palette, sendColor,
                         sendAs?.let { "Message from $it" } ?: if (sample) "Practice message"
                             else if (via == MessageProtocol.SMS || via == MessageProtocol.MMS) "Text message" else "${via.label} message",
-                        sim, chooseSim, composerFocus, draftAttachment != null, { notice = null; sheet = true },
+                        sim, chooseSim, composerFocus, draftAttachment != null || draftBatch.isNotEmpty(), { notice = null; sheet = true },
                         if (sendOptions.size > 1) { { viaMenu = true } } else null,
-                        if (filesAllowed && draftAttachment == null) { {
+                        if (filesAllowed && draftAttachment == null && draftBatch.isEmpty()) { {
                             notice = null
                             if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
                                 android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
@@ -1119,7 +1157,21 @@ internal class ConversationScreen @JvmOverloads constructor(
                             }
                         } else null) {
                         val words = pendingEffect?.takeIf { draft.isNotBlank() }?.let { effectText(draft, it) } ?: draft
-                        if (submit(words, replyTo?.let(MessageRelation::reply), draftAttachment)) {
+                        val batch = draftBatch
+                        if (batch.isNotEmpty()) {
+                            // The text goes with the first photo; each photo is its own message, sent in order. Anything
+                            // that couldn't be sent stays in the row.
+                            if (submit(words, replyTo?.let(MessageRelation::reply), batch[0])) {
+                                var sent = 1
+                                while (sent < batch.size && submit("", null, batch[sent])) sent++
+                                draftBatch = batch.drop(sent)
+                                if (draft.isNotBlank()) pendingEffect = null
+                                sendVia = null
+                                draft = ""
+                                replyTo = null
+                                notice = if (sent < batch.size) "${batch.size - sent} didn’t send. Tap Send to try again." else null
+                            }
+                        } else if (submit(words, replyTo?.let(MessageRelation::reply), draftAttachment)) {
                             if (draft.isNotBlank()) pendingEffect = null
                             sendVia = null
                             draft = ""

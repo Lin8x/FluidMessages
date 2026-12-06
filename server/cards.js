@@ -1095,12 +1095,13 @@ async function sendFile(blob, name) {
 
 function attachFile() {
   if (!internetChat()) return;
-  const input = Object.assign(element('input', ''), {type: 'file'});
-  input.addEventListener('change', () => {
-    const file = input.files[0];
-    // Photos wait above the message box, with Edit, until you send (media.js).
-    if (file && typeof stageAttachment === 'function' && stageAttachment(file)) return;
-    if (file) sendFile(file, file.name).catch(showError);
+  const input = Object.assign(element('input', ''), {type: 'file', multiple: true});
+  input.addEventListener('change', async () => {
+    const files = [...input.files];
+    if (!files.length) return;
+    // Photos wait above the message box, with Edit, until you send (media.js); several wait in a row, up to 30.
+    const rest = typeof stageAttachments === 'function' ? stageAttachments(files) : files;
+    try { for (const file of rest) await sendFile(file, file.name); } catch (error) { showError(error); }
   });
   input.click();
 }

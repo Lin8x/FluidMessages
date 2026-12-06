@@ -1,0 +1,2 @@
+- Send several photos at once: pick up to 30 in Gallery. They wait in a numbered row above the message box, where you can edit or remove any of them or add more. Send sends each as its own message, in order, with your text on the first. One photo works the same as before.
+- FluidMessages Web takes several photos at once too: from the file picker, by pasting, or by dragging them in.

@@ -7390,6 +7390,32 @@ console.log(wrong.join('\n'));
     print("PASS  map links from any maps app open in any other, on the phone and the web")
 
 
+def multi_photo_test():
+    """Several photos at once (mockups/multi-photo): up to 30 from the phone's photo picker and the web's file picker,
+    paste, or drop, waiting in a numbered row, sent one message each in order with the text on the first. One photo
+    still uses the single preview."""
+    kotlin = (ROOT / "app/src/main/kotlin/org/fluidmessages")
+    screens = (kotlin / "MessagingScreens.kt").read_text()
+    ui = (kotlin / "AttachmentUi.kt").read_text()
+    check("internal const val PHOTO_BATCH_MAX = 30" in ui and "fun DraftBatch(" in ui, "The phone's photo row is missing")
+    check("PickMultipleVisualMedia(PHOTO_BATCH_MAX)" in screens and "if (uris.size == 1 && draftBatch.isEmpty()) { attach(uris[0]); return }" in screens,
+          "Gallery should pick up to 30, and one photo should work as before")
+    check("submit(words, replyTo?.let(MessageRelation::reply), batch[0])" in screens and 'submit("", null, batch[sent])' in screens,
+          "The phone should send the text with the first photo, then the rest in order")
+    media = (ROOT / "server/media.js").read_text()
+    cards = (ROOT / "server/cards.js").read_text()
+    check("const PHOTO_BATCH_MAX = 30;" in media and "function stageAttachments(" in media and "async function sendBatch()" in media,
+          "The web photo row is missing")
+    check("if (photos.length === 1 && !stagedBatch) { stageAttachment(photos[0]); return others; }" in media,
+          "One photo on the web should use the single preview")
+    check("{type: 'file', multiple: true}" in cards and "stageAttachments(files)" in cards, "The web file picker should take several files")
+    check(".staged-batch" in (ROOT / "server/features.css").read_text(), "The web photo row isn't styled")
+    status = subprocess.run([str(ROOT / "scripts/mockup-status")], capture_output=True, text=True).stdout
+    check("multi-photo:" in status and "draft" not in status.split("multi-photo:")[1].splitlines()[0],
+          "The multi-photo mockup should be recorded as approved")
+    print("PASS  Several photos at once: up to 30, a numbered row, sent in order on the phone and the web")
+
+
 def encryption_test():
     """Phase 1 of stronger encryption on the server: sealed secrets are AES-256-GCM-SIV and name their algorithm,
     old HMAC boxes still open, passwords are Argon2id at 256 MiB and older hashes are made again after a match,
@@ -7585,6 +7611,7 @@ def main():
         omemo_test()
         map_links_test()
         encryption_test()
+        multi_photo_test()
         mockups = subprocess.run([str(ROOT / "scripts/mockup-status"), "--check"], capture_output=True, text=True)
         check(mockups.returncode == 0, "A UI mockup's mockup.json is broken:\n" + mockups.stdout)
         android(args)

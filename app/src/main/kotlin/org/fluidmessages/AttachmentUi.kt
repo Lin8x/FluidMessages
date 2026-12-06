@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -99,6 +101,50 @@ internal fun DraftAttachment(attachment: Attachment, ink: Color, muted: Color, r
             TextButton(onClick = edit) { Text("Edit", color = closeTint, fontWeight = FontWeight.SemiBold) }
         }
         ActionIcon("Remove attachment", Glyph.Close, closeTint, remove)
+    }
+}
+
+/** How many photos and videos can be picked and sent at once, like WhatsApp's 30 (Signal allows 32). */
+internal const val PHOTO_BATCH_MAX = 30
+
+/**
+ * Several photos or videos waiting above the composer (mockups/multi-photo): numbered in sending order, tap one to
+ * edit or watch it, ✕ to drop it, + to pick more up to [PHOTO_BATCH_MAX].
+ */
+@Composable
+internal fun DraftBatch(items: List<Attachment>, ink: Color, muted: Color, tint: Color, remove: (Int) -> Unit, clear: () -> Unit,
+                        open: (Int) -> Unit, add: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${items.size} ${if (items.size == 1) "photo" else "photos"} · ${PHOTO_BATCH_MAX - items.size} more allowed",
+                Modifier.weight(1f), color = ink, fontSize = 14.sp)
+            TextButton(onClick = clear) { Text("Remove all", color = tint, fontWeight = FontWeight.SemiBold) }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+            itemsIndexed(items, key = { index, item -> item.uri?.toString() ?: "item-$index" }) { index, item ->
+                Box(Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = if (item.kind == AttachmentKind.VIDEO) "Watch" else "Edit") { open(index) }
+                    .semantics { contentDescription = "${item.kind.label} ${index + 1} of ${items.size}" }) {
+                    AttachmentThumb(item, Modifier.fillMaxSize(), muted)
+                    Text("${index + 1}", Modifier.align(Alignment.TopStart).padding(4.dp)
+                        .background(Color.Black.copy(alpha = .6f), RoundedCornerShape(10.dp)).padding(horizontal = 6.dp),
+                        color = Color.White, fontSize = 12.sp)
+                    Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(26.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = .7f)).clickable(onClickLabel = "Remove") { remove(index) }
+                        .semantics { contentDescription = "Remove ${item.kind.label.lowercase(Locale.ROOT)} ${index + 1}" },
+                        contentAlignment = Alignment.Center) {
+                        DrawGlyph(Glyph.Close, Color.White, Modifier.size(12.dp))
+                    }
+                }
+            }
+            if (items.size < PHOTO_BATCH_MAX) item {
+                Box(Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).background(muted.copy(alpha = .16f))
+                    .clickable(onClickLabel = "Add more photos", onClick = add), contentAlignment = Alignment.Center) {
+                    Text("+", color = ink, fontSize = 28.sp)
+                }
+            }
+        }
+        Text("Your text goes with photo 1. Each photo sends as its own message, in this order.", color = muted, fontSize = 13.sp)
     }
 }
 

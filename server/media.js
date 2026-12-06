@@ -9,6 +9,9 @@ const VOICE_LIMIT = 180000;
 let voice = null;
 // The photo waiting above the message box, if any.
 let staged = null;
+// Several photos picked at once (mockups/multi-photo): up to PHOTO_BATCH_MAX, sent one message each, in order.
+let stagedBatch = null;
+const PHOTO_BATCH_MAX = 30;
 
 function voiceSupported() { return !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedia); }
 
@@ -116,7 +119,7 @@ function attachmentAudio(message, bubble) {
   mic.addEventListener('click', () => startVoiceNote());
   get('send').before(mic);
   // With nothing typed, the microphone sits beside Send, as on the phone.
-  const update = () => { mic.hidden = !!get('body').value.trim() || !!staged || !active || !internet(threadProtocol(active)) || !voiceSupported(); };
+  const update = () => { mic.hidden = !!get('body').value.trim() || !!staged || !!stagedBatch || !active || !internet(threadProtocol(active)) || !voiceSupported(); };
   get('body').addEventListener('input', update);
   new MutationObserver(update).observe(get('recipient'), {childList: true, characterData: true, subtree: true});
   window.updateVoiceButton = update;
@@ -196,6 +199,79 @@ function stageAttachment(file, name = file.name || 'Photo.jpg') {
   return true;
 }
 
+const STAGE_TYPES = /^image\/(jpeg|png|webp|gif|avif|heic)$/i;
+
+/**
+ * Puts several photos in a row above the message box, or one the usual way (stageAttachment). Joins any already
+ * waiting, up to PHOTO_BATCH_MAX. Returns the files it didn't take (not photos), which send right away as before.
+ */
+function stageAttachments(files) {
+  const photos = [...files].filter((file) => STAGE_TYPES.test(file.type || ''));
+  const others = [...files].filter((file) => !STAGE_TYPES.test(file.type || ''));
+  if (!photos.length) return others;
+  if (photos.length === 1 && !stagedBatch) { stageAttachment(photos[0]); return others; }
+  const items = stagedBatch ? stagedBatch.items : [];
+  if (staged && !stagedBatch) {
+    items.push({file: staged.file, name: staged.name, url: URL.createObjectURL(staged.file)});
+    clearStaged();
+  }
+  for (const file of photos) {
+    if (items.length >= PHOTO_BATCH_MAX) { say('You can send up to ' + PHOTO_BATCH_MAX + ' at a time.'); break; }
+    items.push({file, name: file.name || 'Photo.jpg', url: URL.createObjectURL(file)});
+  }
+  renderBatch(items);
+  return others;
+}
+
+function renderBatch(items) {
+  const chip = stagedBatch?.chip || element('div', '', 'staged-batch');
+  if (!stagedBatch) {
+    chip.setAttribute('role', 'group');
+    get('schedule').querySelector('.compose-row').before(chip);
+  }
+  stagedBatch = {items, chip, chat: active};
+  if (!items.length) { clearBatch(); return; }
+  chip.setAttribute('aria-label', items.length + ' photos waiting to send');
+  const head = element('div', '', 'batch-head');
+  const clear = element('button', 'Remove all', 'link-button');
+  clear.type = 'button';
+  clear.addEventListener('click', () => { clearBatch(); get('body').focus(); });
+  head.append(element('span', items.length + ' photos · ' + (PHOTO_BATCH_MAX - items.length) + ' more allowed'), clear);
+  const row = element('div', '', 'batch-row');
+  items.forEach((item, index) => {
+    const tile = element('div', '', 'batch-tile');
+    const open = Object.assign(element('button', ''), {type: 'button', title: typeof openPhotoEditor === 'function' ? 'Edit' : item.name});
+    open.setAttribute('aria-label', 'Photo ' + (index + 1) + ' of ' + items.length + (typeof openPhotoEditor === 'function' ? ', edit' : ''));
+    open.append(Object.assign(element('img', ''), {src: item.url, alt: ''}));
+    if (typeof openPhotoEditor === 'function' && !/gif/i.test(item.file.type)) open.addEventListener('click', () => openPhotoEditor(item.file, {done: (blob, name) => {
+      URL.revokeObjectURL(item.url);
+      items[index] = {file: blob, name, url: URL.createObjectURL(blob)};
+      renderBatch(items);
+    }}));
+    const drop = Object.assign(element('button', '×', 'batch-drop'), {type: 'button'});
+    drop.setAttribute('aria-label', 'Remove photo ' + (index + 1));
+    drop.addEventListener('click', () => { URL.revokeObjectURL(item.url); items.splice(index, 1); renderBatch(items); });
+    tile.append(open, element('span', String(index + 1), 'batch-number'), drop);
+    row.append(tile);
+  });
+  if (items.length < PHOTO_BATCH_MAX && typeof attachFile === 'function') {
+    const more = Object.assign(element('button', '+', 'batch-more'), {type: 'button'});
+    more.setAttribute('aria-label', 'Add more photos');
+    more.addEventListener('click', () => attachFile());
+    row.append(more);
+  }
+  chip.replaceChildren(head, row, element('small', 'Your text goes with photo 1. Each photo sends as its own message, in this order.', 'batch-note'));
+  window.updateVoiceButton?.();
+}
+
+function clearBatch() {
+  if (!stagedBatch) return;
+  for (const item of stagedBatch.items) URL.revokeObjectURL(item.url);
+  stagedBatch.chip.remove();
+  stagedBatch = null;
+  window.updateVoiceButton?.();
+}
+
 function clearStaged() {
   if (!staged) return;
   staged.chip.remove();
@@ -206,6 +282,7 @@ function clearStaged() {
 
 /** Sends the waiting photo with the typed words (app.js, when you press Send). */
 async function sendStaged() {
+  if (stagedBatch) return sendBatch();
   if (!staged) return false;
   if (staged.chat !== active) { clearStaged(); return false; }
   const {file, name} = staged;
@@ -214,6 +291,29 @@ async function sendStaged() {
     const [blob, finalName] = /gif/i.test(file.type) ? [file, name] : await preparePhoto(file, name);
     await sendFile(blob, finalName);
     clearStaged();
+    if (typeof sendFeedback === 'function') sendFeedback();
+  } catch (error) { showError(error); }
+  finally { get('send').disabled = false; }
+  return true;
+}
+
+/** Sends the waiting photos in order, the typed words with the first; any that fail stay in the row. */
+async function sendBatch() {
+  const batch = stagedBatch;
+  if (batch.chat !== active) { clearBatch(); return false; }
+  get('send').disabled = true;
+  const total = batch.items.length;
+  try {
+    while (batch.items.length) {
+      const item = batch.items[0];
+      say('Sending ' + (total - batch.items.length + 1) + ' of ' + total + '…', true);
+      const [blob, finalName] = /gif/i.test(item.file.type) ? [item.file, item.name] : await preparePhoto(item.file, item.name);
+      await sendFile(blob, finalName);
+      URL.revokeObjectURL(item.url);
+      batch.items.shift();
+      if (batch.items.length) renderBatch(batch.items);
+    }
+    clearBatch();
     if (typeof sendFeedback === 'function') sendFeedback();
   } catch (error) { showError(error); }
   finally { get('send').disabled = false; }
@@ -242,16 +342,21 @@ function pickPhotoToEdit() {
 (() => {
   const body = get('body');
   const take = (files) => {
-    const file = [...files].find((item) => /^image\//.test(item.type));
-    if (!file || !active || !internet(threadProtocol(active))) return false;
-    return stageAttachment(file, file.name || 'Pasted photo.png');
+    const images = [...files].filter((item) => /^image\//.test(item.type));
+    if (!images.length || !active || !internet(threadProtocol(active))) return false;
+    if (images.length === 1 && !stagedBatch) return stageAttachment(images[0], images[0].name || 'Pasted photo.png');
+    stageAttachments(images);
+    return true;
   };
   body.addEventListener('paste', (event) => { if (event.clipboardData?.files.length && take(event.clipboardData.files)) event.preventDefault(); });
   const form = get('schedule');
   form.addEventListener('dragover', (event) => { if ([...event.dataTransfer.types].includes('Files')) event.preventDefault(); });
   form.addEventListener('drop', (event) => { if (event.dataTransfer.files.length && take(event.dataTransfer.files)) event.preventDefault(); });
   // A waiting photo belongs to its chat.
-  new MutationObserver(() => { if (staged && staged.chat !== active) clearStaged(); })
+  new MutationObserver(() => {
+    if (staged && staged.chat !== active) clearStaged();
+    if (stagedBatch && stagedBatch.chat !== active) clearBatch();
+  })
     .observe(get('recipient'), {childList: true, characterData: true, subtree: true});
 })();
 

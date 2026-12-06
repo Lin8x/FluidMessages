@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send several photos</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Send several photos at once</h1>
+    <p>Clickable mockup for FluidMessages. Pick up to 30 photos or videos, review them in a tray, then send. People, chats and pictures are made up.</p>
+  </div>
+  <div class="switch" role="tablist" aria-label="Which app">
+    <button id="as-phone" role="tab" aria-selected="true">Phone</button>
+    <button id="as-web" role="tab" aria-selected="false">Web and desktop</button>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="device" id="device" aria-label="FluidMessages mockup">
+    <div class="status"><span>9:41</span><span class="dots">▮▮▮ ◔</span></div>
+    <div class="bar">
+      <button class="icon" aria-label="Back">‹</button>
+      <div class="who"><span class="avatar">RT</span><div><strong>Rin Takeda</strong><small>Text message · SMS/MMS</small></div></div>
+    </div>
+    <div class="thread" id="thread"></div>
+    <div class="tray" id="tray" hidden>
+      <div class="tray-head"><span id="tray-count"></span><button class="link" id="clear">Remove all</button></div>
+      <div class="tray-row" id="tray-row"></div>
+      <p class="tray-note" id="tray-note"></p>
+    </div>
+    <div class="composer">
+      <button class="icon plus" id="plus" aria-label="Attach">+</button>
+      <input id="caption" placeholder="Text message" autocomplete="off">
+      <button class="send" id="send" aria-label="Send">➤</button>
+    </div>
+
+    <div class="sheet" id="sheet" hidden>
+      <div class="grip"></div>
+      <div class="sources">
+        <button data-source="gallery"><span class="glyph">▦</span>Gallery</button>
+        <button data-source="camera"><span class="glyph">◉</span>Camera</button>
+        <button data-source="file"><span class="glyph">▤</span>File</button>
+        <button data-source="location"><span class="glyph">⌖</span>Location</button>
+      </div>
+    </div>
+
+    <div class="picker" id="picker" hidden>
+      <div class="picker-bar">
+        <button class="icon" id="picker-close" aria-label="Close">✕</button>
+        <strong id="picker-title">Select items</strong>
+        <button class="add" id="picker-add" disabled>Add</button>
+      </div>
+      <div class="picker-tabs"><span class="on">Photos</span><span>Albums</span></div>
+      <div class="grid" id="grid"></div>
+      <div class="snack" id="snack" hidden></div>
+    </div>
+
+    <div class="viewer" id="viewer" hidden>
+      <div class="viewer-bar"><button class="icon" id="viewer-close" aria-label="Close">✕</button><span id="viewer-count"></span><button class="link light" id="viewer-edit">Edit</button></div>
+      <div class="viewer-img" id="viewer-img"></div>
+    </div>
+  </section>
+
+  <aside class="notes">
+    <h2>What this changes</h2>
+    <ol class="steps">
+      <li><b>Pick many.</b> Tap <b>+</b>, then <b>Gallery</b>. The phone's photo picker lets you tick up to <b>30</b>. Numbers show the order they'll send in. On the web, the file picker and drag and drop take several files too.</li>
+      <li><b>Review in a tray.</b> Above the message box: scroll, tap one to see it larger or edit it, <b>✕</b> to drop it, <b>+</b> to add more up to 30.</li>
+      <li><b>Send.</b> Your text goes with the first photo. Each photo is its own message, sent in order. Texts (MMS) send them one by one to stay under carrier size limits. The web app shows "Sending 2 of 5"; on the phone each message shows its own status.</li>
+      <li><b>In the chat,</b> each photo shows as its own photo message, the same as photos do today.</li>
+    </ol>
+    <h3>Why 30</h3>
+    <p>It matches what people already know: 30 at a time in WhatsApp for years, and Signal allows 32. Android's photo picker allows up to 100, so 30 fits. Bigger batches on texts mostly take a long time and use a lot of data.</p>
+    <div class="try">
+      <button id="fill">Add 5 sample photos</button>
+      <button id="reset" class="quiet">Start over</button>
+    </div>
+    <p class="small">Mockup only: nothing is sent. The real screens are Compose on Android and server/ on the web.</p>
+  </aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
