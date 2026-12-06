@@ -3,9 +3,11 @@
 Starts FluidMessages Web on this computer and opens it in its own app window (a Chrome, Edge, or Brave app window
 when one is installed, otherwise your default browser). It listens only on this computer, which opens it without a
 password; the token in the window's address also signs in installs that already have a password. Closing the window
-stops it, like any app: there's nothing left running in the background. Your data stays in a private folder for
-your user account.
+stops it, like any app, unless Settings → Sync and memory says to keep running in the background (window.json in the
+data folder, written by server/performance.py). --background starts it without a window. Your data stays in a
+private folder for your user account.
 """
+import json
 import os
 import platform
 import runpy
@@ -100,6 +102,26 @@ LEAN = ["--renderer-process-limit=1", "--process-per-site", "--disable-extension
         "InterestFeedContentSuggestions,SpareRendererForSitePerProcess,BackForwardCache,PrivacySandboxSettings4"]
 
 
+def window_options(folder):
+    """Settings → Sync and memory, as the server last saved them: lean window and keep running."""
+    try:
+        options = json.loads((folder / "window.json").read_text())
+        return options if isinstance(options, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def launch_command():
+    """How to start this app again, for Start when you sign in. None inside Flatpak or Snap, which manage that."""
+    if os.environ.get("FLATPAK_ID") or os.environ.get("SNAP"):
+        return None
+    if os.environ.get("APPIMAGE"):
+        return [os.environ["APPIMAGE"]]
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    return [sys.executable, str(Path(__file__).resolve())]
+
+
 def open_window(url, folder):
     """Opens the app window. With Chrome, Edge, or Brave it's a browser of its own (its own profile in the data
     folder), so it's returned, and closing the window ends it. Otherwise None: the page says when it closes."""
@@ -107,8 +129,9 @@ def open_window(url, folder):
     if app:
         profile = folder / "window"
         profile.mkdir(exist_ok=True)
+        lean = LEAN if window_options(folder).get("lean", True) is not False else []
         return subprocess.Popen([app, "--app=" + url, "--user-data-dir=" + str(profile), "--no-first-run",
-                                 "--no-default-browser-check", "--class=" + APP, *LEAN],
+                                 "--no-default-browser-check", "--class=" + APP, *lean],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # In the Flatpak and Snap, xdg-open hands the address to your browser outside the sandbox. Python's webbrowser
     # looks for it only when there's a display, which those sandboxes don't need anymore.
@@ -155,8 +178,10 @@ def main():
     port, running = (int(again), False) if restarted and again.isdigit() else choose_port()
     # The token goes in the address's # part, which never leaves the browser; the page signs in and removes it.
     url = f"http://localhost:{port}/#token={token}"
+    background = "--background" in sys.argv
     if running:
-        open_window(url, folder)
+        if not background:
+            open_window(url, folder)
         return
     server = server_folder()
     # The page answers only this computer. Settings → Phone and other devices → "Let my phone connect" opens just the
@@ -165,6 +190,9 @@ def main():
     os.environ.update(FLUID_TOKEN=token, FLUID_DB=str(folder / "fluid.sqlite"), FLUID_BIND="127.0.0.1",
                       FLUID_PORT=str(port), FLUID_FILES=str(folder / "protocol-files"), FLUID_DESKTOP="1",
                       FLUID_QUIT_WHEN_CLOSED="1")
+    command = launch_command()
+    if command:
+        os.environ["FLUID_LAUNCH"] = json.dumps(command)
     sys.path.insert(0, str(server))
     thread = threading.Thread(target=runpy.run_path, args=(str(server / "main.py"),), kwargs={"run_name": "__main__"},
                               daemon=True)
@@ -173,14 +201,15 @@ def main():
         if answering(port):
             break
         time.sleep(0.1)
-    window = None if restarted else open_window(url, folder)
+    window = None if restarted or background else open_window(url, folder)
     print(f"{APP} is open at http://localhost:{port}. Close its window, or press Ctrl+C here, to stop it.", flush=True)
     try:
         if window:
             opened = time.monotonic()
             window.wait()
             # A window that ended at once handed itself to a copy already running: the page says when it closes.
-            if time.monotonic() - opened > 5:
+            # Keep running in the background (Settings → Sync and memory): the server stays; open the app to see it.
+            if time.monotonic() - opened > 5 and not window_options(folder).get("keepRunning"):
                 os._exit(0)
         thread.join()
     except KeyboardInterrupt:

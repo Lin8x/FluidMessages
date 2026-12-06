@@ -97,6 +97,10 @@ const SETTINGS_GROUPS = [
       // The phone's last sync shows here, as on the phone's FluidMessages Web row, since phones have no top bar for it.
       summary: (settings) => (settings.phone.paired ? (phonePaired() ? 'Phone synced ' + clock(updated) : 'Phone connected') : 'Connect your phone')
         + ' · password and sign-ins'},
+    // How much memory this page uses, how often it checks, and running in the background (sync-memory.js).
+    {id: 'sync-memory', icon: 'running', title: 'Sync and memory', page: (settings, context) => syncMemoryPage(settings, context),
+      summary: () => (typeof performanceNow === 'undefined' ? '' : 'Memory: ' + ({light: 'Light', balanced: 'Balanced', fast: 'Fast', custom: 'Custom'}[performanceNow.memory] || 'Light')
+        + ' · checks ' + everyWords(performanceNow.check).toLowerCase())},
     {id: 'backups', icon: 'backups', title: 'Backups', summary: 'Save and restore chat settings and messages (.fmb)', page: backupsPage},
     // What this server keeps going right now (running.js), like the phone's Running now.
     {id: 'running', icon: 'running', title: 'Running on this server', page: () => runningPage(),
@@ -121,6 +125,7 @@ const SETTINGS_WORDS = {
   security: 'security encryption encrypt chat codes lock locks passcode erase emergency wipe tor onion proxy only encrypted',
   devices: 'phone pair pairing qr code find my computer connect password sign in two step sessions',
   backups: 'backup restore export import fmb',
+  'sync-memory': 'sync memory ram performance speed fast slow battery background interval minute second refresh check keep running start login startup autostart lean',
   running: 'running background status',
   help: 'help guide sample practice demo setup tour communities tor',
   about: 'about version update updates check',

@@ -796,7 +796,7 @@ function playReaction(row, emoji, id) {
 
 // Only the newest messages of a chat are drawn (each one is a stack of page elements, and a long chat is thousands);
 // "Show earlier messages" at the top adds more. Opening another chat starts over.
-const SHOWN_AT_FIRST = 80;
+let SHOWN_AT_FIRST = 40;  // Settings → Sync and memory (sync-memory.js)
 let shownCount = SHOWN_AT_FIRST, shownFor = null;
 // Anything in the chat changing size (a picture loading, a link preview arriving), or the chat pane coming back into
 // view after the Calls tab or Settings, keeps you at the newest message if that's where you were.
@@ -1360,6 +1360,7 @@ async function refresh() {
     inbox = snapshot.messages.concat(jobMessages(jobs)).sort((a, b) => b.date - a.date);
     // Contact photos before the chat list draws (people.js).
     if (typeof noticePhone === 'function') noticePhone(snapshot);
+    if (typeof applyPerformance === 'function') applyPerformance(snapshot.performance);
     if (typeof noticeSnapshot === 'function') noticeSnapshot(snapshot);
     rebuildThreads();
     showThreads();
@@ -1689,11 +1690,7 @@ get('schedule').addEventListener('submit', async (event) => {
     if (currentSession === session) get('send').disabled = false;
   }
 });
-setInterval(() => {
-  if (signedIn && !get('workspace').hidden) refresh().catch(() => {
-    if (signedIn) setSyncStatus('Sync unavailable', true);
-  });
-}, 5000);
+// Checking for new messages runs on Settings → Sync and memory's schedule: instantly by default (sync-memory.js).
 
 /**
  * Opens the app. On the computer FluidMessages runs on it simply opens, like any app. Elsewhere: signed in

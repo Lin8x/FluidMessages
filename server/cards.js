@@ -17,7 +17,7 @@ function blobUrl(blob) {
 
 // Pictures, videos and files fetched for this page stay in memory only up to a budget (MEDIA_MEMORY, set by Settings →
 // Memory use); past it, the ones used longest ago and no longer on screen are let go, and fetched again if needed.
-let MEDIA_MEMORY = 48 * 1024 * 1024;
+let MEDIA_MEMORY = 24 * 1024 * 1024;
 function trimBlobs() {
   let total = 0;
   for (const blob of blobFiles.values()) total += blob.size;

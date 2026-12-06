@@ -336,7 +336,13 @@ class Mirrors:
     def start(self):
         def loop():
             while True:
-                self.wake.wait(EVERY)
+                # Settings → Sync and memory → Copies between your servers (performance.py); 3 minutes unless changed.
+                try:
+                    import performance
+                    every = performance.CURRENT.get("mirrors", EVERY)
+                except ImportError:
+                    every = EVERY
+                self.wake.wait(every)
                 self.wake.clear()
                 try:
                     self.run_once()

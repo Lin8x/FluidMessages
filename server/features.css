@@ -825,3 +825,8 @@ button.mute-mark:hover { background: color-mix(in srgb, var(--action, var(--acce
 .load-media:disabled{opacity:.85;cursor:progress}
 .set-load{grid-column:1/-1;display:flex;justify-content:center;padding:8px}
 .media-set{position:relative}
+
+/* Settings → Sync and memory: Custom… shows a number and a unit under its dropdown (sync-memory.js). */
+.interval-custom { display: flex; align-items: center; gap: .5rem; margin: -.25rem 0 .75rem; }
+.interval-custom input { width: 6rem; }
+.interval-custom select { width: auto; }

@@ -25,6 +25,7 @@ import chat_commands
 import cloud_backup
 import companion_tls
 import desktop_window
+import performance
 import lan_announce
 import link_fetch
 import message_requests
@@ -61,6 +62,7 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/disguise-icons.js": ("disguise-icons.js", "text/javascript"), "/disguise.js": ("disguise.js", "text/javascript"),
          "/qr.js": ("qr.js", "text/javascript"), "/two-step.js": ("two-step.js", "text/javascript"),
          "/editor.js": ("editor.js", "text/javascript"), "/media.js": ("media.js", "text/javascript"), "/devices.js": ("devices.js", "text/javascript"),
+         "/sync-memory.js": ("sync-memory.js", "text/javascript"),
          "/chats.js": ("chats.js", "text/javascript"), "/look.js": ("look.js", "text/javascript"),
          "/features.css": ("features.css", "text/css"), "/settings.js": ("settings.js", "text/javascript"),
          "/sync-merge.js": ("sync-merge.js", "text/javascript"), "/people.js": ("people.js", "text/javascript"),
@@ -642,6 +644,8 @@ def settings_view(db):
     row = db.execute("SELECT updated FROM inbox WHERE id=1").fetchone()
     return {**gateway.settings(db), "web_appearance": web_appearance(db), "prefs": web_prefs(db), "welcomed": welcomed(db),
             "web_chats": web_chats(db), "web_favorites": web_favorites(db), "web_contacts": web_contacts(db), "phone":{"paired": row is not None, "last_sync": row[0] if row else None},
+            # Settings → Sync and memory, for this computer only (performance.py).
+            "performance": performance.read(db), "desktop_app": DESKTOP, "autostart": DESKTOP and performance.autostart_supported(),
             **merge_snapshot(db)}
 
 
@@ -1688,6 +1692,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/wait"):
             self.wait_for_work()
             return
+        if self.path.startswith("/api/changes"):
+            self.wait_for_changes()
+            return
         with closing(connect()) as db:
             if self.path == "/api/inbox":
                 row = db.execute("""
@@ -1724,7 +1731,9 @@ class Handler(BaseHTTPRequestHandler):
                                  "private_chats": private_all(db) if self.private_open else [],
                                  "web_favorites": web_favorites(db), "web_contacts": web_contacts(db), **merge_snapshot(db),
                                  # The phone's Recents and its contacts' photos (phone_sync.py).
-                                 **phone_sync.snapshot(db, self.private_check(db))},
+                                 **phone_sync.snapshot(db, self.private_check(db)),
+                                 # Settings → Sync and memory, for this computer (performance.py, sync-memory.js).
+                                 "performance": performance.read(db)},
                                  self.private_check(db))
                 # The browser asks every few seconds: when nothing changed it gets a few bytes instead of the whole inbox.
                 tag = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()[:32]
@@ -2048,6 +2057,21 @@ class Handler(BaseHTTPRequestHandler):
             with WORK:
                 WORK.wait(pause)
 
+    def wait_for_changes(self):
+        """Settings → Sync and memory → Instantly: the page waits here and hears as soon as anything is saved (a sync,
+        a message from a chat service, a setting), then fetches the inbox. SQLite's data_version moves on every write
+        from another connection, which is cheap to check. Answers after 25 seconds either way."""
+        deadline = time.time() + 25
+        with closing(connect()) as db:
+            start = db.execute("PRAGMA data_version").fetchone()[0]
+            while time.time() < deadline:
+                with WORK:
+                    WORK.wait(1)
+                if db.execute("PRAGMA data_version").fetchone()[0] != start:
+                    self.reply(200, {"changed": True})
+                    return
+        self.reply(200, {"changed": False})
+
     def phone_attachment(self, db, message_id):
         """A picture message's file from the phone's last sync, and where this server keeps it."""
         row = db.execute("SELECT content FROM inbox WHERE id=1").fetchone()
@@ -2290,6 +2314,9 @@ class Handler(BaseHTTPRequestHandler):
                 if "prefs" in data:
                     db.execute("INSERT OR REPLACE INTO protocol_state VALUES ('prefs', ?)",
                                (json.dumps(clean_prefs(data.pop("prefs"), web_prefs(db))),))
+                if "performance" in data:
+                    performance.save(db, data.pop("performance"), DB.parent, DESKTOP)
+                    mirror_service.wake.set()
                 if "web_chats" in data:
                     db.execute("INSERT OR REPLACE INTO protocol_state VALUES ('web_chats', ?)",
                                (json.dumps(clean_web_chats(data.pop("web_chats"))),))
@@ -2518,7 +2545,11 @@ def restart(argv):
 
 
 def stop_desktop():
-    """The desktop app's window closed: say goodbye on the Wi-Fi and stop."""
+    """The desktop app's window closed: say goodbye on the Wi-Fi and stop, unless Settings → Sync and memory says to
+    keep running in the background."""
+    if performance.CURRENT.get("keepRunning"):
+        print("FluidMessages Web: the window closed; it keeps running in the background.", flush=True)
+        return
     print("FluidMessages Web: the window closed, so it stopped.", flush=True)
     if ANNOUNCER:
         ANNOUNCER.stop()
@@ -2592,6 +2623,7 @@ if __name__ == "__main__":
     mirror_service = mirrors.Mirrors(connect, authority.sealer, gateway.files, check_phone_messages, appearance_snapshot)
     with closing(connect()) as db:
         load_tor(db)
+        performance.load(performance.read(db), DB.parent, DESKTOP)
     # Listen first, so the page answers at once; chat connections and the phone's HTTPS port come up right after.
     server = ThreadingHTTPServer((os.environ.get("FLUID_BIND", "127.0.0.1"), int(os.environ.get("FLUID_PORT", 8080))), Handler)
     gateway.start()
