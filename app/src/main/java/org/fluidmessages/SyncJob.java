@@ -118,6 +118,7 @@ public final class SyncJob extends JobService {
             claimJobs(context, preferences, url, token, false);
             return;
         }
+        try { markReadFromWeb(context, preferences, url, token); } catch (Exception ignored) {}
         publishInbox(context, preferences, url, token);
         preferences.edit().putLong(LAST_WEB_SYNC, System.currentTimeMillis()).apply();
         if (claimJobs(context, preferences, url, token, true) && !Thread.currentThread().isInterrupted()) publishInbox(context, preferences, url, token);
@@ -137,6 +138,7 @@ public final class SyncJob extends JobService {
             pool.execute(() -> {
                 try {
                     if (link.getMessaging() && texting) {
+                        try { markReadFromWeb(context, preferences, link.getOrigin(), link.getToken()); } catch (Exception ignored) {}
                         JSONObject payload;
                         synchronized (built) {
                             if (built[0] == null) built[0] = inboxPayload(context, preferences);
@@ -291,10 +293,53 @@ public final class SyncJob extends JobService {
         boolean sent = claimJobs(context, prefs, url, token, texts);
         if (texts) {
             try { uploadMedia(context, prefs, url, token, new org.json.JSONArray()); } catch (Exception ignored) {}
+            try { sent |= markReadFromWeb(context, prefs, url, token); } catch (Exception ignored) {}
             if (sent) sendPayload(context, prefs, url, token, inboxPayload(context, prefs));
         }
         Companions.note(prefs, url.equals(prefs.getString("server", "")) ? Companions.PRIMARY
             : Companions.extras(prefs).stream().filter(link -> link.getOrigin().equals(url)).map(Companions.Link::getId).findFirst().orElse(""), null, null);
+    }
+
+    /**
+     * Texts read on FluidMessages Web are marked read here too, and their notifications go away, the way opening the
+     * chat on the phone does. Returns whether any were, so a fresh copy goes back.
+     */
+    private static boolean markReadFromWeb(Context context, android.content.SharedPreferences prefs, String url, String token) throws Exception {
+        JSONObject answer;
+        try { answer = post(prefs, url, token, "sync/read", new JSONObject()); }
+        catch (IOException older) { return false; }  // FluidMessages Web before 0.68 doesn't ask
+        var ids = answer.optJSONArray("ids");
+        if (ids == null || ids.length() == 0) return false;
+        var texts = new java.util.ArrayList<String>();
+        var addresses = new java.util.HashSet<String>();
+        var store = ProtocolStore.get(context);
+        for (int i = 0; i < ids.length(); i++) {
+            String id = ids.optString(i);
+            if (id.matches("[0-9]{1,19}")) { texts.add(id); continue; }
+            try {
+                var stored = store.find(id);
+                if (stored == null || stored.optInt("read", 1) == 1) continue;
+                store.put(stored.put("read", 1));
+                addresses.add(stored.optString("address"));
+            } catch (Exception ignored) {}
+        }
+        if (!texts.isEmpty()) {
+            String where = "_id IN (" + String.join(",", java.util.Collections.nCopies(texts.size(), "?")) + ")";
+            String[] args = texts.toArray(new String[0]);
+            var resolver = context.getContentResolver();
+            try (var cursor = resolver.query(android.provider.Telephony.Sms.CONTENT_URI, new String[]{"address"}, where + " AND read = 0", args, null)) {
+                while (cursor != null && cursor.moveToNext()) addresses.add(cursor.getString(0));
+            } catch (RuntimeException ignored) {}
+            var values = new android.content.ContentValues();
+            values.put("read", 1);
+            values.put("seen", 1);
+            try { resolver.update(android.provider.Telephony.Sms.CONTENT_URI, values, where, args); } catch (RuntimeException ignored) {}
+        }
+        // Each chat's notification goes away once nothing in it is unread here (the phone's own chats do the same).
+        var notifications = context.getSystemService(android.app.NotificationManager.class);
+        if (notifications != null) for (String address : addresses) if (address != null) notifications.cancel(address.hashCode());
+        post(prefs, url, token, "sync/read/done", new JSONObject().put("ids", ids));
+        return !addresses.isEmpty() || !texts.isEmpty();
     }
 
     /** A GET that may wait up to a minute (WebWait). */

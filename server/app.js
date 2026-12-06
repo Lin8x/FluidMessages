@@ -1099,11 +1099,14 @@ function markRead(key) {
     for (const row of [...(threads.get(key) || []), ...inbox.filter((item) => threadKey(item) === key)]) if (row.type === 1) row.read = 1;
     return;
   }
-  const unread = (threads.get(key) || []).filter((row) => row.type === 1 && row.read === 0 && internet(row.protocol));
+  const unread = (threads.get(key) || []).filter((row) => row.type === 1 && row.read === 0 && !row.job);
   if (!unread.length) return;
   for (const row of unread) row.read = 1;
   for (const row of inbox) if (unread.some((item) => item.id === row.id)) row.read = 1;
-  api('protocols/read', {ids: unread.map((row) => row.id)}).catch(() => {});
+  const online = unread.filter((row) => internet(row.protocol)), phone = unread.filter((row) => !internet(row.protocol));
+  if (online.length) api('protocols/read', {ids: online.map((row) => row.id)}).catch(() => {});
+  // Texts from the phone: it marks them read too, and clears their notifications.
+  if (phone.length) api('phone/read', {ids: phone.map((row) => String(row.id))}).catch(() => {});
 }
 
 function nearbyWord(a, b) {

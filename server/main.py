@@ -718,7 +718,7 @@ def work_ready(db, now, pings=True, texts=True):
     """Whether a phone has something to do now, and when the next scheduled text is due (0 for none)."""
     ready = db.execute("SELECT count(*) FROM jobs WHERE state='scheduled' AND due<=? AND (protocol!='ping' OR ?) "
                        "AND (protocol='ping' OR ?)", (now, pings, texts)).fetchone()[0] > 0
-    ready = ready or bool(phone_sync.requested(db, gateway.files, now))
+    ready = ready or bool(phone_sync.requested(db, gateway.files, now)) or texts and bool(phone_sync.read_marks(db, now))
     upcoming = db.execute("SELECT min(due) FROM jobs WHERE state='scheduled' AND due>?", (now,)).fetchone()[0]
     return ready, upcoming or 0
 
@@ -1700,6 +1700,10 @@ class Handler(BaseHTTPRequestHandler):
                 # Whether each photo or video is here in full; until then the browser shows its blurred preview.
                 phone = [{**message, "media_ready": phone_sync.has_media(gateway.files, message.get("id"))}
                          if message.get("attachment") else message for message in phone]
+                # Read here but not yet on the phone: shown read already.
+                marked = set(phone_sync.read_marks(db, int(time.time() * 1000)))
+                if marked:
+                    phone = [{**message, "read": 1} if str(message.get("id")) in marked else message for message in phone]
                 messages = phone + history["messages"]
                 # Each disappearing message says when it goes, so the browser can show its timer.
                 messages = [{**message, "expires": at} if not message.get("expires") and (at := gateway.expiry(settings, message)) > 0
@@ -2352,6 +2356,19 @@ class Handler(BaseHTTPRequestHandler):
                 result = phone_sync.request_media(db, data.get("ids"), now)
                 threading.Timer(0.2, wake_phones).start()
                 return result
+            if self.path == "/api/phone/read":
+                # Texts opened here: the phone marks them read too, and clears their notifications.
+                result = phone_sync.mark_read(db, [str(item) for item in data.get("ids") or []][:500], now)
+                threading.Timer(0.2, wake_phones).start()
+                return result
+            if self.path == "/api/sync/read":
+                if self.kind != "token":
+                    raise ValueError("Only your phone marks its texts read")
+                return {"ids": phone_sync.read_marks(db, now)}
+            if self.path == "/api/sync/read/done":
+                if self.kind != "token":
+                    raise ValueError("Only your phone marks its texts read")
+                return phone_sync.read_done(db, data.get("ids"), now)
             if self.path == "/api/sync/media/requested":
                 if self.kind != "token":
                     raise ValueError("Only your phone sends its photos")

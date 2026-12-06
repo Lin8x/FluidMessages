@@ -186,3 +186,31 @@ def has_media(files, message_id):
         return media_path(files, str(message_id)).is_file()
     except ValueError:
         return False
+
+
+# Texts read on FluidMessages Web: the phone marks them read too (and clears their notifications) on its next check-in,
+# woken right away. Until it has, the web shows them read. Forgotten after a day, like photo requests.
+
+def mark_read(db, ids, now):
+    if not isinstance(ids, list) or not 0 < len(ids) <= 500 or not all(isinstance(item, str) and MEDIA_ID.fullmatch(item) for item in ids):
+        raise ValueError("Choose texts to mark read")
+    marks = {item: at for item, at in load(db, "read", {}).items() if now - at < 86_400_000}
+    for item in ids:
+        marks.setdefault(item, now)
+    save(db, "read", dict(list(marks.items())[-2000:]), now)
+    return {"ok": True}
+
+
+def read_marks(db, now):
+    """The texts still to mark read on the phone."""
+    return [item for item, at in load(db, "read", {}).items() if now - at < 86_400_000]
+
+
+def read_done(db, ids, now):
+    """The phone marked these read; its next sync says so itself."""
+    if not isinstance(ids, list) or len(ids) > 2000:
+        raise ValueError("Expected up to 2,000 ids")
+    done = {item for item in ids if isinstance(item, str)}
+    marks = load(db, "read", {})
+    save(db, "read", {item: at for item, at in marks.items() if item not in done and now - at < 86_400_000}, now)
+    return {"ok": True}
