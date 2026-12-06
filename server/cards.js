@@ -15,13 +15,57 @@ function blobUrl(blob) {
   return url;
 }
 
-async function authorizedBlob(path) {
-  if (cardBlobs.has(path)) return cardBlobs.get(path);
-  const pending = fetch(path, {headers: REQUEST_HEADERS})
-    .then((response) => (response.ok ? response.blob() : null)).then((blob) => (blob ? blobUrl(blob) : null))
+// Pictures, videos and files fetched for this page stay in memory only up to a budget (MEDIA_MEMORY, set by Settings →
+// Memory use); past it, the ones used longest ago and no longer on screen are let go, and fetched again if needed.
+let MEDIA_MEMORY = 48 * 1024 * 1024;
+function trimBlobs() {
+  let total = 0;
+  for (const blob of blobFiles.values()) total += blob.size;
+  if (total <= MEDIA_MEMORY) return;
+  const onScreen = new Set([...document.querySelectorAll('img[src^="blob:"], video[src^="blob:"], audio[src^="blob:"], a[href^="blob:"]')]
+    .map((node) => node.src || node.href));
+  for (const [path, pending] of [...cardBlobs]) {
+    if (total <= MEDIA_MEMORY) break;
+    const url = pending.done;
+    if (!url || onScreen.has(url) || !blobFiles.has(url)) continue;
+    total -= blobFiles.get(url).size;
+    blobFiles.delete(url);
+    cardBlobs.delete(path);
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function authorizedBlob(path, type = '') {
+  // [type] gives the browser the file's real type (the server sends every file as a download), so it can play it.
+  if (type) path += '#' + type;
+  if (cardBlobs.has(path)) {
+    // Used again: it moves to the end, the last to be let go.
+    const pending = cardBlobs.get(path);
+    cardBlobs.delete(path);
+    cardBlobs.set(path, pending);
+    return pending;
+  }
+  const pending = fetch(path.split('#')[0], {headers: REQUEST_HEADERS})
+    .then((response) => (response.ok ? response.blob() : null)).then((blob) => (blob ? blobUrl(type ? new Blob([blob], {type}) : blob) : null))
     .catch(() => null);
+  pending.then((url) => { pending.done = url; if (url) setTimeout(trimBlobs, 0); else cardBlobs.delete(path); });
   cardBlobs.set(path, pending);
   return pending;
+}
+
+/** Runs [load] once [node] is near the screen, so pictures and videos far up a chat aren't fetched until you scroll there. */
+const nearScreen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    nearScreen.unobserve(entry.target);
+    entry.target.whenNear?.();
+    delete entry.target.whenNear;
+  }
+}, {rootMargin: '600px 0px'}) : null;
+function whenNearScreen(node, load) {
+  if (!nearScreen) { load(); return; }
+  node.whenNear = load;
+  nearScreen.observe(node);
 }
 
 async function postToChat(body) {
@@ -133,13 +177,13 @@ function pictureElement(path, alt, sticker, name, message) {
   // Files keep their own name; GIFs and stickers from links are named after their link.
   let saveAs = name || '';
   if (!saveAs && path.includes('?url=')) { try { saveAs = decodeURIComponent(path.split('?url=')[1]); } catch (error) { saveAs = ''; } }
-  authorizedBlob(path).then((src) => {
+  whenNearScreen(holder, () => authorizedBlob(path).then((src) => {
     if (!src) { holder.replaceWith(element('span', (alt || 'Picture') + ' unavailable', 'muted')); return; }
     picture.src = src;
     // A photo in a message opens the viewer with Info (media.js); linked GIFs and stickers open the plain one.
     frame.addEventListener('click', () => (message && !sticker && typeof openSetViewer === 'function' ? openSetViewer([message], 0) : openViewer(src, alt, saveAs)));
     holder.append(downloadButton(src, saveAs, 'Download ' + (alt || 'picture').toLowerCase()));
-  });
+  }));
   return holder;
 }
 
@@ -154,11 +198,10 @@ function attachmentVideo(message, bubble) {
   video.setAttribute('aria-label', file.name || 'Video');
   holder.append(video);
   bubble.prepend(holder);
-  fetch('/api/protocols/file?id=' + encodeURIComponent(message.id), {headers: REQUEST_HEADERS})
-    .then((response) => (response.ok ? response.blob() : null)).then((blob) => {
-      if (!blob) { holder.replaceWith(element('span', 'Video unavailable', 'muted')); return; }
-      // The server sends every file as a download; give the browser the real type so it can play it.
-      const src = blobUrl(new Blob([blob], {type: file.mime}));
+  // Fetched once it's near the screen, and kept with the other pictures and files (authorizedBlob), not again per redraw.
+  whenNearScreen(holder, () => authorizedBlob('/api/protocols/file?id=' + encodeURIComponent(message.id), file.mime)
+    .then((src) => {
+      if (!src) { holder.replaceWith(element('span', 'Video unavailable', 'muted')); return; }
       video.src = src;
       holder.append(downloadButton(src, file.name, 'Download video'));
       // Info: the video's details and how it was sent, in the viewer (media.js).
@@ -168,7 +211,7 @@ function attachmentVideo(message, bubble) {
         details.addEventListener('click', (event) => { event.stopPropagation(); openSetViewer([message], 0); });
         holder.append(details);
       }
-    }).catch(() => holder.replaceWith(element('span', 'Video unavailable', 'muted')));
+    }).catch(() => holder.replaceWith(element('span', 'Video unavailable', 'muted'))));
   return true;
 }
 
@@ -1150,8 +1193,8 @@ function locationCard(spot, own) {
       });
       actions.append(find, note);
     } else {
-      if (MAP_APPS.some(([app]) => (app !== 'DEVICE' || phone) && prefs[MAP_APP_PREFS[app]] !== false)) actions.append(element('span', 'Open in', 'muted'));
       const phone = /Android/i.test(navigator.userAgent || '');
+      if (MAP_APPS.some(([app]) => (app !== 'DEVICE' || phone) && prefs[MAP_APP_PREFS[app]] !== false)) actions.append(element('span', 'Open in', 'muted'));
       MAP_APPS.filter(([app]) => (app !== 'DEVICE' || phone) && prefs[MAP_APP_PREFS[app]] !== false).forEach(([app, label], index) => {
         actions.append(Object.assign(element('a', label, index === 0 ? 'primary' : ''), {href: mapLinkFor(place, app),
           target: '_blank', rel: 'noopener noreferrer', title: 'Open in ' + label + ' (right-click to copy its link)'}));

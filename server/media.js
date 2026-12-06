@@ -98,14 +98,12 @@ function attachmentAudio(message, bubble) {
   player.setAttribute('aria-label', voiceNote ? 'Voice message' : file.name || 'Audio');
   holder.append(player);
   bubble.prepend(holder);
-  authorizedBlob('/api/protocols/file?id=' + encodeURIComponent(message.id)).then((src) => {
-    const blob = src && blobFiles.get(src);
-    if (!blob) { holder.replaceWith(element('span', 'Audio unavailable', 'muted')); return; }
-    // The server sends every file as a download; the real type lets the browser play it.
-    const playable = blobUrl(new Blob([blob], {type: file.mime}));
+  // The real type lets the browser play it; fetched once near the screen, kept with the other files (cards.js).
+  whenNearScreen(holder, () => authorizedBlob('/api/protocols/file?id=' + encodeURIComponent(message.id), file.mime).then((playable) => {
+    if (!playable) { holder.replaceWith(element('span', 'Audio unavailable', 'muted')); return; }
     player.src = playable;
     holder.append(downloadButton(playable, file.name, 'Download ' + (voiceNote ? 'voice message' : 'audio')));
-  });
+  }));
   return true;
 }
 

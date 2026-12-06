@@ -95,7 +95,7 @@ def browser():
 # process for pages, and a small cache. About half the memory of a plain app window.
 LEAN = ["--renderer-process-limit=1", "--process-per-site", "--disable-extensions", "--disable-component-extensions-with-background-pages",
         "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps",
-        "--disable-breakpad", "--no-pings", "--disk-cache-size=16777216", "--media-cache-size=16777216",
+        "--disable-breakpad", "--no-pings", "--enable-low-end-device-mode", "--js-flags=--optimize-for-size", "--disk-cache-size=16777216", "--media-cache-size=16777216",
         "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,"
         "InterestFeedContentSuggestions,SpareRendererForSitePerProcess,BackForwardCache,PrivacySandboxSettings4"]
 

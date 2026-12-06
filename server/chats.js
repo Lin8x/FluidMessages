@@ -1233,7 +1233,8 @@ function seedSampleMedia(rows) {
   for (const row of rows) {
     if (!row.attachment) continue;
     const path = '/api/protocols/file?id=' + encodeURIComponent(row.id);
-    if (row.attachment.kind === 'voice') cardBlobs.set(path, Promise.resolve(blobUrl(sampleVoiceBlob(Math.round(row.attachment.duration / 1000)))));
+    // Audio and video are kept under their type too (authorizedBlob in cards.js).
+    if (row.attachment.kind === 'voice') cardBlobs.set(path + '#' + row.attachment.mime, Promise.resolve(blobUrl(sampleVoiceBlob(Math.round(row.attachment.duration / 1000)))));
     else cardBlobs.set(path, fetch('/samples/lakeside.webp').then((response) => (response.ok ? response.blob() : null))
       .then((blob) => (blob ? blobUrl(blob) : null)).catch(() => null));
   }
@@ -1436,7 +1437,11 @@ function sampleSend(body, attachment) {
   if (file) {
     message.attachment = {name: file.name, mime: file.blob.type, size: file.blob.size, kind: attachment.kind || 'file', duration: attachment.duration || 0};
     // Shown from this page's copy, the way received files are shown from the server's.
-    if (typeof cardBlobs !== 'undefined') cardBlobs.set('/api/protocols/file?id=' + message.id, Promise.resolve(blobUrl(file.blob)));
+    if (typeof cardBlobs !== 'undefined') {
+      const shown = Promise.resolve(blobUrl(file.blob));
+      cardBlobs.set('/api/protocols/file?id=' + message.id, shown);
+      if (/^(audio|video)\//.test(file.blob.type)) cardBlobs.set('/api/protocols/file?id=' + message.id + '#' + file.blob.type, shown);
+    }
   }
   inbox = [message, ...inbox];
   rebuildThreads();

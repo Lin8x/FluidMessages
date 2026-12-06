@@ -1,0 +1,1 @@
+Fixed chats on FluidMessages Web that stopped showing messages at a text with a map link (and didn't highlight in the list). Pictures, videos and voice messages load only as you scroll to them and are kept within a memory budget, so the web app uses less memory.

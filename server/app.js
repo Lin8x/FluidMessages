@@ -796,7 +796,7 @@ function playReaction(row, emoji, id) {
 
 // Only the newest messages of a chat are drawn (each one is a stack of page elements, and a long chat is thousands);
 // "Show earlier messages" at the top adds more. Opening another chat starts over.
-const SHOWN_AT_FIRST = 150;
+const SHOWN_AT_FIRST = 80;
 let shownCount = SHOWN_AT_FIRST, shownFor = null;
 // Anything in the chat changing size (a picture loading, a link preview arriving), or the chat pane coming back into
 // view after the Calls tab or Settings, keeps you at the newest message if that's where you were.
@@ -847,6 +847,7 @@ function showMessages(preserve = false) {
     conversation.append(earlier);
   }
   for (const message of history) {
+   try {
     position++;
     if (position < first) continue;
     if (nickServ?.hidden.has(position) || sets.hidden.has(position)) continue;
@@ -959,6 +960,16 @@ function showMessages(preserve = false) {
         if (threadsShown.has(active)) newestReaction = [row, emoji];
       }
     }
+   } catch (error) {
+    // One message that can't be drawn (a card that broke) shows as plain text; the rest of the chat still shows.
+    console.error('FluidMessages: a message could not be drawn', error);
+    const row = element('div', '', 'message' + (message.type !== 1 ? ' out' : '') + ' p-' + (message.protocol || 'sms'));
+    const wrap = element('div', '', 'bubble-wrap');
+    wrap.append(element('div', message.body || (message.attachment ? '📎 ' + (message.attachment.name || 'Attachment') : ''), 'bubble'));
+    row.append(wrap, element('div', '', 'message-meta'));
+    row.lastChild.append(element('small', clock(timeOf(message)), 'message-time'));
+    conversation.append(row);
+   }
   }
   if (newestReaction) { const [row, emoji] = newestReaction; setTimeout(() => playReaction(row, emoji), 30); }
   threadsShown.add(active);
