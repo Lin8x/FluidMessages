@@ -6,6 +6,13 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.65.0 (2026-12-06)
+
+- Sync to as many computers and servers as you like, such as a desktop and one in Docker. Each gets your texts, photos, and calls, so losing one loses nothing.
+- A full-screen list with search, filters, sort, select, and Test all.
+- Test connection on the phone and the web checks each step and says what to fix.
+- FluidMessages Web servers can keep copies of each other.
+
 ## 0.64.0 (2026-12-06)
 
 - Photos and videos from your phone's picture messages now show on FluidMessages Web, grouped into sets.

@@ -2,7 +2,7 @@ Format: 1.0
 Source: fluidmessages-web
 Binary: fluidmessages-web
 Architecture: all
-Version: 0.64.0-1
+Version: 0.65.0-1
 Maintainer: Lin8x <lin8x.github@gmail.com>
 Homepage: https://github.com/Lin8x/FluidMessages
 Standards-Version: 4.6.2
