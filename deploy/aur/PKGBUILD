@@ -2,7 +2,7 @@
 # FluidMessages Web, the computer app, repackaged from the .deb attached to each GitHub release.
 # scripts/update-aur updates this file and .SRCINFO for every release and pushes them to the AUR.
 pkgname=fluidmessages-web-bin
-pkgver=0.68.0
+pkgver=0.69.0
 pkgrel=1
 pkgdesc="Your phone's texts, calls, and chats on your computer (FluidMessages Web)"
 arch=('x86_64')
@@ -17,7 +17,7 @@ options=('!strip' '!debug')
 source=("FluidMessages-Web-${pkgver}-Linux-amd64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v${pkgver}/FluidMessages-Web-${pkgver}-Linux-amd64.deb"
         "LICENSE-${pkgver}::https://raw.githubusercontent.com/Lin8x/FluidMessages/v${pkgver}/LICENSE")
 noextract=("LICENSE-${pkgver}")
-sha256sums=('e1a1c9281de77a3e4ec76bc9c78ec7c3408c7fcfdc65f0d5902dbf1bb43247e4'
+sha256sums=('11ae7b94a4c2d3625d4d078714bd9d434a2a51d043a277b68f4f720be3c7e854'
             'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30')
 
 package() {
