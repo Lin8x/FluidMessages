@@ -6,6 +6,11 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.60.0 (2026-12-06)
+
+- Send several photos at once: pick up to 30 in Gallery. They wait in a numbered row above the message box, where you can edit or remove any of them or add more. Send sends each as its own message, in order, with your text on the first. One photo works the same as before.
+- FluidMessages Web takes several photos at once too: from the file picker, by pasting, or by dragging them in.
+
 ## 0.59.0 (2026-12-02)
 
 - Stronger encryption on your phone: stored messages and secrets now use XChaCha20-Poly1305, with the key kept in your phone's StrongBox security chip when it has one. Chat and private folder passcodes now use Argon2id. Older data is upgraded the next time it's saved.
