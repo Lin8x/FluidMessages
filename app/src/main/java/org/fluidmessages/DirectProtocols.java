@@ -511,7 +511,9 @@ final class DirectProtocols {
                 }
             }
         }
-        ProtocolService.update(app, service || SipAgent.alwaysOn(prefs));
+        // FluidMessages Web's open connection (WebWait) keeps the service too.
+        ProtocolService.update(app, service || SipAgent.alwaysOn(prefs) || WebWait.wanted(prefs));
+        if (ProtocolService.running()) WebWait.start(app);
         if (!clients.isEmpty()) Outbox.schedule(app);
     }
 

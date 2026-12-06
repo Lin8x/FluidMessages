@@ -397,6 +397,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         super.startActivityForResult(intent, request, options);
     }
     @Override protected void onResume() {
+        // FluidMessages Web's open connection, so texts written there go out in seconds (WebWait).
+        try { WebWait.ensure(this); } catch (RuntimeException ignored) {}
         super.onResume();
         resumed = true;
         openingInside = false;
@@ -6552,7 +6554,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (addingCompanion && CloudBackup.paired(this)) {
             addingCompanion = false;
             String added = Companions.add(prefs, checked.getOrigin(), token, pin, messaging);
-            if (added == null) sync(false);
+            if (added == null) { sync(false); WebWait.ensure(this); }
             return added;
         }
         var editor = prefs.edit().putString("server", checked.getOrigin())
@@ -6561,6 +6563,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (pin.isEmpty()) editor.remove(CompanionTls.PIN); else editor.putString(CompanionTls.PIN, pin);
         editor.apply();
         SyncJob.reschedule(this);
+        WebWait.ensure(this);
         return null;
     }
 
@@ -6637,12 +6640,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 if (answer == CompanionTls.WRONG_CERTIFICATE) return "Its certificate doesn’t match that fingerprint";
                 if (answer != 200) return "Couldn’t reach it. Check the address, and that this phone can reach that computer";
                 String problem = Companions.add(prefs, checked.getOrigin(), token.trim(), normalized, prefs.getBoolean("syncSms", true));
-                if (problem == null) runOnUiThread(() -> { SyncJob.reschedule(MainActivity.this); sync(false); });
+                if (problem == null) runOnUiThread(() -> { SyncJob.reschedule(MainActivity.this); sync(false); WebWait.ensure(MainActivity.this); });
                 return problem;
             }
             @Override public void editFirst() { companion(() -> linkedHome(linkedOut), true); }
             @Override public void differences() { syncConflicts(() -> linkedHome(linkedOut), () -> linkedHome(linkedOut)); }
-            @Override public void removed(boolean nothingLeft) { if (nothingLeft) companion(linkedOut); else linkedList(); }
+            @Override public void removed(boolean nothingLeft) {
+                DirectProtocols.restart(MainActivity.this);
+                if (nothingLeft) companion(linkedOut); else linkedList();
+            }
             @Override public void syncNow() { sync(true); }
         };
     }

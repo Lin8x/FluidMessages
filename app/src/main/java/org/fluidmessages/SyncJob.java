@@ -282,6 +282,42 @@ public final class SyncJob extends JobService {
     interface TestStep { void done(boolean ok, String text, String detail); }
 
     /**
+     * What WebWait runs the moment FluidMessages Web has something for this phone: texts written there, Test
+     * connection's ping, and photos opened there. Then it sends that one a fresh sync if a text went out.
+     */
+    static void quick(Context context, String url, String token, boolean messaging) throws Exception {
+        var prefs = SyncPolicy.prefs(context);
+        boolean texts = messaging && prefs.getBoolean("syncSms", true) && TextingGate.showsTexts(context, prefs);
+        boolean sent = claimJobs(context, prefs, url, token, texts);
+        if (texts) {
+            try { uploadMedia(context, prefs, url, token, new org.json.JSONArray()); } catch (Exception ignored) {}
+            if (sent) sendPayload(context, prefs, url, token, inboxPayload(context, prefs));
+        }
+        Companions.note(prefs, url.equals(prefs.getString("server", "")) ? Companions.PRIMARY
+            : Companions.extras(prefs).stream().filter(link -> link.getOrigin().equals(url)).map(Companions.Link::getId).findFirst().orElse(""), null, null);
+    }
+
+    /** A GET that may wait up to a minute (WebWait). */
+    static JSONObject waitForWork(android.content.SharedPreferences prefs, String root, String token, boolean texts) throws Exception {
+        NetworkGate.requireInternet();
+        var connection = Companions.open(prefs, root, root + "/api/wait" + (texts ? "" : "?texts=0"));
+        try {
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(75_000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            int code = connection.getResponseCode();
+            if (code == 404) throw new java.io.FileNotFoundException("FluidMessages Web is older");
+            if (code != 200) throw new IOException("FluidMessages Web returned HTTP " + code);
+            try (var input = connection.getInputStream()) {
+                return new JSONObject(new String(input.readNBytes(4096), StandardCharsets.UTF_8));
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    /**
      * A call started from the web companion. Android doesn't let apps place calls from the background without
      * the person, so this shows a notification that opens the dialer with the number filled in.
      */
@@ -316,7 +352,12 @@ public final class SyncJob extends JobService {
                 if (item.has("reaction_target")) row.put("reaction_target", item.optString("reaction_target"));
                 // Its photo or video, uploaded after the sync (uploadMedia), so the web shows it and groups sets.
                 var attachment = CompanionSync.attachment(context, item);
-                if (attachment != null) row.put("attachment", attachment);
+                if (attachment != null) {
+                    row.put("attachment", attachment);
+                    // A blurred preview shows on the web at once; the full file goes only when it's opened there.
+                    String preview = CompanionSync.preview(context, item, attachment);
+                    if (preview != null) row.put("thumbnail", preview);
+                }
                 String author = item.optString("author");
                 var person = SmsStore.validRecipient(author) ? contacts.find(author) : null;
                 if (!author.isEmpty()) row.put("author", person == null ? author : person.name());
@@ -344,10 +385,24 @@ public final class SyncJob extends JobService {
 
     /** Sends a sync, then the contact photos and picture message files that one doesn't have yet. */
     private static void sendPayload(Context context, android.content.SharedPreferences prefs, String url, String token, JSONObject payload) throws Exception {
-        post(prefs, url, token, "sync", payload);
+        // While the app is open this runs every 20 seconds: an unchanged copy isn't sent again for 10 minutes (then it
+        // is, so the web's "Phone synced" time stays true). Saves the phone and the server re-reading thousands of texts.
+        String print = CompanionSync.fingerprint(payload.toString());
+        String key = "status.syncSent." + CompanionSync.fingerprint(url + token);
+        String[] last = prefs.getString(key, "").split(" ", 2);
+        long now = System.currentTimeMillis();
+        boolean same = last.length == 2 && last[1].equals(print) && now - parse(last[0]) < 10 * 60_000L;
+        if (!same) {
+            post(prefs, url, token, "sync", payload);
+            prefs.edit().putString(key, now + " " + print).apply();
+        }
         var messages = payload.getJSONArray("messages");
         try { uploadAvatars(context, prefs, url, token, messages, payload.getJSONArray("calls")); } catch (Exception ignored) {}
         try { uploadMedia(context, prefs, url, token, messages); } catch (Exception ignored) {}
+    }
+
+    private static long parse(String value) {
+        try { return Long.parseLong(value); } catch (NumberFormatException error) { return 0; }
     }
 
     /** What a sync sends, built once for every computer and server. */
@@ -393,16 +448,16 @@ public final class SyncJob extends JobService {
             .put("appearance", CompanionAppearance.snapshot(prefs, messages)).put("calls", calls).put("media", true);
     }
 
-    /** Sends each photo and video the server doesn't have yet, newest first, up to 150 MB a sync. */
+    /**
+     * Sends the photos and videos someone opened on the web, oldest request first, up to 150 MB at a time. The rest
+     * stay on this phone; the web shows their blurred previews until they're opened.
+     */
     private static void uploadMedia(Context context, android.content.SharedPreferences prefs, String url, String token,
                                     org.json.JSONArray messages) throws Exception {
-        var ids = new org.json.JSONArray();
-        for (int i = 0; i < messages.length(); i++) {
-            var row = messages.optJSONObject(i);
-            if (row != null && row.has("attachment")) ids.put(row.optString("id"));
-        }
-        if (ids.length() == 0) return;
-        var missing = postLarge(prefs, url, token, "sync/media/missing", new JSONObject().put("ids", ids)).optJSONArray("missing");
+        JSONObject answer;
+        try { answer = postLarge(prefs, url, token, "sync/media/requested", new JSONObject()); }
+        catch (IOException older) { return; }  // FluidMessages Web before 0.66 doesn't ask
+        var missing = answer.optJSONArray("ids");
         long budget = 150L * 1024 * 1024;
         var store = ProtocolStore.get(context);
         for (int i = 0; missing != null && i < missing.length() && !Thread.currentThread().isInterrupted(); i++) {

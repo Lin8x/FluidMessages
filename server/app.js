@@ -1227,6 +1227,7 @@ function jobMessages(jobs) {
       status: job.state === 'failed' ? 'Your phone couldn’t send it'
         : job.state === 'claimed' ? 'Sending from your phone…'
         : job.due > now + 30000 ? 'Scheduled'
+        : now - job.due > 120000 ? 'Your phone hasn’t picked it up · Test connection in Settings → Phone and other devices'
         : 'Waiting for your phone',
     }));
 }
@@ -1262,17 +1263,33 @@ function showJobs(jobs) {
   }
 }
 
+// The inbox as last received, and its tag: asked every few seconds, it only comes again when something changed.
+let inboxTag = '';
+let inboxLast = null;
+
+async function inboxSnapshot() {
+  const response = await fetch('/api/inbox', {credentials: 'same-origin', headers: {...REQUEST_HEADERS, 'X-Fluid-Have': inboxLast ? inboxTag : ''}});
+  let result = {};
+  try { result = await response.json(); } catch (error) { /* not JSON */ }
+  if (response.status === 401 && result.signed_out && signedIn) signOutHere('You were signed out. Sign in again to keep going.');
+  if (!response.ok) throw new Error(result.error || 'Something went wrong. Try again.');
+  if (result.unchanged && inboxLast) return inboxLast;
+  inboxTag = result.etag || '';
+  inboxLast = result;
+  return result;
+}
+
 async function refresh() {
   // The sample chats are drawn from this page only (chats.js).
   if (typeof sampleRefresh === 'function' && sampleRefresh()) return;
   const currentSession = session;
   const request = ++refreshNumber;
-  const [snapshot, jobs] = await Promise.all([api('inbox'), api('jobs')]);
+  const [snapshot, jobs] = await Promise.all([inboxSnapshot(), api('jobs')]);
   if (currentSession !== session || request !== refreshNumber) return;
   // Redraws when anything changed: a phone sync, new or updated internet messages, or the settings.
   const look = JSON.stringify([snapshot.appearance, snapshot.follow_phone, snapshot.web_appearance, snapshot.routes, snapshot.messages,
     snapshot.prefs, snapshot.accounts, snapshot.web_chats, snapshot.web_favorites, snapshot.invites, snapshot.channels, snapshot.connections,
-    snapshot.phone_calls, snapshot.phone_avatars, jobMessages(jobs).map((job) => [job.id, job.status])]);
+    snapshot.phone_calls, snapshot.phone_avatars_version, jobMessages(jobs).map((job) => [job.id, job.status])]);
   welcomed = snapshot.welcomed !== false;
   if (!refreshed || updated !== snapshot.updated || look !== lastLook) {
     lastLook = look;

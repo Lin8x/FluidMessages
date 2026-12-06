@@ -29,12 +29,49 @@ object CompanionSync {
                 if (!saved.isFile) return null
                 JSONObject().put("name", file.optString("name").take(200)).put("mime", file.optString("mime").lowercase())
                     .put("size", saved.length()).put("kind", file.optString("kind", "file"))
+                    .apply { if (file.optLong("duration") > 0) put("duration", file.optLong("duration")) }
             } else if (item.optBoolean("photo")) {
                 val saved = store.photoFile(id)
                 if (!saved.isFile) return null
                 JSONObject().put("name", "").put("mime", pictureType(saved)).put("size", saved.length()).put("kind", "photo")
             } else null
         } catch (error: Exception) { null }
+    }
+
+    /**
+     * A tiny preview of a photo or video (40 pixels, about 1 KB), sent with every sync so the web shows it blurred
+     * at once; the full file is only sent when someone opens it there. Kept in the cache folder, made once.
+     */
+    @JvmStatic
+    fun preview(context: Context, item: JSONObject, attachment: JSONObject): String? {
+        val mime = attachment.optString("mime")
+        if (!mime.startsWith("image/") && !mime.startsWith("video/")) return null
+        val id = item.optString("id")
+        if (!id.matches(Regex("[A-Za-z0-9_-]{1,100}"))) return null
+        val folder = File(context.cacheDir, "web-previews").apply { mkdirs() }
+        val cached = File(folder, id)
+        if (cached.isFile) return cached.readText().ifEmpty { null }
+        val file = file(context, item) ?: return null
+        val made = try {
+            val frame = if (mime.startsWith("video/")) {
+                android.media.MediaMetadataRetriever().run {
+                    try { setDataSource(file.path); getScaledFrameAtTime(1_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 80, 80) }
+                    finally { release() }
+                }
+            } else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 80 && bounds.outHeight / (sample * 2) >= 80) sample *= 2
+                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return null
+            val scale = 40f / maxOf(frame.width, frame.height)
+            val small = Bitmap.createScaledBitmap(frame, maxOf(1, (frame.width * scale).toInt()), maxOf(1, (frame.height * scale).toInt()), true)
+            val bytes = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } catch (error: Exception) { "" }
+        cached.writeText(made)
+        return made.ifEmpty { null }
     }
 
     /** The file behind [attachment], to upload. */

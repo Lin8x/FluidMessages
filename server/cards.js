@@ -146,7 +146,9 @@ function pictureElement(path, alt, sticker, name, message) {
 /** Videos sent as files play right in the chat, with Download beside them. */
 function attachmentVideo(message, bubble) {
   const file = message.attachment;
-  if (!file || !/^video\/(mp4|webm|ogg|quicktime)$/i.test(file.mime || '')) return false;
+  if (!file || !/^video\/(mp4|webm|ogg|quicktime|3gpp)$/i.test(file.mime || '')) return false;
+  // The phone's video, not on this server yet: its blurred preview and Load (media.js).
+  if (typeof phonePending === 'function' && phonePending(message)) { bubble.prepend(blurredMedia(message)); return true; }
   const holder = element('span', '', 'media video');
   const video = Object.assign(document.createElement('video'), {controls: true, preload: 'metadata', playsInline: true});
   video.setAttribute('aria-label', file.name || 'Video');
@@ -841,6 +843,7 @@ function attachmentPicture(message, bubble) {
   const sticker = (file.name || '').startsWith('sticker');
   // With GIFs and stickers off, those show as a file to download instead.
   if (!prefs.gifs && (sticker || /gif/i.test(file.mime))) return false;
+  if (typeof phonePending === 'function' && phonePending(message)) { bubble.prepend(blurredMedia(message)); return true; }
   bubble.prepend(pictureElement('/api/protocols/file?id=' + encodeURIComponent(message.id), sticker ? 'Sticker' : /gif/i.test(file.mime) ? 'GIF' : 'Photo', sticker, file.name, message));
   if (sticker) bubble.classList.add('sticker-bubble');
   return true;

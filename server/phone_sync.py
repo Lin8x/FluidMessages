@@ -155,5 +155,34 @@ def snapshot(db, hide=None):
     calls = load(db, "calls", [])
     if hide:
         calls = [call for call in calls if not hide(call.get("address"))]
-    avatars = load(db, "avatars", [])
-    return {"phone_calls": calls, "phone_avatars": avatars}
+    row = db.execute("SELECT updated FROM phone_extras WHERE key='avatars'").fetchone()
+    # Only a version: the photos themselves come from /api/phone/avatars when it changes.
+    return {"phone_calls": calls, "phone_avatars_version": row[0] if row else 0}
+
+
+# Photos and videos the browser asked for: the phone sends them on its next check-in (WAKE wakes it right away).
+
+def request_media(db, ids, now):
+    if not isinstance(ids, list) or not 0 < len(ids) <= 100 or not all(isinstance(item, str) and MEDIA_ID.fullmatch(item) for item in ids):
+        raise ValueError("Choose photos or videos to get")
+    wanted = {item: at for item, at in load(db, "requested", {}).items() if now - at < 86_400_000}
+    for item in ids:
+        wanted.setdefault(item, now)
+    save(db, "requested", dict(list(wanted.items())[-500:]), now)
+    return {"ok": True}
+
+
+def requested(db, files, now):
+    """The ones still wanted and not here yet, oldest first. Asked for more than a day ago, they're forgotten."""
+    wanted = load(db, "requested", {})
+    still = {item: at for item, at in wanted.items() if now - at < 86_400_000 and not media_path(files, item).is_file()}
+    if len(still) != len(wanted):
+        save(db, "requested", still, now)
+    return sorted(still, key=still.get)
+
+
+def has_media(files, message_id):
+    try:
+        return media_path(files, str(message_id)).is_file()
+    except ValueError:
+        return False

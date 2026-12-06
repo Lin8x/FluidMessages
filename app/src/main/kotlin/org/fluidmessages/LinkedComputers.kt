@@ -274,6 +274,17 @@ internal object LinkedComputers {
                     }
                 }
             }
+            item {
+                var instant by remember { mutableStateOf(prefs.getBoolean(WebWait.KEY, true)) }
+                Card {
+                    Toggle("Send texts from the web right away", if (instant) "Keeps a quiet connection open, under the Staying connected notification"
+                        else "Texts written on the web wait for the next sync, up to 15 minutes or more", instant) {
+                        instant = it
+                        prefs.edit().putBoolean(WebWait.KEY, it).apply()
+                        DirectProtocols.restart(context)
+                    }
+                }
+            }
             if (differences > 0) item {
                 Button(onClick = { actions.differences() }, Modifier.fillMaxWidth()) {
                     Text("Choose what to keep ($differences ${if (differences == 1) "difference" else "differences"})")

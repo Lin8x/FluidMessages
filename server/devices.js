@@ -93,7 +93,7 @@ function testSteps(steps, verdict) {
 
 /** Your phone's Test connection: asks it to check in, and waits for its answer (it answers on its next sync). */
 function phoneTestButton(holder) {
-  const button = element('button', 'Test connection', 'primary');
+  const button = element('button', 'Test connection', 'primary devices-test-button');
   button.type = 'button';
   button.addEventListener('click', async () => {
     button.disabled = true;
@@ -106,13 +106,23 @@ function phoneTestButton(holder) {
       const asking = {wait: true, text: 'Asking your phone to check in…',
         detail: 'It answers right away while FluidMessages is open on it, otherwise on its next sync (every 15 minutes or so).'};
       draw([...synced, asking]);
+      // A phone with its open connection answers in a few seconds. Past 45, it isn't connecting: say so, with Retry.
       while (holder.isConnected) {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
         const job = (await api('jobs')).find((item) => item.id === id);
-        if (!job || job.state === 'scheduled' || job.state === 'claimed') {
-          asking.text = 'Asking your phone to check in… ' + Math.round((Date.now() - started) / 1000) + ' s';
+        const waited = Math.round((Date.now() - started) / 1000);
+        if ((!job || job.state === 'scheduled' || job.state === 'claimed') && waited < 45) {
+          asking.text = 'Asking your phone to check in… ' + waited + ' s';
           draw([...synced, asking]);
           continue;
+        }
+        if (!job || job.state === 'scheduled' || job.state === 'claimed') {
+          draw([...synced, {ok: false, text: 'Your phone didn’t answer',
+            fix: 'It isn’t connecting to this server. On the phone, open FluidMessages → Settings → FluidMessages Web and tap Test connection there; '
+              + 'make sure “Send texts from the web right away” is on. If it still fails, pair it again below.'}],
+          {ok: false, text: 'Your phone isn’t connecting.'});
+          holder.append(retryRow(holder));
+          break;
         }
         if (job.state === 'submitted') {
           await refresh().catch(() => {});
@@ -133,6 +143,19 @@ function phoneTestButton(holder) {
     }
   });
   return button;
+}
+
+/** Try again, or jump to pairing the phone again (the Your phone steps below). */
+function retryRow(holder) {
+  const row = element('div', '', 'button-row');
+  const again = element('button', 'Try again', 'primary');
+  again.type = 'button';
+  again.addEventListener('click', () => holder.parentElement?.querySelector('.devices-test-button')?.click());
+  const pair = element('button', 'Pair your phone again', 'quiet');
+  pair.type = 'button';
+  pair.addEventListener('click', () => document.getElementById('settings-devices')?.scrollIntoView({behavior: 'smooth', block: 'start'}));
+  row.append(again, pair);
+  return row;
 }
 
 /** The rows added to Phone and other devices: the summary, Test connection, and the row that opens Other servers. */

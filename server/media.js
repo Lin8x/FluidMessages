@@ -688,6 +688,7 @@ function mediaSetGrid(list, bubble) {
       tile.append(element('span', '▶', 'set-play'));
       if (message.attachment.duration > 0) tile.append(element('span', clockLength(message.attachment.duration / 1000), 'set-length'));
     }
+    if (phonePending(message)) { blurredMedia(message, list, tile); grid.append(tile); return; }
     setSource(message).then((src) => {
       if (!src) { tile.classList.add('missing'); return; }
       tile.prepend(video ? Object.assign(document.createElement('video'), {src: src + '#t=0.1', muted: true, preload: 'metadata', playsInline: true})
@@ -696,6 +697,13 @@ function mediaSetGrid(list, bubble) {
     tile.addEventListener('click', (event) => { event.stopPropagation(); openSetViewer(list, index); });
     grid.append(tile);
   });
+  // Any not here yet: one Load for the whole set.
+  const pending = list.filter(phonePending);
+  if (pending.length) {
+    const wrap = element('div', '', 'set-load');
+    wrap.append(blurredMedia(pending[0], pending).querySelector('.load-media'));
+    grid.append(wrap);
+  }
   bubble.prepend(grid);
   bubble.classList.add('set-bubble');
 }
@@ -937,4 +945,62 @@ function quoteOf(message) {
   const kind = mediaKind(message);
   const name = message.attachment.name && message.attachment.name !== kind && !message.attachment.name.startsWith('sticker') ? message.attachment.name : '';
   return [kind, sentLabel(message), name].filter(Boolean).join(' · ') + (words ? ': ' + words : '');
+}
+
+
+// Photos and videos from the phone come as a blurred preview first (about 1 KB); the full file is fetched only when
+// you open it, like WhatsApp, so nothing big downloads by itself. The phone sends it on its next check-in, in seconds
+// when it keeps its connection open (server/phone_sync.py request_media).
+
+/** Whether this is the phone's photo or video and the full file isn't on this server yet. */
+function phonePending(message) {
+  return !!(message?.attachment && message.media_ready === false);
+}
+
+const requestedMedia = new Set();
+
+async function requestPhoneMedia(list) {
+  const ids = list.filter(phonePending).map((message) => message.id).filter((id) => !requestedMedia.has(id));
+  if (!ids.length) return;
+  ids.forEach((id) => requestedMedia.add(id));
+  try { await api('phone/media/request', {ids}); }
+  catch (error) { ids.forEach((id) => requestedMedia.delete(id)); throw error; }
+  // Checks back a few times; the chat redraws by itself once the files are here.
+  for (const wait of [3000, 5000, 8000, 15000, 30000]) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await refresh().catch(() => {});
+    if (!list.some((message) => (inbox.find((row) => row.id === message.id) || message).media_ready === false)) return;
+  }
+}
+
+function sizeWords(bytes) {
+  if (!(bytes > 0)) return '';
+  return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+}
+
+/** The blurred preview with a Load button: one photo or video, or a whole set when [list] has several. */
+function blurredMedia(message, list = [message], tile = null) {
+  const video = /^video\//.test(message.attachment.mime || '');
+  const holder = tile || element('span', '', 'media blurred-media' + (video ? ' video' : ''));
+  holder.classList.add('blurred-media');
+  if (message.thumbnail) {
+    holder.prepend(Object.assign(element('img', ''), {src: 'data:image/jpeg;base64,' + message.thumbnail, alt: '', className: 'blur-preview'}));
+  }
+  if (tile) return holder;
+  const total = list.reduce((sum, item) => sum + (item.attachment.size || 0), 0);
+  const label = list.length > 1 ? 'Load ' + list.length + ' · ' + sizeWords(total)
+    : (video ? '▶ Load video' : 'Load photo') + (sizeWords(total) ? ' · ' + sizeWords(total) : '');
+  const waiting = list.some((item) => requestedMedia.has(item.id));
+  const load = element('button', waiting ? 'Getting it from your phone…' : label, 'load-media');
+  load.type = 'button';
+  load.disabled = waiting;
+  load.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    load.disabled = true;
+    load.textContent = 'Getting it from your phone…';
+    try { await requestPhoneMedia(list); }
+    catch (error) { load.disabled = false; load.textContent = label; showError(error); }
+  });
+  holder.append(load);
+  return holder;
 }

@@ -7475,7 +7475,7 @@ def phone_sync_test():
         check(request("/api/protocols/file?id=mms-test-1") == jpeg, "The web should get the phone's photo")
         request("/api/sync/avatars", {"avatars": [{"name": "Maya Chen", "numbers": ["+15550100"], "photo": base64.b64encode(jpeg[:300]).decode()}]})
         inbox = request("/api/inbox")
-        check(inbox["phone_calls"][0]["type"] == 3 and inbox["phone_avatars"][0]["name"] == "Maya Chen", "Calls and contact photos should reach the web")
+        check(inbox["phone_calls"][0]["type"] == 3 and request("/api/phone/avatars")["avatars"][0]["name"] == "Maya Chen", "Calls and contact photos should reach the web")
         check(any(m.get("attachment", {}).get("mime") == "video/mp4" for m in inbox["messages"]), "Picture messages should keep their attachment")
         try:
             request("/api/sync/avatars", {"avatars": [{"name": "x", "numbers": [], "photo": base64.b64encode(b"<svg>").decode()}]})

@@ -709,6 +709,25 @@ TELEGRAM_STARTS, TELEGRAM_TRIES = EraseLimiter(), EraseLimiter()
 TELEGRAM_LOGINS = telegram_client.Logins()
 
 
+# Wakes phones waiting on /api/wait the moment there's something for them: a text, a call, Test connection's ping,
+# or a photo the browser asked for. Phones that keep a connection open answer in seconds instead of on their next sync.
+WORK = threading.Condition()
+
+
+def work_ready(db, now, pings=True, texts=True):
+    """Whether a phone has something to do now, and when the next scheduled text is due (0 for none)."""
+    ready = db.execute("SELECT count(*) FROM jobs WHERE state='scheduled' AND due<=? AND (protocol!='ping' OR ?) "
+                       "AND (protocol='ping' OR ?)", (now, pings, texts)).fetchone()[0] > 0
+    ready = ready or bool(phone_sync.requested(db, gateway.files, now))
+    upcoming = db.execute("SELECT min(due) FROM jobs WHERE state='scheduled' AND due>?", (now,)).fetchone()[0]
+    return ready, upcoming or 0
+
+
+def wake_phones():
+    with WORK:
+        WORK.notify_all()
+
+
 def check_phone_messages(messages):
     """The phone's texts as a sync (or another server's copy of them, mirrors.py) sends them. Raises on anything else."""
     if not isinstance(messages, list) or len(messages) > 2000:
@@ -1666,6 +1685,9 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             self.send_sticker(match[1])
             return
+        if self.path.startswith("/api/wait"):
+            self.wait_for_work()
+            return
         with closing(connect()) as db:
             if self.path == "/api/inbox":
                 row = db.execute("""
@@ -1675,12 +1697,15 @@ class Handler(BaseHTTPRequestHandler):
                 history = gateway.snapshot(db)
                 settings = gateway.settings(db)
                 phone = gateway.visible(settings, json.loads(row["content"]) if row else [])
+                # Whether each photo or video is here in full; until then the browser shows its blurred preview.
+                phone = [{**message, "media_ready": phone_sync.has_media(gateway.files, message.get("id"))}
+                         if message.get("attachment") else message for message in phone]
                 messages = phone + history["messages"]
                 # Each disappearing message says when it goes, so the browser can show its timer.
                 messages = [{**message, "expires": at} if not message.get("expires") and (at := gateway.expiry(settings, message)) > 0
                             else message for message in messages]
                 messages.sort(key=lambda message: message["date"], reverse=True)
-                self.reply(200, privacy.scrub({"messages": messages, "routes": history["routes"], "enabled": history["enabled"],
+                snapshot = privacy.scrub({"messages": messages, "routes": history["routes"], "enabled": history["enabled"],
                                  # IRC channels' topics and member lists, for a group's details.
                                  "channels": history["channels"],
                                  # Invitations and contact requests waiting on the Invitations page.
@@ -1696,7 +1721,13 @@ class Handler(BaseHTTPRequestHandler):
                                  "web_favorites": web_favorites(db), "web_contacts": web_contacts(db), **merge_snapshot(db),
                                  # The phone's Recents and its contacts' photos (phone_sync.py).
                                  **phone_sync.snapshot(db, self.private_check(db))},
-                                 self.private_check(db)))
+                                 self.private_check(db))
+                # The browser asks every few seconds: when nothing changed it gets a few bytes instead of the whole inbox.
+                tag = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()[:32]
+                if self.headers.get("X-Fluid-Have", "") == tag:
+                    self.reply(200, {"unchanged": True, "etag": tag})
+                else:
+                    self.reply(200, {**snapshot, "etag": tag})
             elif self.path == "/api/ping":
                 # Test connection and Add a server: who this is, and when it last heard from the phone. Nothing private.
                 with db:
@@ -1709,6 +1740,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(403, {"error": "Only another server reads this"})
                 else:
                     self.reply(200, mirrors.snapshot(db))
+            elif self.path == "/api/phone/avatars":
+                # Contact photos, fetched only when their version in /api/inbox changes.
+                self.reply(200, {"avatars": phone_sync.load(db, "avatars", [])})
             elif self.path == "/api/mirrors":
                 self.reply(200, {**mirror_service.view(db), "here": computer_name()})
             elif self.path == "/api/privacy":
@@ -1989,6 +2023,26 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(error)})
         else:
             self.reply(200, response)
+
+    def wait_for_work(self):
+        """The phone's open connection (WebWait): answers as soon as it has something to do, or after 50 seconds."""
+        if self.kind != "token":
+            self.reply(403, {"error": "Only your phone waits here"})
+            return
+        texts = "texts=0" not in self.path
+        deadline = time.time() + 50
+        while True:
+            now = int(time.time() * 1000)
+            with closing(connect()) as db:
+                ready, upcoming = work_ready(db, now, texts=texts)
+            if ready or time.time() >= deadline:
+                self.reply(200, {"work": ready})
+                return
+            pause = deadline - time.time()
+            if upcoming:
+                pause = min(pause, max(0.5, (upcoming - now) / 1000))
+            with WORK:
+                WORK.wait(pause)
 
     def phone_attachment(self, db, message_id):
         """A picture message's file from the phone's last sync, and where this server keeps it."""
@@ -2291,7 +2345,17 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("UPDATE jobs SET state='failed' WHERE protocol='ping' AND state='scheduled'")
                 job = db.execute("INSERT INTO jobs (address, body, due, state, protocol) VALUES ('', '', ?, 'scheduled', 'ping')", (now,))
                 inbox = db.execute("SELECT updated FROM inbox WHERE id=1").fetchone()
+                threading.Timer(0.2, wake_phones).start()
                 return {"id": job.lastrowid, "phone_updated": inbox[0] if inbox and inbox[0] else 0}
+            if self.path == "/api/phone/media/request":
+                # Load photo or video: the phone sends the full file on its next check-in (it sends small previews itself).
+                result = phone_sync.request_media(db, data.get("ids"), now)
+                threading.Timer(0.2, wake_phones).start()
+                return result
+            if self.path == "/api/sync/media/requested":
+                if self.kind != "token":
+                    raise ValueError("Only your phone sends its photos")
+                return {"ids": phone_sync.requested(db, gateway.files, now)}
             if self.path == "/api/sync/avatars":
                 if self.kind != "token":
                     raise ValueError("Only your phone sends its contact photos")
@@ -2323,6 +2387,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Choose a date within the next year")
                 job = db.execute("INSERT INTO jobs (address, body, due, state, protocol) VALUES (?, ?, ?, 'scheduled', ?)",
                                  (address, body, due, format))
+                threading.Timer(0.2, wake_phones).start()
                 return {"id": job.lastrowid}
             if self.path == "/api/call":
                 # Click-to-call: the phone shows a "Tap to call" notification that opens its dialer.
@@ -2333,6 +2398,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Too many call requests. Try again in a minute.")
                 job = db.execute("INSERT INTO jobs (address, body, due, state, protocol) VALUES (?, '', ?, 'scheduled', 'call')",
                                  (address, now))
+                threading.Timer(0.2, wake_phones).start()
                 return {"id": job.lastrowid}
             if self.path == "/api/claim":
                 db.execute("BEGIN IMMEDIATE")

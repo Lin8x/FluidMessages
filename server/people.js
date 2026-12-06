@@ -38,14 +38,26 @@ function photoFor(name) {
 let phoneCalls = [];
 let phonePhotos = new Map();
 
+let phonePhotosVersion = -1;
+
 function noticePhone(snapshot) {
   phoneCalls = Array.isArray(snapshot.phone_calls) ? snapshot.phone_calls : [];
-  phonePhotos = new Map();
-  for (const entry of Array.isArray(snapshot.phone_avatars) ? snapshot.phone_avatars : []) {
-    const url = 'data:image/jpeg;base64,' + entry.photo;
-    if (entry.name) phonePhotos.set(entry.name, url);
-    for (const number of entry.numbers || []) if (digitsOf(number).length >= 3) phonePhotos.set('#' + digitsOf(number).slice(-10), url);
-  }
+  // Contact photos come on their own, only when they changed, then the chat list repaints with them.
+  const version = snapshot.phone_avatars_version || 0;
+  if (version === phonePhotosVersion) return;
+  phonePhotosVersion = version;
+  if (!version) { phonePhotos = new Map(); return; }
+  api('phone/avatars').then(({avatars}) => {
+    const photos = new Map();
+    for (const entry of Array.isArray(avatars) ? avatars : []) {
+      const url = 'data:image/jpeg;base64,' + entry.photo;
+      if (entry.name) photos.set(entry.name, url);
+      for (const number of entry.numbers || []) if (digitsOf(number).length >= 3) photos.set('#' + digitsOf(number).slice(-10), url);
+    }
+    phonePhotos = photos;
+    showThreads();
+    if (typeof active !== 'undefined' && active && typeof paintAvatar === 'function') paintAvatar(get('avatar'), threadTitle(active));
+  }).catch(() => { phonePhotosVersion = -1; });
 }
 
 /** How the phone's call types read: Android's 1 incoming, 2 outgoing, 3 missed, 4 voicemail, 5 declined, 6 blocked. */

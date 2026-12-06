@@ -34,6 +34,7 @@ public final class ProtocolService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        WebWait.stop();
         super.onDestroy();
     }
 
@@ -51,6 +52,7 @@ public final class ProtocolService extends Service {
             }
         }
         if (SipAgent.alwaysOn(prefs)) names.append(names.length() > 0 ? ", " : "").append("SIP calls");
+        if (WebWait.wanted(prefs)) names.append(names.length() > 0 ? ", " : "").append("FluidMessages Web");
         var open = PendingIntent.getActivity(this, 7, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
@@ -61,6 +63,7 @@ public final class ProtocolService extends Service {
         // After Android restarts the service, reconnect the clients. update() sees the service running and doesn't loop.
         DirectProtocols.restart(this);
         SipAgent.sync(this);
+        WebWait.start(this);
         return START_STICKY;
     }
 
