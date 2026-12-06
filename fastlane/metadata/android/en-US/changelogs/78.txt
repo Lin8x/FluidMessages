@@ -1,0 +1,2 @@
+- Replying to or forwarding a photo, video, or file now names it by kind, when it was sent, and its file name, like "Photo · Dec 6, 2026, 9:41 AM · IMG_2041.jpg". A set is named by its count, like "3 photos · Dec 6, 2026, 9:41 AM".
+- The menu you get by holding a photo, video, or set now opens where you pressed, and always stays on screen.
