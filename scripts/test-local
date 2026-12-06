@@ -6758,8 +6758,12 @@ process.stdout.write(JSON.stringify({text: pairPayload(reach, token, 'http://192
           and 'render("pairScan")' in activity, "The scanner should be a full page that asks for the camera when tapped")
     for name in ("CloudBackup.java", "SyncJob.java", "GatewayClient.java"):
         java = (ROOT / "app/src/main/java/org/fluidmessages" / name).read_text()
-        check("CompanionTls.open(prefs" in java and 'URL(origin + "/api' not in java and 'URL(root + "/api' not in java,
+        # SyncJob goes through Companions.open, which pins each computer's own certificate (Companions.kt).
+        check(("CompanionTls.open(prefs" in java or "Companions.open(prefs" in java) and 'URL(origin + "/api' not in java and 'URL(root + "/api' not in java,
               name + " opens FluidMessages Web without the certificate pin")
+    companions = (ROOT / "app/src/main/kotlin/org/fluidmessages/Companions.kt").read_text()
+    check("CompanionTls.open(prefs, url)" in companions and "CompanionTls.open(url, origin, link?.pin" in companions,
+          "Every computer and server should be opened with its own certificate pin")
     guide = (ROOT / "docs/self-hosting.md").read_text()
     check("FLUID_TLS_PORT" in guide and "fingerprint" in guide and "QR code" in guide, "docs/self-hosting.md is missing the QR pairing")
     print("PASS  phone HTTPS: own certificate made once with a private key, served on the second port, QR payload has the served fingerprint")
