@@ -1361,6 +1361,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             Uri photo = Uri.parse("android.resource://" + getPackageName() + "/" + drawable);
             messages.add(new ChatLine("demo-photo", groupPhoto ? "The lake just before sunset." :
                 "Both mugs made it home in one piece!", "", false, "", "6:37 PM", "Cameron Reed", null, photo));
+            if (groupPhoto) {
+                // A second picture in the same minute: the two show as one set (MediaSets.kt).
+                Uri second = Uri.parse("android.resource://" + getPackageName() + "/" + R.drawable.sample_pottery);
+                messages.add(new ChatLine("demo-photo-2", "Photo", "", false, "", "6:37 PM", "Cameron Reed", null, second));
+            }
         }
         if (contact[0].equals("Maya Chen")) {
             messages.add(0, new ChatLine("maya-rcs", "I can send you the event poster here.", "Yesterday", false,
@@ -3302,7 +3307,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                             : entry.optString("reaction_target"), store.photo(entry), format,
                         Attachment.fromJson(entry.optJSONObject("attachment"), store.file(entry)),
                         entry.optBoolean("event"), entry.optBoolean("encrypted_text"),
-                        Disappearing.expiry(prefs, entry, entry.optString("address")), entry.optBoolean("mention")));
+                        Disappearing.expiry(prefs, entry, entry.optString("address")), entry.optBoolean("mention"), date));
                 }
                 chatRows = shown;
                 // Seeing the conversation reads it: clear the unread dot here, in Android's inbox, and on the companion.

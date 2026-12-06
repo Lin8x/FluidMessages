@@ -16,7 +16,16 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -232,73 +241,56 @@ internal fun MessagePicture(uri: Uri?, url: String?, description: String, mime: 
     }
 }
 
+/** One photo, GIF, or video in the viewer. [line] is the message it came in, for Info; null for one not sent yet. */
+internal data class ViewerItem(val uri: Uri, val mime: String, val title: String, val link: String? = null, val line: ChatLine? = null)
+
+/** The message a picture or video belongs to, so its viewer's Info can show how it was sent; set by each bubble. */
+internal val LocalMessageLine = staticCompositionLocalOf<ChatLine?> { null }
+
 /**
  * The full-screen viewer for photos, GIFs, and videos: pinch or double-tap to zoom, drag to look around,
- * swipe down to close. Share and Open with hand it to another app.
+ * swipe down to close, swipe up (or Info) for details. Share and Open with hand it to another app.
  */
 @Composable
-internal fun MediaViewer(uri: Uri, mime: String, title: String, link: String? = null, dismiss: () -> Unit) {
+internal fun MediaViewer(uri: Uri, mime: String, title: String, link: String? = null, dismiss: () -> Unit) =
+    MediaViewer(listOf(ViewerItem(uri, mime, title, link, LocalMessageLine.current)), 0, dismiss)
+
+/** The viewer over several items (a set of photos and videos sent together): swipe sideways or use ‹ › to flip. */
+@Composable
+internal fun MediaViewer(items: List<ViewerItem>, start: Int, dismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val video = mime.startsWith("video/")
-    val media by produceState<DecodedMedia?>(null, uri) {
-        if (!video) value = withContext(Dispatchers.IO) { MediaDecoding.decode(context, uri, 2600) }
-    }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    val chat = LocalChatInfo.current
+    val pager = rememberPagerState(start.coerceIn(0, maxOf(0, items.size - 1))) { items.size }
+    var zoomed by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
     val entrance = remember { Animatable(.92f) }
     val dismissDrag = remember { Animatable(0f) }
     LaunchedEffect(Unit) { entrance.animateTo(1f, tween(220)) }
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    LaunchedEffect(pager.currentPage) { zoomed = false }
+    val item = items[pager.currentPage.coerceIn(0, items.size - 1)]
+    val video = item.mime.startsWith("video/")
+    Dialog(onDismissRequest = { if (info) info = false else dismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val fade = (1f - kotlin.math.abs(dismissDrag.value) / 900f).coerceIn(.2f, 1f)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade))) {
-            val content = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = scale * entrance.value
-                scaleY = scale * entrance.value
-                translationX = offset.x
-                translationY = offset.y + dismissDrag.value
+            HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer {
+                scaleX = entrance.value
+                scaleY = entrance.value
+                translationY = dismissDrag.value
                 alpha = entrance.value
-            }
-            if (video) {
-                AndroidView(factory = { viewContext ->
-                    VideoView(viewContext).apply {
-                        setVideoURI(uri)
-                        setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
-                        setOnPreparedListener { it.isLooping = false; start() }
-                    }
-                }, modifier = Modifier.fillMaxSize().align(Alignment.Center))
-            } else {
-                Box(content.pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { point ->
-                        if (scale > 1.05f) { scale = 1f; offset = Offset.Zero }
-                        else { scale = 2.5f; offset = (Offset(size.width / 2f, size.height / 2f) - point) * 1.5f }
-                    }, onTap = { if (scale <= 1.05f) dismiss() })
-                }.pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val next = (scale * zoom).coerceIn(1f, 6f)
-                        if (next <= 1.01f && zoom == 1f) {
-                            // Not zoomed in: a vertical drag closes the viewer.
-                            scope.launch { dismissDrag.snapTo(dismissDrag.value + pan.y) }
-                        } else {
-                            scale = next
-                            offset = if (next <= 1.01f) Offset.Zero else offset + pan
-                        }
-                    }
-                }.pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.changes.all { !it.pressed } && dismissDrag.value != 0f) {
-                                if (kotlin.math.abs(dismissDrag.value) > 220f) dismiss()
-                                else scope.launch { dismissDrag.animateTo(0f, tween(180)) }
+            }, userScrollEnabled = !zoomed && items.size > 1, key = { "$it:${items[it].uri}" }) { page ->
+                ViewerPage(items[page], page == pager.currentPage, { zoomed = it }, dismiss,
+                    drag = { dy -> scope.launch { dismissDrag.snapTo(dismissDrag.value + dy) } },
+                    release = {
+                        scope.launch {
+                            when {
+                                dismissDrag.value > 220f -> dismiss()
+                                dismissDrag.value < -140f -> { info = true; dismissDrag.animateTo(0f, tween(180)) }
+                                else -> dismissDrag.animateTo(0f, tween(180))
                             }
                         }
-                    }
-                }, contentAlignment = Alignment.Center) {
-                    val decoded = media
-                    if (decoded != null) MediaPicture(decoded, Modifier.fillMaxSize(), crop = false, description = title)
-                    else Text("Loading…", color = Color.White.copy(alpha = .7f))
-                }
+                    })
             }
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -306,29 +298,243 @@ internal fun MediaViewer(uri: Uri, mime: String, title: String, link: String? = 
                 Spacer(Modifier.weight(1f))
                 val editPicture = LocalEditPicture.current
                 if (editPicture != null && !video) {
-                    ViewerButton("Edit this picture", "Edit") { dismiss(); editPicture(uri) }
-                    Spacer(Modifier.width(8.dp))
+                    ViewerButton("Edit this picture", "Edit") { dismiss(); editPicture(item.uri) }
+                    Spacer(Modifier.width(6.dp))
                 }
+                ViewerButton("Details", "Info") { info = !info }
+                Spacer(Modifier.width(6.dp))
                 val saveScope = rememberCoroutineScope()
                 ViewerButton("Save to this phone", "Save") {
                     saveScope.launch {
-                        val saved = withContext(Dispatchers.IO) { saveToPhone(context, uri, mime, title) }
+                        val saved = withContext(Dispatchers.IO) { saveToPhone(context, item.uri, item.mime, item.title) }
                         android.widget.Toast.makeText(context, saved ?: "Couldn't save it", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                ViewerButton("Share", "Share") { shareMedia(context, uri, mime, link) }
-                Spacer(Modifier.width(8.dp))
-                ViewerButton("Open with another app", "Open") { openMedia(context, uri, mime) }
+                Spacer(Modifier.width(6.dp))
+                ViewerButton("Share", "Share") { shareMedia(context, item.uri, item.mime, item.link) }
+                Spacer(Modifier.width(6.dp))
+                ViewerButton("Open with another app", "Open") { openMedia(context, item.uri, item.mime) }
             }
+            if (items.size > 1) {
+                // ‹ › work on every page, videos included, where the player takes the swipe.
+                if (pager.currentPage > 0) ViewerButton("Previous", "‹", Modifier.align(Alignment.CenterStart).padding(start = 8.dp)) {
+                    scope.launch { pager.animateScrollToPage(pager.currentPage - 1) }
+                }
+                if (pager.currentPage < items.size - 1) ViewerButton("Next", "›", Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+                    scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+                }
+                Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        items.indices.forEach { index ->
+                            Box(Modifier.size(6.dp).background(Color.White.copy(alpha = if (index == pager.currentPage) 1f else .3f), CircleShape))
+                        }
+                    }
+                    Text("${pager.currentPage + 1} of ${items.size}", Modifier.padding(top = 6.dp), color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
+                }
+            }
+            if (info) MediaInfoSheet(item, chat, pager.currentPage, items.size, Modifier.align(Alignment.BottomCenter)) { info = false }
         }
     }
 }
 
 @Composable
-private fun ViewerButton(label: String, text: String, click: () -> Unit) {
-    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .16f)).clickable(onClickLabel = label, onClick = click)
-        .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+private fun ViewerPage(item: ViewerItem, current: Boolean, zoomed: (Boolean) -> Unit, dismiss: () -> Unit,
+                       drag: (Float) -> Unit, release: () -> Unit) {
+    val context = LocalContext.current
+    val video = item.mime.startsWith("video/")
+    if (video) {
+        if (current) AndroidView(factory = { viewContext ->
+            VideoView(viewContext).apply {
+                setVideoURI(item.uri)
+                setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                setOnPreparedListener { it.isLooping = false; start() }
+            }
+        }, modifier = Modifier.fillMaxSize())
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val frame by produceState<ImageBitmap?>(null, item.uri) { value = withContext(Dispatchers.IO) { MediaThumbs.load(context, item.uri, item.mime, 900) } }
+            frame?.let { Image(it, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        }
+        return
+    }
+    val media by produceState<DecodedMedia?>(null, item.uri) {
+        value = withContext(Dispatchers.IO) { MediaDecoding.decode(context, item.uri, 2600) }
+    }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(current) { if (!current) { scale = 1f; offset = Offset.Zero } }
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        translationX = offset.x
+        translationY = offset.y
+    }.pointerInput(Unit) {
+        detectTapGestures(onDoubleTap = { point ->
+            if (scale > 1.05f) { scale = 1f; offset = Offset.Zero; zoomed(false) }
+            else { scale = 2.5f; offset = (Offset(size.width / 2f, size.height / 2f) - point) * 1.5f; zoomed(true) }
+        }, onTap = { if (scale <= 1.05f) dismiss() })
+    }.pointerInput(Unit) {
+        // Two fingers or zoomed in: zoom and pan. One finger, not zoomed: up and down drag (close or Info),
+        // while sideways is left to the pager.
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            var vertical = false
+            var total = Offset.Zero
+            do {
+                val event = awaitPointerEvent()
+                val pressed = event.changes.count { it.pressed }
+                if (pressed >= 2 || scale > 1.01f) {
+                    val next = (scale * event.calculateZoom()).coerceIn(1f, 6f)
+                    scale = next
+                    offset = if (next <= 1.01f) Offset.Zero else offset + event.calculatePan()
+                    zoomed(next > 1.01f)
+                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                } else if (pressed == 1) {
+                    val pan = event.calculatePan()
+                    total += pan
+                    if (!vertical && kotlin.math.abs(total.y) > viewConfiguration.touchSlop && kotlin.math.abs(total.y) > kotlin.math.abs(total.x) * 1.2f) vertical = true
+                    if (vertical) { drag(pan.y); event.changes.forEach { it.consume() } }
+                }
+            } while (event.changes.any { it.pressed })
+            if (vertical) release()
+        }
+    }, contentAlignment = Alignment.Center) {
+        val decoded = media
+        if (decoded != null) MediaPicture(decoded, Modifier.fillMaxSize(), crop = false, description = item.title)
+        else Text("Loading…", color = Color.White.copy(alpha = .7f))
+    }
+}
+
+/** Info: what the item is (file, type, size, dimensions, length, when taken) and how its message went. */
+@Composable
+private fun MediaInfoSheet(item: ViewerItem, chat: ChatInfo?, index: Int, count: Int, modifier: Modifier, close: () -> Unit) {
+    val context = LocalContext.current
+    val facts by produceState<List<Pair<String, String>>>(emptyList(), item.uri) {
+        value = withContext(Dispatchers.IO) { MediaThumbs.facts(context, item.uri, item.mime, item.title) }
+    }
+    val video = item.mime.startsWith("video/")
+    val rows = buildList {
+        val line = item.line
+        if (line != null) addAll(messageInfoRows(context, line, chat, brief = true)) else add("Status" to "Not sent yet")
+        if (count > 1) add("In a set" to "${index + 1} of $count")
+        addAll(facts)
+    }
+    Column(modifier.fillMaxWidth().fillMaxHeight(.66f).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+        .background(Color(0xFF1B201E)).pointerInput(Unit) {
+            detectVerticalDragGestures { change, amount -> if (amount > 18f) { change.consume(); close() } }
+        }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).background(Color.White.copy(alpha = .3f), RoundedCornerShape(2.dp)))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (video) "Video details" else "Photo details", Modifier.weight(1f), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            ViewerButton("Hide details", "Done") { close() }
+        }
+        DetailRows(rows, Color.White, Color.White.copy(alpha = .62f))
+    }
+}
+
+/** Label and value rows, as in Info and Message details. */
+@Composable
+internal fun DetailRows(rows: List<Pair<String, String>>, ink: Color, muted: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.filter { it.second.isNotEmpty() }.forEach { (label, value) ->
+            Row {
+                Text(label, Modifier.width(112.dp), color = muted, fontSize = 14.sp)
+                Text(value, Modifier.weight(1f), color = ink, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+/** Thumbnails and file facts for photos and videos, read on a background thread. */
+internal object MediaThumbs {
+    fun load(context: Context, uri: Uri, mime: String, longest: Int): ImageBitmap? = if (mime.startsWith("video/")) runCatching {
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            val frame = retriever.getFrameAtTime(0) ?: return@runCatching null
+            val scale = (longest.toFloat() / maxOf(frame.width, frame.height)).coerceAtMost(1f)
+            android.graphics.Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1),
+                (frame.height * scale).toInt().coerceAtLeast(1), true).asImageBitmap()
+        } finally { retriever.release() }
+    }.getOrNull() else MediaDecoding.decode(context, uri, longest)?.let { it.still ?: (it.animated as? BitmapDrawable)?.bitmap?.asImageBitmap()
+        ?: it.animated?.let { drawable -> android.graphics.Bitmap.createBitmap(it.width, it.height, android.graphics.Bitmap.Config.ARGB_8888)
+            .also { bitmap -> drawable.setBounds(0, 0, it.width, it.height); drawable.draw(android.graphics.Canvas(bitmap)) }.asImageBitmap() } }
+
+    fun facts(context: Context, uri: Uri, mime: String, title: String): List<Pair<String, String>> {
+        val resolver = context.contentResolver
+        var name = ""
+        var size = -1L
+        if (uri.scheme == "file") uri.path?.let { File(it) }?.let { name = it.name; size = it.length() }
+        else runCatching {
+            resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) { name = it.getString(0).orEmpty(); size = if (it.isNull(1)) -1 else it.getLong(1) }
+            }
+        }
+        if (size < 0) size = runCatching { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1
+        val video = mime.startsWith("video/")
+        var width = 0
+        var height = 0
+        var length = ""
+        var taken = ""
+        if (video) runCatching {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                fun read(key: Int) = retriever.extractMetadata(key)
+                width = read(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                height = read(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                val rotation = read(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                if (rotation == 90 || rotation == 270) { val w = width; width = height; height = w }
+                length = read(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let(::clockLength).orEmpty()
+                taken = read(android.media.MediaMetadataRetriever.METADATA_KEY_DATE)?.let(::videoDate).orEmpty()
+            } finally { retriever.release() }
+        } else {
+            runCatching {
+                resolver.openInputStream(uri)?.use {
+                    val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeStream(it, null, options)
+                    width = options.outWidth; height = options.outHeight
+                }
+            }
+            runCatching {
+                resolver.openInputStream(uri)?.use {
+                    val exif = android.media.ExifInterface(it)
+                    val turned = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) in 5..8
+                    if (turned) { val w = width; width = height; height = w }
+                    taken = (exif.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL)
+                        ?: exif.getAttribute(android.media.ExifInterface.TAG_DATETIME))?.let(::exifDate).orEmpty()
+                }
+            }
+        }
+        val type = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.uppercase()
+            ?.let { "$it ${if (video) "video" else "picture"}" } ?: mime
+        return listOf("File" to name.ifEmpty { title }, "Type" to type,
+            "Size" to if (size >= 0) android.text.format.Formatter.formatShortFileSize(context, size) else "",
+            "Dimensions" to if (width > 0 && height > 0) "$width × $height" else "", "Length" to length, "Taken" to taken)
+    }
+
+    private fun clockLength(millis: Long): String {
+        val seconds = millis / 1000
+        return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)
+    }
+
+    private fun show(date: java.util.Date) = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(date)
+
+    private fun exifDate(value: String): String = runCatching {
+        show(java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.US).parse(value)!!)
+    }.getOrDefault("")
+
+    private fun videoDate(value: String): String = runCatching {
+        val parsed = java.text.SimpleDateFormat("yyyyMMdd'T'HHmmss.SSS'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(value)!!
+        if (parsed.time < 86_400_000L * 365) "" else show(parsed)  // 1904 and 1970 mean "not recorded".
+    }.getOrDefault("")
+}
+
+@Composable
+private fun ViewerButton(label: String, text: String, modifier: Modifier = Modifier, click: () -> Unit) {
+    Box(modifier.clip(CircleShape).background(Color.White.copy(alpha = .16f)).clickable(onClickLabel = label, onClick = click)
+        .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

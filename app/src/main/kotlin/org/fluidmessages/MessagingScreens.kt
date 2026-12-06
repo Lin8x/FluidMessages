@@ -145,6 +145,8 @@ internal data class ChatLine @JvmOverloads constructor(
     val expires: Long = 0L,
     /** A channel or room message that names you: shows a small "@ Mentions you" mark (IRC, Matrix). */
     val mention: Boolean = false,
+    /** When it was sent or received (epoch millis), or 0 for sample lines: photos in the same minute show as one set. */
+    val at: Long = 0L,
 ) {
     /** Photo or other attachment, as one value for forwarding and previews. */
     val media: Attachment? get() = attachment ?: photo?.let(Attachment::photo)
@@ -737,6 +739,13 @@ internal class ConversationScreen @JvmOverloads constructor(
                     !it.line.outgoing, it.line.event || it.line.media != null) }, nickServChat).associateBy { it.first }
             }
             val nickServFolded = remember(nickServCards) { nickServCards.values.flatMap { (it.first + 1)..it.last }.toSet() }
+            // Photos and videos from the same person in the same minute show as one set (MediaSets.kt), unless opened one by one.
+            val openedSets = remember { mutableStateListOf<String>() }
+            val mediaSets = remember(messages, openedSets.toList()) {
+                mediaSets(messages.map { it.line }).filterKeys { messages[it].line.id !in openedSets }
+            }
+            val inSet = remember(mediaSets) { mediaSets.values.flatMap { it.drop(1) }.toSet() }
+            val chatInfo = remember(name, active) { ChatInfo(name, active) }
             val currentSubmit by rememberUpdatedState<(String) -> Boolean>({ text -> submit(text) })
             val previewsOn = remember { GifSettings.linkPreviews(prefs) }
             val picturesOn = remember { GifSettings.autoPictures(prefs) }
@@ -882,9 +891,10 @@ internal class ConversationScreen @JvmOverloads constructor(
                         ircIntro?.let { words -> item(key = "irc-intro") { IrcIntroNote(words, palette, ircIntroSeen) { ircIntro = null } } }
                         itemsIndexed(messages, key = { _, message -> message.line.id }) { index, display ->
                             val line = display.line
-                            if (index in nickServFolded) return@itemsIndexed
+                            if (index in nickServFolded || index in inSet) return@itemsIndexed
+                            val set = mediaSets[index]
                             val previous = messages.getOrNull(index - 1)?.line
-                            val next = messages.getOrNull(index + 1)?.line
+                            val next = messages.getOrNull((set?.last() ?: index) + 1)?.line
                             val beginsDay = line.day.isNotEmpty() && line.day != previous?.day
                             if (beginsDay) {
                                 Box(Modifier.fillMaxWidth().padding(top = if (index == 0) 4.dp else 16.dp, bottom = 12.dp),
@@ -948,7 +958,10 @@ internal class ConversationScreen @JvmOverloads constructor(
                                     28, member?.photoRes ?: 0, member?.photo)
                             }
                             Box(Modifier.weight(1f)) {
-                            MessageBubble(line, palette, if (line.outgoing) lineColor else receiveColor, grouped, continues, animatedId == line.id,
+                            CompositionLocalProvider(LocalChatInfo provides chatInfo, LocalMessageLine provides line) {
+                            if (set != null) MediaSetBubble(set.map { messages[it].line }, set.flatMap { messages[it].reactions }, palette,
+                                if (line.outgoing) lineColor else receiveColor) { openedSets.add(line.id) }
+                            else MessageBubble(line, palette, if (line.outgoing) lineColor else receiveColor, grouped, continues, animatedId == line.id,
                                 exactTimes, display.reactions, quoted, forwarded, rich, display.earlier, index >= messages.size - 3,
                                 if (line.outgoing && line.attachment == null && blocked.isEmpty() && !line.status.startsWith("Sending") &&
                                     !line.status.startsWith("Couldn’t")) { updated: String -> submit(editText(line.text, updated)); Unit } else null,
@@ -982,6 +995,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                     remove.accept(line)
                                     composerFocus.requestFocus()
                                 } }, markUnread?.takeIf { !line.outgoing }?.let { act -> { act.accept(line) } })
+                            }
                             }
                             }
                         }
@@ -1500,9 +1514,9 @@ private fun MessageBubble(
                                     Text(line.text, Modifier.heightIn(max = 290.dp).verticalScroll(rememberScrollState()))
                                 }
                             } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(listOf(if (line.outgoing) "Outgoing" else "Incoming", line.day, line.time, line.status)
-                                        .filter(String::isNotEmpty).joinToString(" · "))
+                                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    DetailRows(messageInfoRows(context, line, LocalChatInfo.current), palette.ink, palette.muted)
                                     if (earlier.isNotEmpty()) {
                                         Text("Earlier versions", fontWeight = FontWeight.SemiBold)
                                         for (version in earlier) Text(stripEffect(version), fontSize = 14.sp)

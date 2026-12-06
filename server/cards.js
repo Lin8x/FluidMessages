@@ -122,7 +122,7 @@ function openViewer(src, alt, name) {
   requestAnimationFrame(() => { overlay.classList.add('open'); save.focus(); });
 }
 
-function pictureElement(path, alt, sticker, name) {
+function pictureElement(path, alt, sticker, name, message) {
   const holder = element('span', '', 'media' + (sticker ? ' sticker' : ''));
   const frame = element('button', '', sticker ? 'picture sticker' : 'picture');
   frame.type = 'button';
@@ -136,7 +136,8 @@ function pictureElement(path, alt, sticker, name) {
   authorizedBlob(path).then((src) => {
     if (!src) { holder.replaceWith(element('span', (alt || 'Picture') + ' unavailable', 'muted')); return; }
     picture.src = src;
-    frame.addEventListener('click', () => openViewer(src, alt, saveAs));
+    // A photo in a message opens the viewer with Info (media.js); linked GIFs and stickers open the plain one.
+    frame.addEventListener('click', () => (message && !sticker && typeof openSetViewer === 'function' ? openSetViewer([message], 0) : openViewer(src, alt, saveAs)));
     holder.append(downloadButton(src, saveAs, 'Download ' + (alt || 'picture').toLowerCase()));
   });
   return holder;
@@ -158,6 +159,13 @@ function attachmentVideo(message, bubble) {
       const src = blobUrl(new Blob([blob], {type: file.mime}));
       video.src = src;
       holder.append(downloadButton(src, file.name, 'Download video'));
+      // Info: the video's details and how it was sent, in the viewer (media.js).
+      if (typeof openSetViewer === 'function') {
+        const details = Object.assign(element('button', 'ⓘ', 'media-info'), {type: 'button', title: 'Video details'});
+        details.setAttribute('aria-label', 'Video details');
+        details.addEventListener('click', (event) => { event.stopPropagation(); openSetViewer([message], 0); });
+        holder.append(details);
+      }
     }).catch(() => holder.replaceWith(element('span', 'Video unavailable', 'muted')));
   return true;
 }
@@ -833,7 +841,7 @@ function attachmentPicture(message, bubble) {
   const sticker = (file.name || '').startsWith('sticker');
   // With GIFs and stickers off, those show as a file to download instead.
   if (!prefs.gifs && (sticker || /gif/i.test(file.mime))) return false;
-  bubble.prepend(pictureElement('/api/protocols/file?id=' + encodeURIComponent(message.id), sticker ? 'Sticker' : /gif/i.test(file.mime) ? 'GIF' : 'Photo', sticker, file.name));
+  bubble.prepend(pictureElement('/api/protocols/file?id=' + encodeURIComponent(message.id), sticker ? 'Sticker' : /gif/i.test(file.mime) ? 'GIF' : 'Photo', sticker, file.name, message));
   if (sticker) bubble.classList.add('sticker-bubble');
   return true;
 }

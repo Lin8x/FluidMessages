@@ -10,7 +10,7 @@
 <header class="top">
   <div>
     <h1>Send several photos at once</h1>
-    <p>Clickable mockup for FluidMessages. Pick up to 30 photos or videos, review them in a tray, then send. People, chats and pictures are made up.</p>
+    <p>Clickable mockup for FluidMessages. Pick up to 30 photos or videos, send them, and see them as one set in the chat. People, chats and pictures are made up.</p>
   </div>
   <div class="switch" role="tablist" aria-label="Which app">
     <button id="as-phone" role="tab" aria-selected="true">Phone</button>
@@ -58,24 +58,48 @@
       <div class="snack" id="snack" hidden></div>
     </div>
 
+    <div class="menu" id="menu" hidden role="menu">
+      <button data-do="reply" role="menuitem">Reply</button>
+      <button data-do="forward" role="menuitem">Forward</button>
+      <button data-do="details" role="menuitem">Message details</button>
+    </div>
+
     <div class="viewer" id="viewer" hidden>
-      <div class="viewer-bar"><button class="icon" id="viewer-close" aria-label="Close">✕</button><span id="viewer-count"></span><button class="link light" id="viewer-edit">Edit</button></div>
+      <div class="viewer-bar"><button class="icon" id="viewer-close" aria-label="Close">✕</button><span id="viewer-count"></span>
+        <span class="viewer-actions"><button class="pill" id="viewer-edit">Edit</button><button class="pill" id="viewer-info" aria-label="Details">ⓘ Info</button></span></div>
       <div class="viewer-img" id="viewer-img"></div>
+      <button class="nav prev" id="viewer-prev" aria-label="Previous">‹</button>
+      <button class="nav next" id="viewer-next" aria-label="Next">›</button>
+      <div class="viewer-foot"><div class="dots-row" id="viewer-dots"></div><div class="hint" id="swipe-hint"></div></div>
+      <div class="info" id="info" hidden>
+        <div class="grip"></div>
+        <button class="icon info-close" id="info-close" aria-label="Hide details">⌄</button>
+        <div id="info-body"></div>
+      </div>
+    </div>
+
+    <div class="details" id="details" hidden>
+      <div class="picker-bar"><button class="icon" id="details-close" aria-label="Back">‹</button><strong>Message details</strong></div>
+      <div class="details-body" id="details-body"></div>
     </div>
   </section>
 
   <aside class="notes">
     <h2>What this changes</h2>
     <ol class="steps">
-      <li><b>Pick many.</b> Tap <b>+</b>, then <b>Gallery</b>. The phone's photo picker lets you tick up to <b>30</b>. Numbers show the order they'll send in. On the web, the file picker and drag and drop take several files too.</li>
-      <li><b>Review in a tray.</b> Above the message box: scroll, tap one to see it larger or edit it, <b>✕</b> to drop it, <b>+</b> to add more up to 30.</li>
-      <li><b>Send.</b> Your text goes with the first photo. Each photo is its own message, sent in order. Texts (MMS) send them one by one to stay under carrier size limits. The web app shows "Sending 2 of 5"; on the phone each message shows its own status.</li>
-      <li><b>In the chat,</b> each photo shows as its own photo message, the same as photos do today.</li>
+      <li><b>Pick many.</b> Tap <b>+</b>, then <b>Gallery</b>. Tick up to <b>30</b> photos and videos; numbers show the order. On the web, the file picker, paste, and drag and drop take several too.</li>
+      <li><b>Review in the row</b> above the message box: tap one to see it, <b>✕</b> to drop it, <b>+</b> to add more.</li>
+      <li><b>Send.</b> Your text goes with the first. Each still sends as its own message, in order (texts stay under carrier size limits), with "Sending 2 of 5…" under the set.</li>
+      <li><b>One set in the chat.</b> Photos and videos from the same person in the same minute show together: two side by side, three as one big and two small, four or more as a grid with <b>+N</b> on the last tile. This works for what you receive too.</li>
+      <li><b>Flip through.</b> Tap any tile to open the set there, then swipe or use ‹ ›. Videos show ▶ and their length.</li>
+      <li><b>Info.</b> Swipe up on a photo or video, or tap <b>ⓘ Info</b>: status, when it was sent, what it was sent with, file name, type, size, dimensions, length, and when it was taken.</li>
+      <li><b>Message details.</b> Press and hold a message or set (right-click on the web) → <b>Message details</b>: direction, time, what it was sent with, status, whether it's encrypted, and for a set, each item's status.</li>
     </ol>
     <h3>Why 30</h3>
     <p>It matches what people already know: 30 at a time in WhatsApp for years, and Signal allows 32. Android's photo picker allows up to 100, so 30 fits. Bigger batches on texts mostly take a long time and use a lot of data.</p>
     <div class="try">
-      <button id="fill">Add 5 sample photos</button>
+      <button id="fill">Add 6 sample items</button>
+      <button id="later" class="quiet">Wait a minute</button>
       <button id="reset" class="quiet">Start over</button>
     </div>
     <p class="small">Mockup only: nothing is sent. The real screens are Compose on Android and server/ on the web.</p>

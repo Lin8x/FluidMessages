@@ -1,5 +1,5 @@
 {
-  "title": "Send several photos at once",
+  "title": "Send several photos and videos as one set, with info and message details",
   "artifact": "https://claude.ai/artifact/ALHS1cfgwxPR2xn5gw9a81",
   "approved": "2026-12-06",
   "version": "0.60.0",
@@ -8,6 +8,10 @@
     "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt",
     "app/src/main/kotlin/org/fluidmessages/AttachmentUi.kt",
     "server/media.js",
-    "server/cards.js"
+    "server/cards.js",
+    "app/src/main/kotlin/org/fluidmessages/MediaSets.kt",
+    "app/src/main/kotlin/org/fluidmessages/MediaViewer.kt",
+    "server/app.js",
+    "server/chats.js"
   ]
 }

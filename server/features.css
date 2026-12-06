@@ -728,3 +728,42 @@ button.mute-mark:hover { background: color-mix(in srgb, var(--action, var(--acce
 .recovery-codes { margin: 0; padding: .7rem .9rem .7rem 2.4rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .3rem 1rem;
   border: 1px solid var(--line); border-radius: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .95rem; }
 .two-step-offer { display: grid; gap: 1rem; }
+
+/* Photo and video sets (media.js): one bubble, like the phone's */
+.bubble.set-bubble { padding: 3px; max-width: min(320px, 78vw); width: min(320px, 78vw); }
+.set-bubble > :not(.media-set) { padding: .35rem .6rem .4rem; }
+.media-set { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+.set-tile { position: relative; padding: 0; border: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: rgb(128 128 128 / 20%); cursor: zoom-in; min-height: 0; }
+.media-set.n2 .set-tile { aspect-ratio: 4 / 5; }
+.media-set.n3 .set-tile:first-child { grid-column: 1 / -1; aspect-ratio: 17 / 10; }
+.set-tile img, .set-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.set-tile.wait img, .set-tile.wait video { opacity: .55; }
+.set-tile.wait::before { content: ""; position: absolute; inset-inline-end: 7px; bottom: 7px; z-index: 2; width: 14px; height: 14px; border: 2px solid #fff; border-inline-end-color: transparent; border-radius: 50%; animation: set-spin .8s linear infinite; }
+.set-tile.more::after { content: attr(data-more); position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: rgb(0 0 0 / 50%); color: #fff; font-size: 1.5rem; font-weight: 600; }
+.set-play { position: absolute; inset-inline-start: 50%; top: 50%; z-index: 1; translate: -50% -50%; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgb(0 0 0 / 55%); color: #fff; font-size: .8rem; padding-inline-start: 2px; }
+.set-length { position: absolute; inset-inline-start: 6px; bottom: 6px; z-index: 1; padding: 0 5px; border-radius: 5px; background: rgb(0 0 0 / 50%); color: #fff; font-size: .72rem; }
+@keyframes set-spin { to { rotate: 1turn; } }
+.media-info { position: absolute; top: 8px; inset-inline-end: 48px; display: grid; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 55%); color: #fff; font-size: 1rem; }
+.set-items { margin: .25rem 0 0; padding-inline-start: 1.4rem; display: grid; gap: .3rem; }
+
+/* The set viewer: flip, Info panel */
+.set-viewer .set-stage { display: grid; place-items: center; width: 100vw; height: 100vh; touch-action: pan-y pinch-zoom; }
+.set-viewer .set-stage img, .set-viewer .set-stage video { max-width: 92vw; max-height: 86vh; object-fit: contain; transform: none; opacity: 1; cursor: default; }
+.set-viewer .muted { color: rgb(255 255 255 / 70%); }
+.set-nav { position: fixed; top: 50%; translate: 0 -50%; width: 46px; height: 64px; border: 0; border-radius: 12px; background: rgb(255 255 255 / 16%); color: #fff; font-size: 2rem; line-height: 1; }
+.set-nav:hover { background: rgb(255 255 255 / 28%); }
+.set-nav.prev { inset-inline-start: 12px; }
+.set-nav.next { inset-inline-end: 12px; }
+.set-nav[hidden] { display: none; }
+.set-foot { position: fixed; bottom: 14px; inset-inline: 0; text-align: center; color: rgb(255 255 255 / 80%); font-size: .85rem; pointer-events: none; }
+.set-info { position: fixed; inset-inline: 0; bottom: 0; max-height: 62vh; overflow-y: auto; margin-inline: auto; width: min(560px, 100vw); padding: 1rem 1.25rem 1.5rem; border-radius: 20px 20px 0 0; background: #1b201e; color: #e8ecea; box-shadow: 0 -10px 30px rgb(0 0 0 / 50%); }
+.set-info[hidden] { display: none; }
+.set-info h3 { margin: 0 0 .6rem; font-size: 1.05rem; }
+.set-info .details-list dt { color: rgb(232 236 234 / 65%); }
+@media (prefers-reduced-motion: reduce) { .set-tile.wait::before { animation: none; } }
+.media-info { opacity: 0; transition: opacity .15s; }
+.media:hover .media-info, .media:focus-within .media-info { opacity: 1; }
+@media (hover: none) { .media-info { opacity: .9; } }
+.batch-tile video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.batch-tile > button:first-child { position: relative; }
+.batch-tile .set-play { width: 26px; height: 26px; font-size: .65rem; }

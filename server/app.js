@@ -452,7 +452,10 @@ function messageActions(message, row) {
   }
   // A message that couldn't send: Try again, Edit and resend, and Delete, as under its red Not delivered line.
   if (failedMessage(message)) for (const [label, run] of failedChoices(message)) action(label, run);
-  if (message.attachment) action('Download', () => download(message).catch(showError));
+  // A set of photos and videos (media.js) downloads every one of them.
+  const set = typeof messageSets !== 'undefined' ? messageSets.get(message.id) : null;
+  if (set) action('Download all ' + set.length, async () => { for (const one of set) await download(one).catch(showError); });
+  else if (message.attachment) action('Download', () => download(message).catch(showError));
   if (message.body && !message.attachment) action('Copy text', () => navigator.clipboard?.writeText(typeof plainPreview === 'function' ? plainPreview(message.body) : message.body));
   // Custom emoji, message details, share, select text, and delete for me (chats.js).
   if (typeof moreMessageActions === 'function') moreMessageActions(message, row, {action, quick, more, sendable});
@@ -797,9 +800,12 @@ function showMessages(preserve = false) {
   const sender = (message) => message && !message.event && !notice(message) ? (message.type !== 1 ? 'me' : 'from:' + (message.author || '')) : null;
   // NickServ's identify notices fold into one card each in IRC chats (chat-commands.js).
   const nickServ = typeof nickServCards === 'function' ? nickServCards(history) : null;
+  // Photos and videos from the same person in the same minute show as one set (media.js).
+  const sets = typeof findMediaSets === 'function' ? findMediaSets(history, sender) : {starts: new Map(), hidden: new Set()};
   for (const message of history) {
     position++;
-    if (nickServ?.hidden.has(position)) continue;
+    if (nickServ?.hidden.has(position) || sets.hidden.has(position)) continue;
+    const set = sets.starts.get(position);
     const messageDay = day(timeOf(message));
     if (messageDay !== lastDay) conversation.append(element('p', messageDay, 'day'));
     lastDay = messageDay;
@@ -821,7 +827,7 @@ function showMessages(preserve = false) {
     }
     const protocolClass = ' p-' + (message.protocol || 'sms');
     const row = element('div', '', (outgoing ? 'message out' + (automatedThread(active) ? ' automated' : '') : 'message') + protocolClass);
-    const before = history[position - 1], after = history[position + 1];
+    const before = history[position - 1], after = history[position + (set ? set.length : 1)];
     const sameDay = (other) => other && day(timeOf(other)) === messageDay;
     if (sameDay(before) && sender(before) === sender(message)) row.classList.add('joins-prev');
     if (sameDay(after) && sender(after) === sender(message)) row.classList.add('joins-next');
@@ -852,7 +858,10 @@ function showMessages(preserve = false) {
       const recent = position >= history.length - 3;
       setTimeout(() => messageEffect(message, bubble, recent));
     }
-    if (message.attachment) {
+    if (set) {
+      if (!mediaWords(message)) bubble.textContent = '';
+      mediaSetGrid(set, bubble);
+    } else if (message.attachment) {
       if (message.body === message.attachment.name || /^(Photo|sticker\.\w+)$/.test(message.body || '')) bubble.textContent = '';
       // Pictures show inline and open full screen; other files download.
       if (!(typeof attachmentPicture === 'function' && (attachmentPicture(message, bubble) || attachmentVideo(message, bubble)
@@ -871,13 +880,15 @@ function showMessages(preserve = false) {
     const line = element('div', '', 'bubble-line');
     line.append(wrap, messageActions(message, row));
     row.append(line);
-    if (message.reactions.size) {
-      const chips = element('span', [...message.reactions.values()].join(' '), 'reaction');
-      chips.setAttribute('aria-label', 'Reactions: ' + [...message.reactions.values()].join(' '));
+    const reacted = (set || [message]).flatMap((one) => [...one.reactions.values()]);
+    if (reacted.length) {
+      const chips = element('span', reacted.join(' '), 'reaction');
+      chips.setAttribute('aria-label', 'Reactions: ' + reacted.join(' '));
       row.append(chips);
     }
     const failed = failedMessage(message);
-    const status = failed ? '' : [4, 6].includes(message.type) ? ' · Sending…' : message.status ? ' · ' + message.status : '';
+    const status = set ? ' · ' + (outgoing ? setStatus(set) + ' · ' : '') + set.length + ' items'
+      : failed ? '' : [4, 6].includes(message.type) ? ' · Sending…' : message.status ? ' · ' + message.status : '';
     if (failed) row.classList.add('failed');
     const meta = element('div', '', 'message-meta');
     if (message.earlier?.length) meta.append(element('small', 'Edited', 'message-time'));

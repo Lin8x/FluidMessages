@@ -144,7 +144,7 @@ internal fun DraftBatch(items: List<Attachment>, ink: Color, muted: Color, tint:
                 }
             }
         }
-        Text("Your text goes with photo 1. Each photo sends as its own message, in this order.", color = muted, fontSize = 13.sp)
+        Text("Your text goes with the first one. They arrive as one set, in this order.", color = muted, fontSize = 13.sp)
     }
 }
 

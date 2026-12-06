@@ -1092,6 +1092,10 @@ function moreMessageActions(message, row, {action, quick, more, sendable}) {
     if (navigator.share) action('Share', () => navigator.share({text: message.body}).catch(() => {}));
   }
   action('Message details', () => messageDetails(message));
+  // A set of photos and videos (media.js): show each as its own message again, for Reply, React, and Delete.
+  if (typeof messageSets !== 'undefined' && messageSets.has(message.id)) {
+    action('Show one by one', () => { for (const one of messageSets.get(message.id)) openedSets.add(one.id); showMessages(true); });
+  }
   if (message.type === 1 && active) action('Mark unread from here', () => markUnreadFrom(active, message));
   const removable = sampleOn || (internet(message.protocol) && /^[A-Za-z0-9_-]{1,120}$/.test(message.id || ''));
   if (removable && typeof confirmButton === 'function') {
@@ -1117,18 +1121,28 @@ async function deleteForMe(message) {
 function messageDetails(message) {
   const sheet = dialog('Message details');
   const box = element('section', '', 'settings-section');
-  const list = element('dl', '', 'details-list');
+  // Time, status, and how it went (media.js); a set adds each photo or video with its own status.
+  const set = typeof messageSets !== 'undefined' ? messageSets.get(message.id) : null;
+  const rows = messageInfoRows(message, false);
+  if (set) {
+    rows.splice(1, 1, ['Status', setStatus(set)]);
+    rows.push(['Items', set.length + ' in this set']);
+  }
+  const list = detailRows(rows);
   const add = (term, value) => { if (value) list.append(element('dt', term), element('dd', value)); };
-  const time = new Date(message.date);
-  add('Direction', message.type === 1 ? 'Incoming' : 'Outgoing');
-  add('From', message.type === 1 ? message.author || threadTitle(active) : 'You');
-  add('When', time.toLocaleDateString([], {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'}) + ' · ' + time.toLocaleTimeString());
-  if (message.sentAt > 0 && message.sentAt !== message.date) add('Sent by their phone', new Date(message.sentAt).toLocaleString());
-  add('Sent with', labels[message.protocol || 'sms'] || 'SMS');
-  add('Status', message.status || ([4, 6].includes(message.type) ? 'Sending' : message.type === 5 ? 'Not delivered' : ''));
-  if (message.attachment) add('File', message.attachment.name + ' · ' + Math.max(1, Math.round((message.attachment.size || 0) / 1024)) + ' KB');
+  if (message.attachment && !set) add('File', message.attachment.name + ' · ' + Math.max(1, Math.round((message.attachment.size || 0) / 1024)) + ' KB');
   if (message.reactions?.size) add('Reactions', [...message.reactions].map(([who, emoji]) => emoji + ' ' + (who === 'me' ? 'you' : who.replace(/^from:/, '') || 'them')).join(', '));
   box.append(list);
+  if (set) {
+    box.append(element('h3', 'Each item'));
+    const items = element('ol', '', 'set-items');
+    for (const one of set) {
+      const video = /^video\//.test(one.attachment.mime || '');
+      items.append(element('li', (video ? 'Video' : 'Photo') + ' · ' + Math.max(1, Math.round((one.attachment.size || 0) / 1024)) + ' KB · '
+        + statusWords(one) + ' · ' + clock(one.date)));
+    }
+    box.append(items);
+  }
   if (message.earlier?.length) {
     box.append(element('h3', 'Earlier versions'));
     for (const version of message.earlier) box.append(element('p', typeof plainPreview === 'function' ? plainPreview(version) : version, 'earlier-version'));

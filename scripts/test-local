@@ -7406,14 +7406,33 @@ def multi_photo_test():
     cards = (ROOT / "server/cards.js").read_text()
     check("const PHOTO_BATCH_MAX = 30;" in media and "function stageAttachments(" in media and "async function sendBatch()" in media,
           "The web photo row is missing")
-    check("if (photos.length === 1 && !stagedBatch) { stageAttachment(photos[0]); return others; }" in media,
-          "One photo on the web should use the single preview")
+    check("if (photos.length === 1 && !stagedBatch) { if (isVideo(photos[0])) others.unshift(photos[0]); else stageAttachment(photos[0]); return others; }" in media,
+          "One photo on the web should use the single preview, and one video should send as before")
+    # Sets: the same person, the same way, the same minute → one bubble, a viewer that flips with Info, fuller details.
+    sets = (kotlin / "MediaSets.kt").read_text()
+    viewer = (kotlin / "MediaViewer.kt").read_text()
+    check("internal fun mediaSets(" in sets and "fun MediaSetBubble(" in sets and "!next.sameMinute(first)" in sets
+          and "MediaSetBubble(set.map { messages[it].line }" in screens and "index in inSet" in screens,
+          "The phone should show photos and videos from the same minute as one set")
+    check("HorizontalPager(" in viewer and "fun MediaInfoSheet(" in viewer and "dismissDrag.value < -140f -> { info = true" in viewer,
+          "The phone's viewer should flip through a set and show Info on a swipe up or the Info button")
+    check("DetailRows(messageInfoRows(context, line, LocalChatInfo.current)" in screens and '"Sent with"' in sets,
+          "The phone's Message details should show time, status, and how it was sent")
+    check("val at: Long = 0L," in screens and 'entry.optBoolean("mention"), date));' in (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text(),
+          "Chat lines should carry their time so photos group by the minute")
+    app = (ROOT / "server/app.js").read_text()
+    chats = (ROOT / "server/chats.js").read_text()
+    check("function findMediaSets(" in media and "function openSetViewer(" in media and "function mediaSetGrid(" in media
+          and "findMediaSets(history, sender)" in app and "mediaSetGrid(set, bubble)" in app,
+          "The web should show photos and videos from the same minute as one set")
+    check("messageInfoRows(message, false)" in chats and "'Show one by one'" in chats and "openSetViewer([message], 0)" in cards,
+          "The web's Message details and Info should show time, status, and how it was sent")
     check("{type: 'file', multiple: true}" in cards and "stageAttachments(files)" in cards, "The web file picker should take several files")
     check(".staged-batch" in (ROOT / "server/features.css").read_text(), "The web photo row isn't styled")
     status = subprocess.run([str(ROOT / "scripts/mockup-status")], capture_output=True, text=True).stdout
     check("multi-photo:" in status and "draft" not in status.split("multi-photo:")[1].splitlines()[0],
           "The multi-photo mockup should be recorded as approved")
-    print("PASS  Several photos at once: up to 30, a numbered row, sent in order on the phone and the web")
+    print("PASS  Several photos and videos at once: up to 30, one set per minute, a viewer with Info, and fuller details")
 
 
 def encryption_test():

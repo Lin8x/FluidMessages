@@ -199,7 +199,8 @@ function stageAttachment(file, name = file.name || 'Photo.jpg') {
   return true;
 }
 
-const STAGE_TYPES = /^image\/(jpeg|png|webp|gif|avif|heic)$/i;
+const STAGE_TYPES = /^(image\/(jpeg|png|webp|gif|avif|heic)|video\/(mp4|webm|quicktime|ogg))$/i;
+const isVideo = (file) => /^video\//i.test(file.type || '');
 
 /**
  * Puts several photos in a row above the message box, or one the usual way (stageAttachment). Joins any already
@@ -209,7 +210,8 @@ function stageAttachments(files) {
   const photos = [...files].filter((file) => STAGE_TYPES.test(file.type || ''));
   const others = [...files].filter((file) => !STAGE_TYPES.test(file.type || ''));
   if (!photos.length) return others;
-  if (photos.length === 1 && !stagedBatch) { stageAttachment(photos[0]); return others; }
+  // One photo alone goes in the usual preview; one video alone sends right away, as before.
+  if (photos.length === 1 && !stagedBatch) { if (isVideo(photos[0])) others.unshift(photos[0]); else stageAttachment(photos[0]); return others; }
   const items = stagedBatch ? stagedBatch.items : [];
   if (staged && !stagedBatch) {
     items.push({file: staged.file, name: staged.name, url: URL.createObjectURL(staged.file)});
@@ -231,19 +233,23 @@ function renderBatch(items) {
   }
   stagedBatch = {items, chip, chat: active};
   if (!items.length) { clearBatch(); return; }
-  chip.setAttribute('aria-label', items.length + ' photos waiting to send');
+  const noun = items.some((item) => isVideo(item.file)) ? ' photos and videos' : ' photos';
+  chip.setAttribute('aria-label', items.length + noun + ' waiting to send');
   const head = element('div', '', 'batch-head');
   const clear = element('button', 'Remove all', 'link-button');
   clear.type = 'button';
   clear.addEventListener('click', () => { clearBatch(); get('body').focus(); });
-  head.append(element('span', items.length + ' photos · ' + (PHOTO_BATCH_MAX - items.length) + ' more allowed'), clear);
+  head.append(element('span', items.length + noun + ' · ' + (PHOTO_BATCH_MAX - items.length) + ' more allowed'), clear);
   const row = element('div', '', 'batch-row');
   items.forEach((item, index) => {
     const tile = element('div', '', 'batch-tile');
     const open = Object.assign(element('button', ''), {type: 'button', title: typeof openPhotoEditor === 'function' ? 'Edit' : item.name});
-    open.setAttribute('aria-label', 'Photo ' + (index + 1) + ' of ' + items.length + (typeof openPhotoEditor === 'function' ? ', edit' : ''));
-    open.append(Object.assign(element('img', ''), {src: item.url, alt: ''}));
-    if (typeof openPhotoEditor === 'function' && !/gif/i.test(item.file.type)) open.addEventListener('click', () => openPhotoEditor(item.file, {done: (blob, name) => {
+    const video = isVideo(item.file);
+    open.setAttribute('aria-label', (video ? 'Video ' : 'Photo ') + (index + 1) + ' of ' + items.length + (typeof openPhotoEditor === 'function' && !video ? ', edit' : ''));
+    open.append(video ? Object.assign(document.createElement('video'), {src: item.url + '#t=0.1', muted: true, preload: 'metadata', playsInline: true})
+      : Object.assign(element('img', ''), {src: item.url, alt: ''}));
+    if (video) open.append(element('span', '▶', 'set-play'));
+    if (typeof openPhotoEditor === 'function' && !/gif/i.test(item.file.type) && !video) open.addEventListener('click', () => openPhotoEditor(item.file, {done: (blob, name) => {
       URL.revokeObjectURL(item.url);
       items[index] = {file: blob, name, url: URL.createObjectURL(blob)};
       renderBatch(items);
@@ -260,7 +266,7 @@ function renderBatch(items) {
     more.addEventListener('click', () => attachFile());
     row.append(more);
   }
-  chip.replaceChildren(head, row, element('small', 'Your text goes with photo 1. Each photo sends as its own message, in this order.', 'batch-note'));
+  chip.replaceChildren(head, row, element('small', 'Your text goes with the first one. They arrive as one set, in this order.', 'batch-note'));
   window.updateVoiceButton?.();
 }
 
@@ -307,7 +313,7 @@ async function sendBatch() {
     while (batch.items.length) {
       const item = batch.items[0];
       say('Sending ' + (total - batch.items.length + 1) + ' of ' + total + '…', true);
-      const [blob, finalName] = /gif/i.test(item.file.type) ? [item.file, item.name] : await preparePhoto(item.file, item.name);
+      const [blob, finalName] = /gif/i.test(item.file.type) || isVideo(item.file) ? [item.file, item.name] : await preparePhoto(item.file, item.name);
       await sendFile(blob, finalName);
       URL.revokeObjectURL(item.url);
       batch.items.shift();
@@ -564,4 +570,285 @@ function mediaSettingsSection() {
   element('p', 'Saved in this browser.', 'muted'));
 
   return [gifs, section, photo];
+}
+
+// Photo and video sets: photos and videos from the same person, sent the same way in the same minute, show together
+// as one set (like the phone's MediaSets.kt). Tap a tile to flip through them; Info shows each one's details.
+
+let messageSets = new Map();   // first message id → the set's messages, as last drawn
+const openedSets = new Set();  // sets shown one by one again (⋯ → Show one by one)
+const SET_PICTURE = /^image\/(png|jpe?g|gif|webp|heic|avif)$/i;
+const SET_VIDEO = /^video\/(mp4|webm|ogg|quicktime)$/i;
+
+function setMedia(message) {
+  const file = message?.attachment;
+  if (!file || message.event || (typeof failedMessage === 'function' && failedMessage(message))) return false;
+  if ((file.name || '').startsWith('sticker')) return false;
+  if (SET_PICTURE.test(file.mime || '')) return typeof prefs === 'undefined' || prefs.gifs || !/gif/i.test(file.mime);
+  return SET_VIDEO.test(file.mime || '');
+}
+
+/** The words a photo or video carries, if any (not just its file name or "Photo"). */
+function mediaWords(message) {
+  const body = message.body || '';
+  return body && body !== message.attachment?.name && !/^(Photo|Video|sticker\.\w+)$/.test(body) ? body : '';
+}
+
+/** Runs of two or more: positions where a set starts (→ its messages) and the positions it folds away. */
+function findMediaSets(history, sender) {
+  const starts = new Map();
+  const hidden = new Set();
+  for (let at = 0; at < history.length;) {
+    const first = history[at];
+    if (!setMedia(first) || openedSets.has(first.id)) { at++; continue; }
+    const minute = Math.floor(timeOf(first) / 60000);
+    let end = at + 1;
+    while (end < history.length) {
+      const next = history[end];
+      if (!setMedia(next) || openedSets.has(next.id) || sender(next) !== sender(first) || (next.protocol || 'sms') !== (first.protocol || 'sms')
+        || Math.floor(timeOf(next) / 60000) !== minute || mediaWords(next)) break;
+      end++;
+    }
+    if (end - at >= 2) {
+      starts.set(at, history.slice(at, end));
+      for (let folded = at + 1; folded < end; folded++) hidden.add(folded);
+    }
+    at = end;
+  }
+  messageSets = new Map([...starts.values()].map((list) => [list[0].id, list]));
+  return {starts, hidden};
+}
+
+function statusWords(message) {
+  if ([4, 6].includes(message.type)) return 'Sending…';
+  if (message.type === 5) return 'Not delivered';
+  return message.status || (message.type === 1 ? 'Received' : 'Sent');
+}
+
+/** "Sending 3 of 6…" while any is on its way, else what they all say. */
+function setStatus(list) {
+  const waiting = list.filter((message) => [4, 6].includes(message.type)).length;
+  if (waiting) return 'Sending ' + (list.length - waiting + 1) + ' of ' + list.length + '…';
+  return [...new Set(list.map(statusWords))].join(' · ');
+}
+
+/** How a message went, in words. */
+function sentWithWords(message) {
+  const protocol = message.protocol || 'sms';
+  if ((protocol === 'sms' || protocol === 'mms') && message.attachment) return 'Picture message (MMS)';
+  if (protocol === 'sms') return 'Text message (SMS)';
+  if (protocol === 'rcs') return 'RCS (preview)';
+  return labels[protocol] || protocol;
+}
+
+/** The rows of Message details and of a photo's Info. */
+function messageInfoRows(message, brief) {
+  const incoming = message.type === 1;
+  const time = new Date(message.date);
+  const rows = [];
+  if (!brief) rows.push(['Direction', incoming ? 'Incoming' : 'Outgoing']);
+  rows.push(['Status', statusWords(message)]);
+  rows.push([incoming ? 'Received' : 'Sent', time.toLocaleDateString([], {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'})
+    + ' · ' + (brief ? clock(message.date) : time.toLocaleTimeString())]);
+  if (message.sentAt > 0 && message.sentAt !== message.date) rows.push(['Sent by their phone', new Date(message.sentAt).toLocaleString()]);
+  rows.push([incoming ? 'Came by' : 'Sent with', sentWithWords(message)]);
+  rows.push([incoming ? 'From' : 'To', incoming ? message.author || threadTitle(active) : threadTitle(active)]);
+  if (['sms', 'mms', 'rcs'].includes(message.protocol || 'sms')) rows.push(['Encrypted', 'No · texts and picture messages aren’t encrypted']);
+  return rows;
+}
+
+function detailRows(rows) {
+  const list = element('dl', '', 'details-list');
+  for (const [term, value] of rows) if (value) list.append(element('dt', term), element('dd', value));
+  return list;
+}
+
+/** A blob: address for a message's photo or video, typed so the browser can play it. */
+function setSource(message) {
+  const path = '/api/protocols/file?id=' + encodeURIComponent(message.id);
+  if (cardBlobs.has(path)) return cardBlobs.get(path);
+  const pending = fetch(path, {headers: REQUEST_HEADERS}).then((response) => (response.ok ? response.blob() : null))
+    .then((blob) => (blob ? blobUrl(new Blob([blob], {type: message.attachment.mime})) : null)).catch(() => null);
+  cardBlobs.set(path, pending);
+  return pending;
+}
+
+const clockLength = (seconds) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+
+/** Two side by side, three as one wide and two below, four or more as a grid with +N on the last tile. */
+function mediaSetGrid(list, bubble) {
+  const grid = element('div', '', 'media-set n' + Math.min(list.length, 4));
+  list.slice(0, 4).forEach((message, index) => {
+    const video = SET_VIDEO.test(message.attachment.mime || '');
+    const tile = element('button', '', 'set-tile' + ([4, 6].includes(message.type) ? ' wait' : ''));
+    tile.type = 'button';
+    tile.setAttribute('aria-label', (video ? 'Video ' : 'Photo ') + (index + 1) + ' of ' + list.length);
+    if (index === 3 && list.length > 4) { tile.classList.add('more'); tile.dataset.more = '+' + (list.length - 4); }
+    if (video) {
+      tile.append(element('span', '▶', 'set-play'));
+      if (message.attachment.duration > 0) tile.append(element('span', clockLength(message.attachment.duration / 1000), 'set-length'));
+    }
+    setSource(message).then((src) => {
+      if (!src) { tile.classList.add('missing'); return; }
+      tile.prepend(video ? Object.assign(document.createElement('video'), {src: src + '#t=0.1', muted: true, preload: 'metadata', playsInline: true})
+        : Object.assign(element('img', ''), {src, alt: '', loading: 'lazy'}));
+    });
+    tile.addEventListener('click', (event) => { event.stopPropagation(); openSetViewer(list, index); });
+    grid.append(tile);
+  });
+  bubble.prepend(grid);
+  bubble.classList.add('set-bubble');
+}
+
+/** When a JPEG was taken, from its EXIF DateTimeOriginal (or DateTime), or ''. */
+async function takenAt(src) {
+  try {
+    const bytes = new DataView(await (await (await fetch(src)).blob()).slice(0, 196608).arrayBuffer());
+    if (bytes.getUint16(0) !== 0xFFD8) return '';
+    let at = 2;
+    while (at + 4 < bytes.byteLength) {
+      const marker = bytes.getUint16(at);
+      const size = bytes.getUint16(at + 2);
+      if (marker === 0xFFE1 && bytes.getUint32(at + 4) === 0x45786966) {
+        const tiff = at + 10;
+        const little = bytes.getUint16(tiff) === 0x4949;
+        const u16 = (offset) => bytes.getUint16(tiff + offset, little);
+        const u32 = (offset) => bytes.getUint32(tiff + offset, little);
+        const read = (ifd, wanted) => {
+          const count = u16(ifd);
+          for (let entry = 0; entry < count; entry++) {
+            const place = ifd + 2 + entry * 12;
+            if (u16(place) === wanted) return u32(place + 8);
+          }
+          return 0;
+        };
+        const text = (offset) => offset ? String.fromCharCode(...new Uint8Array(bytes.buffer, tiff + offset, 19)) : '';
+        const first = u32(4);
+        const exif = read(first, 0x8769);
+        const value = (exif && text(read(exif, 0x9003))) || text(read(first, 0x0132));
+        const match = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)/.exec(value);
+        return match ? new Date(+match[1], match[2] - 1, +match[3], +match[4], +match[5]).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : '';
+      }
+      if ((marker & 0xFF00) !== 0xFF00) return '';
+      at += 2 + size;
+    }
+  } catch (error) { /* not a JPEG we can read */ }
+  return '';
+}
+
+/**
+ * The viewer over a set (or one photo or video): ‹ › or the arrow keys flip, Info (or ↑, or a swipe up) shows the
+ * item's details and how it was sent, Download saves it, Escape closes.
+ */
+function openSetViewer(list, start) {
+  let at = start;
+  let infoOpen = false;
+  const overlay = element('div', '', 'viewer set-viewer');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', list.length > 1 ? 'Photos and videos' : 'Photo');
+  const stage = element('div', '', 'set-stage');
+  const bar = element('div', '', 'viewer-bar');
+  const button = (label, className = 'viewer-button') => Object.assign(element('button', label, className), {type: 'button'});
+  const info = button('ⓘ Info');
+  info.setAttribute('aria-expanded', 'false');
+  const save = button('');
+  save.append(iconSvg(DOWNLOAD_ICON), element('span', 'Download'));
+  const close = button('✕', 'viewer-button viewer-close');
+  close.setAttribute('aria-label', 'Close');
+  bar.append(info, save, close);
+  const previous = button('‹', 'set-nav prev');
+  previous.setAttribute('aria-label', 'Previous');
+  const next = button('›', 'set-nav next');
+  next.setAttribute('aria-label', 'Next');
+  const foot = element('div', '', 'set-foot');
+  const panel = element('section', '', 'set-info');
+  panel.hidden = true;
+  const opener = document.activeElement;
+  let edit = null;
+  const show = async () => {
+    const message = list[at];
+    const video = SET_VIDEO.test(message.attachment.mime || '');
+    stage.replaceChildren(element('span', 'Loading…', 'muted'));
+    previous.hidden = at === 0 || list.length < 2;
+    next.hidden = at === list.length - 1 || list.length < 2;
+    foot.textContent = list.length > 1 ? (at + 1) + ' of ' + list.length : '';
+    edit?.remove();
+    edit = null;
+    const src = await setSource(message);
+    if (list[at] !== message) return;
+    if (!src) { stage.replaceChildren(element('span', 'Unavailable', 'muted')); return; }
+    const media = video ? Object.assign(document.createElement('video'), {src, controls: true, autoplay: true, playsInline: true})
+      : Object.assign(element('img', ''), {src, alt: message.attachment.name || 'Photo'});
+    media.addEventListener('click', (event) => event.stopPropagation());
+    stage.replaceChildren(media);
+    // Edit opens the photo editor on this picture (editor.js).
+    if (!video && typeof viewerEditButton === 'function') { edit = viewerEditButton(src, () => done()); if (edit) bar.prepend(edit); }
+    if (infoOpen) fillInfo(message, src, media);
+  };
+  const fillInfo = async (message, src, media) => {
+    const video = SET_VIDEO.test(message.attachment.mime || '');
+    const file = message.attachment;
+    panel.replaceChildren(element('h3', video ? 'Video details' : 'Photo details'));
+    const rows = messageInfoRows(message, true);
+    if (list.length > 1) rows.push(['In a set', (at + 1) + ' of ' + list.length]);
+    rows.push(['File', file.name], ['Type', (file.mime || '').replace(/^(image|video)\//, '').toUpperCase() + (video ? ' video' : ' picture')],
+      ['Size', file.size > 0 ? (file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB') : '']);
+    const list_ = detailRows(rows);
+    panel.append(list_);
+    const add = (term, value) => { if (value) list_.append(element('dt', term), element('dd', value)); };
+    const sized = () => {
+      const width = video ? media.videoWidth : media.naturalWidth;
+      const height = video ? media.videoHeight : media.naturalHeight;
+      add('Dimensions', width && height ? width + ' × ' + height : '');
+      if (video) add('Length', Number.isFinite(media.duration) && media.duration >= .5 ? clockLength(media.duration) : '');
+    };
+    if (video ? media.readyState >= 1 : media.complete) sized();
+    else media.addEventListener(video ? 'loadedmetadata' : 'load', sized, {once: true});
+    if (!video) add('Taken', await takenAt(src));
+  };
+  const toggleInfo = (open = !infoOpen) => {
+    infoOpen = open;
+    panel.hidden = !open;
+    info.setAttribute('aria-expanded', String(open));
+    if (open) { const media = stage.querySelector('img,video'); if (media) setSource(list[at]).then((src) => fillInfo(list[at], src, media)); }
+  };
+  const flip = (step) => {
+    const target = Math.max(0, Math.min(list.length - 1, at + step));
+    if (target !== at) { at = target; show(); }
+  };
+  const done = () => { overlay.remove(); document.removeEventListener('keydown', key); opener?.focus?.(); };
+  const key = (event) => {
+    if (event.key === 'Escape') { if (infoOpen) toggleInfo(false); else done(); }
+    else if (event.key === 'ArrowRight') flip(1);
+    else if (event.key === 'ArrowLeft') flip(-1);
+    else if (event.key === 'ArrowUp') toggleInfo(true);
+    else if (event.key === 'ArrowDown') toggleInfo(false);
+  };
+  // Swipes on touch screens: sideways flips, up shows Info, down hides it or closes.
+  let touch = null;
+  stage.addEventListener('pointerdown', (event) => { if (event.pointerType !== 'mouse') touch = {x: event.clientX, y: event.clientY}; });
+  stage.addEventListener('pointerup', (event) => {
+    if (!touch) return;
+    const dx = event.clientX - touch.x, dy = event.clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) flip(dx < 0 ? 1 : -1);
+    else if (dy < -60) toggleInfo(true);
+    else if (dy > 60) { if (infoOpen) toggleInfo(false); else done(); }
+  });
+  info.addEventListener('click', (event) => { event.stopPropagation(); toggleInfo(); });
+  save.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setSource(list[at]).then((src) => saveMedia(src, list[at].attachment.name)).catch(showError);
+  });
+  close.addEventListener('click', (event) => { event.stopPropagation(); done(); });
+  previous.addEventListener('click', (event) => { event.stopPropagation(); flip(-1); });
+  next.addEventListener('click', (event) => { event.stopPropagation(); flip(1); });
+  panel.addEventListener('click', (event) => event.stopPropagation());
+  overlay.addEventListener('click', done);
+  document.addEventListener('keydown', key);
+  overlay.append(stage, previous, next, foot, panel, bar);
+  document.body.append(overlay);
+  show();
+  requestAnimationFrame(() => { overlay.classList.add('open'); info.focus(); });
 }
