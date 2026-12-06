@@ -6,6 +6,11 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.62.0 (2026-12-06)
+
+- Press and hold a photo, video, or set of them for the same menu as any message: reactions, Reply, Forward, Copy, Save, Share, Message details, Mark unread, and Delete. On a set, Forward, Save, Share, and Delete cover every photo and video in it.
+- Show one by one can be undone: hold any photo from that set and choose Show as a set.
+
 ## 0.61.0 (2026-12-06)
 
 - Photos and videos sent in the same minute show as one set in the chat: two side by side, three as one big and two small, four or more as a grid with +N. Tap any to flip through them all. This works for ones you receive too.
