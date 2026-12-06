@@ -1,4 +1,4 @@
-FROM python:3.13-slim
+FROM python:3.15-slim
 WORKDIR /app
 # rclone serves cloud backups; openssl makes the certificate phones pair with (companion_tls.py); slixmpp runs native XMPP; matrix-nio with vodozemac handles Matrix encryption;
 # omemo, doubleratchet, x3dh, and xeddsa (all MIT) lock XMPP chats with OMEMO; telethon (MIT) signs in to Telegram.
