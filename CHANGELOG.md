@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.67.0 (2026-12-06)
+
+Chats on FluidMessages Web open at the newest message and stay there while photos and previews load, also after the Calls tab or Settings. Long chats draw only their newest messages, with Show earlier messages at the top, so the web app uses much less memory. The desktop app's window starts with fewer background browser features.
+
 ## 0.66.0 (2026-12-06)
 
 - Texts written on the web go out in seconds: the phone keeps a quiet connection open (you can turn it off).
