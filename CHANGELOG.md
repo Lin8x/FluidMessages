@@ -6,6 +6,13 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.64.0 (2026-12-06)
+
+- Photos and videos from your phone's picture messages now show on FluidMessages Web, grouped into sets.
+- Your phone's calls and contact photos show on the web.
+- Texts scheduled on the web show in their chat as Scheduled until your phone sends them.
+- Backups include all picture and internet messages, files up to 5 MB, call history, and disappearing timers. Restoring again fills in missing photos.
+
 ## 0.63.0 (2026-12-06)
 
 - Replying to or forwarding a photo, video, or file now names it by kind, when it was sent, and its file name, like "Photo · Dec 6, 2026, 9:41 AM · IMG_2041.jpg". A set is named by its count, like "3 photos · Dec 6, 2026, 9:41 AM".
