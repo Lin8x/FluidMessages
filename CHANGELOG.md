@@ -6,6 +6,13 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.66.0 (2026-12-06)
+
+- Texts written on the web go out in seconds: the phone keeps a quiet connection open (you can turn it off).
+- Photos and videos show on the web as blurred previews; the full file loads when you tap it.
+- Test connection on the web stops waiting after 45 seconds and offers Try again or pairing again.
+- Less lag: unchanged syncs aren't sent again, and the web only downloads what changed.
+
 ## 0.65.0 (2026-12-06)
 
 - Sync to as many computers and servers as you like, such as a desktop and one in Docker. Each gets your texts, photos, and calls, so losing one loses nothing.
