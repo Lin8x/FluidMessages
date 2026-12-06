@@ -1,6 +1,6 @@
 pkgbase = fluidmessages-web-bin
 	pkgdesc = Your phone's texts, calls, and chats on your computer (FluidMessages Web)
-	pkgver = 0.60.0
+	pkgver = 0.61.0
 	pkgrel = 1
 	url = https://github.com/Lin8x/FluidMessages
 	arch = x86_64
@@ -11,12 +11,12 @@ pkgbase = fluidmessages-web-bin
 	optdepends = xdg-utils: opens FluidMessages in your browser
 	provides = fluidmessages-web
 	conflicts = fluidmessages-web
-	noextract = LICENSE-0.60.0
+	noextract = LICENSE-0.61.0
 	options = !strip
 	options = !debug
-	source = FluidMessages-Web-0.60.0-Linux-amd64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.60.0/FluidMessages-Web-0.60.0-Linux-amd64.deb
-	source = LICENSE-0.60.0::https://raw.githubusercontent.com/Lin8x/FluidMessages/v0.60.0/LICENSE
-	sha256sums = b6b11d788251ecfa507816231788ced059eff9571a5226005f62c8eda882dfc0
+	source = FluidMessages-Web-0.61.0-Linux-amd64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.61.0/FluidMessages-Web-0.61.0-Linux-amd64.deb
+	source = LICENSE-0.61.0::https://raw.githubusercontent.com/Lin8x/FluidMessages/v0.61.0/LICENSE
+	sha256sums = 9d7982e6fd3df8c1b32e99f7b4520818af832a2fd4be19523a1cbe721110e9c1
 	sha256sums = cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 
 pkgname = fluidmessages-web-bin
