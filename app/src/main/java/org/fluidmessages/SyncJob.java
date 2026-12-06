@@ -94,21 +94,94 @@ public final class SyncJob extends JobService {
         String url = preferences.getString("server", "");
         String token = Privacy.token(preferences);
         if (!CloudBackup.paired(url, token)) return;
+        // The first one, where settings come from, as always; then every other computer and server (Companions).
+        Exception failure = null;
+        try {
+            syncPrimary(context, preferences, url, token);
+            Companions.note(preferences, Companions.PRIMARY, null, null);
+        } catch (Exception error) {
+            Companions.note(preferences, Companions.PRIMARY, Companions.problem(error), null);
+            failure = error;
+        }
+        syncOthers(context, preferences);
+        if (failure != null) throw failure;
+    }
+
+    private static void syncPrimary(Context context, android.content.SharedPreferences preferences, String url, String token) throws Exception {
         // Settings first: combined with FluidMessages Web's (SyncMergeRun) before this sync sends the phone's copy.
         try { SyncMergeRun.run(context, false); } catch (Exception ignored) {}
         // Contacts made on the web: shown in the Phone tab, and saved into Android's contacts once you allowed it.
         try { WebContacts.refresh(context); } catch (Exception ignored) {}
         // Texts go to FluidMessages Web only while texting is on here and FluidMessages is the default messages app.
-        if (!preferences.getBoolean("syncSms", true) || !TextingGate.showsTexts(context, preferences)) return;
+        if (!preferences.getBoolean("syncSms", true) || !TextingGate.showsTexts(context, preferences)) {
+            // Still answers Test connection from the browser.
+            claimJobs(context, preferences, url, token, false);
+            return;
+        }
         publishInbox(context, preferences, url, token);
         preferences.edit().putLong(LAST_WEB_SYNC, System.currentTimeMillis()).apply();
+        if (claimJobs(context, preferences, url, token, true) && !Thread.currentThread().isInterrupted()) publishInbox(context, preferences, url, token);
+    }
+
+    /**
+     * Every other computer and server, four at a time so many of them don't hold the phone up: the same texts,
+     * photos, and calls (built once), and any texts written there, sent once from each one's own queue.
+     */
+    private static void syncOthers(Context context, android.content.SharedPreferences preferences) {
+        var others = Companions.extras(preferences);
+        if (others.isEmpty() || Thread.currentThread().isInterrupted()) return;
+        boolean texting = TextingGate.showsTexts(context, preferences);
+        JSONObject[] built = {null};
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, others.size()));
+        for (var link : others) {
+            pool.execute(() -> {
+                try {
+                    if (link.getMessaging() && texting) {
+                        JSONObject payload;
+                        synchronized (built) {
+                            if (built[0] == null) built[0] = inboxPayload(context, preferences);
+                            payload = built[0];
+                        }
+                        sendPayload(context, preferences, link.getOrigin(), link.getToken(), payload);
+                        if (claimJobs(context, preferences, link.getOrigin(), link.getToken(), true)) {
+                            sendPayload(context, preferences, link.getOrigin(), link.getToken(), inboxPayload(context, preferences));
+                        }
+                    } else {
+                        claimJobs(context, preferences, link.getOrigin(), link.getToken(), false);
+                    }
+                    Companions.note(preferences, link.getId(), null, null);
+                } catch (Exception error) {
+                    Companions.note(preferences, link.getId(), Companions.problem(error), null);
+                }
+            });
+        }
+        pool.shutdown();
+        try {
+            if (!pool.awaitTermination(4, java.util.concurrent.TimeUnit.MINUTES)) pool.shutdownNow();
+        } catch (InterruptedException stop) {
+            pool.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Texts written on that computer, sent once each (the server hands each job out once), and Test connection's
+     * pings. With [texts] off only pings are answered. Returns whether a text went out.
+     */
+    private static boolean claimJobs(Context context, android.content.SharedPreferences preferences, String url, String token,
+                                     boolean texts) throws Exception {
         boolean submitted = false;
         for (int count = 0; count < 10 && !Thread.currentThread().isInterrupted(); count++) {
-            JSONObject job = post(preferences, url, token, "claim", new JSONObject()).optJSONObject("job");
+            JSONObject job = post(preferences, url, token, "claim", new JSONObject().put("texts", texts)).optJSONObject("job");
             if (job == null) break;
             String state = "submitted";
             try {
                 String recipient = job.getString("address");
+                if ("ping".equals(job.optString("protocol"))) {
+                    post(preferences, url, token, "result", new JSONObject().put("id", job.getLong("id")).put("state", "submitted"));
+                    continue;
+                }
+                if (!texts) throw new IllegalStateException("Browser messaging is off");
                 if ("call".equals(job.optString("protocol"))) {
                     callRequest(context, recipient);
                     post(preferences, url, token, "result", new JSONObject().put("id", job.getLong("id")).put("state", "submitted"));
@@ -122,8 +195,91 @@ public final class SyncJob extends JobService {
             }
             post(preferences, url, token, "result", new JSONObject().put("id", job.getLong("id")).put("state", state));
         }
-        if (submitted && !Thread.currentThread().isInterrupted()) publishInbox(context, preferences, url, token);
+        return submitted;
     }
+
+    /**
+     * Test connection for one computer or server, a step at a time: [step] gets each line (ok, words, detail or fix)
+     * as it finishes. Runs off the main thread. Returns whether everything worked.
+     */
+    static boolean test(Context context, Companions.Link link, TestStep step) {
+        var prefs = SyncPolicy.prefs(context);
+        long started = System.currentTimeMillis();
+        try {
+            var connection = Companions.open(prefs, link.getOrigin(), link.getOrigin() + "/healthz");
+            try {
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(8000);
+                connection.getResponseCode();
+            } finally { connection.disconnect(); }
+        } catch (Exception error) {
+            boolean certificate = CompanionTls.changed(error) || error instanceof javax.net.ssl.SSLException;
+            if (certificate) {
+                step.done(true, "Reached " + link.getOrigin(), "");
+                step.done(false, "Its certificate doesn’t match the one you paired",
+                    "If you reinstalled or reset it, remove it here and pair again. If you didn’t, someone may be trying to listen in.");
+            } else {
+                step.done(false, "Couldn’t reach " + link.getOrigin(),
+                    "Is it on, with FluidMessages Web running, and can this phone reach it? On the same Wi-Fi for a home address. Its address may have changed: open Settings → Phone and other devices on it to see it.");
+            }
+            Companions.note(prefs, link.getId(), Companions.problem(error), null);
+            return false;
+        }
+        step.done(true, "Reached it in " + (System.currentTimeMillis() - started) + " ms", "");
+        step.done(true, !link.getPin().isEmpty() ? "Certificate matches the one you paired"
+            : link.getOrigin().startsWith("https") ? "Certificate trusted by Android" : "Plain http, for your home network",
+            link.getOrigin().startsWith("https") ? "" : "Anyone on the same Wi-Fi could read what's sent. Use https:// for everyday use.");
+        String name;
+        try {
+            var connection = Companions.open(prefs, link.getOrigin(), link.getOrigin() + "/api/ping");
+            try {
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(8000);
+                connection.setRequestProperty("Authorization", "Bearer " + link.getToken());
+                int code = connection.getResponseCode();
+                if (code == 401 || code == 403) {
+                    step.done(false, "It didn’t accept the link code",
+                        "Make a new link code there (Settings → Phone and other devices → Connect your phone), then remove this one and add it again.");
+                    Companions.note(prefs, link.getId(), "It didn’t accept the link code", null);
+                    return false;
+                }
+                if (code == 404) name = "";
+                else if (code != 200) throw new IOException("FluidMessages Web returned HTTP " + code);
+                else try (var input = connection.getInputStream()) {
+                    name = new JSONObject(new String(input.readNBytes(32768), StandardCharsets.UTF_8)).optString("name");
+                }
+            } finally { connection.disconnect(); }
+        } catch (Exception error) {
+            step.done(false, "Couldn’t check the link code", Companions.problem(error));
+            Companions.note(prefs, link.getId(), Companions.problem(error), null);
+            return false;
+        }
+        step.done(true, "Link code accepted", name.isEmpty() ? "" : "It calls itself " + name);
+        try {
+            boolean texting = link.getMessaging() && TextingGate.showsTexts(context, prefs);
+            if (texting) {
+                var payload = inboxPayload(context, prefs);
+                sendPayload(context, prefs, link.getOrigin(), link.getToken(), payload);
+                claimJobs(context, prefs, link.getOrigin(), link.getToken(), true);
+                var messages = payload.optJSONArray("messages");
+                int photos = 0;
+                for (int i = 0; messages != null && i < messages.length(); i++) if (messages.optJSONObject(i).has("attachment")) photos++;
+                step.done(true, "Sync went through", (messages == null ? 0 : messages.length()) + " texts, " + photos + " photos and videos, "
+                    + payload.optJSONArray("calls").length() + " calls");
+            } else {
+                claimJobs(context, prefs, link.getOrigin(), link.getToken(), false);
+                step.done(true, "Connected for backups and settings", "Browser messaging is off for this one, so texts don’t sync to it");
+            }
+        } catch (Exception error) {
+            step.done(false, "The test sync didn’t go through", Companions.problem(error));
+            Companions.note(prefs, link.getId(), Companions.problem(error), name);
+            return false;
+        }
+        Companions.note(prefs, link.getId(), null, name);
+        return true;
+    }
+
+    interface TestStep { void done(boolean ok, String text, String detail); }
 
     /**
      * A call started from the web companion. Android doesn't let apps place calls from the background without
@@ -183,6 +339,19 @@ public final class SyncJob extends JobService {
     }
 
     private static void publishInbox(Context context, android.content.SharedPreferences prefs, String url, String token) throws Exception {
+        sendPayload(context, prefs, url, token, inboxPayload(context, prefs));
+    }
+
+    /** Sends a sync, then the contact photos and picture message files that one doesn't have yet. */
+    private static void sendPayload(Context context, android.content.SharedPreferences prefs, String url, String token, JSONObject payload) throws Exception {
+        post(prefs, url, token, "sync", payload);
+        var messages = payload.getJSONArray("messages");
+        try { uploadAvatars(context, prefs, url, token, messages, payload.getJSONArray("calls")); } catch (Exception ignored) {}
+        try { uploadMedia(context, prefs, url, token, messages); } catch (Exception ignored) {}
+    }
+
+    /** What a sync sends, built once for every computer and server. */
+    private static JSONObject inboxPayload(Context context, android.content.SharedPreferences prefs) throws Exception {
         var all = withMms(context, SmsStore.read(context, 2000));
         // Hidden chats and protocols never leave the phone; the companion is told to hide its own copies too.
         var messages = new org.json.JSONArray();
@@ -220,10 +389,8 @@ public final class SyncJob extends JobService {
         privacy.put("fluid_encryption", new JSONObject().put("protocols", fluidProtocols).put("chats", fluidChats));
         // The Phone tab's Recents; "media" says this phone uploads picture message files, so the server may drop old ones.
         var calls = CompanionSync.calls(context, prefs);
-        post(prefs, url, token, "sync", new JSONObject().put("messages", messages).put("privacy", privacy)
-            .put("appearance", CompanionAppearance.snapshot(prefs, messages)).put("calls", calls).put("media", true));
-        try { uploadAvatars(context, prefs, url, token, messages, calls); } catch (Exception ignored) {}
-        try { uploadMedia(context, prefs, url, token, messages); } catch (Exception ignored) {}
+        return new JSONObject().put("messages", messages).put("privacy", privacy)
+            .put("appearance", CompanionAppearance.snapshot(prefs, messages)).put("calls", calls).put("media", true);
     }
 
     /** Sends each photo and video the server doesn't have yet, newest first, up to 150 MB a sync. */
@@ -263,7 +430,7 @@ public final class SyncJob extends JobService {
 
     private static void uploadFile(android.content.SharedPreferences prefs, String root, String token, String id, java.io.File file) throws Exception {
         NetworkGate.requireInternet();
-        var connection = CompanionTls.open(prefs, root + "/api/sync/media?id=" + java.net.URLEncoder.encode(id, "UTF-8"));
+        var connection = Companions.open(prefs, root, root + "/api/sync/media?id=" + java.net.URLEncoder.encode(id, "UTF-8"));
         try {
             connection.setConnectTimeout(8000);
             connection.setReadTimeout(120_000);
@@ -292,7 +459,9 @@ public final class SyncJob extends JobService {
                                    int timeout) throws Exception {
         // Pinned to FluidMessages Web's certificate when one was saved (CompanionTls).
         NetworkGate.requireInternet();
-        var connection = CompanionTls.open(prefs, root + "/api/" + endpoint);
+        var connection = Companions.open(prefs, root, root + "/api/" + endpoint);
+        // This phone answers Test connection's pings (older phones never get one).
+        connection.setRequestProperty("X-Fluid-Ping", "1");
         try {
             connection.setConnectTimeout(8000);
             connection.setReadTimeout(timeout);

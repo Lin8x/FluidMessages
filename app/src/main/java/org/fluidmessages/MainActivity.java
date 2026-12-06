@@ -511,6 +511,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             case "fileServerEdit" -> fileServerBack.run();
             case "backupKeep" -> keepBack.run();
             case "backupForm", "backupReview", "companion" -> backupBack.run();
+            case "linked" -> { addingCompanion = false; linkedBack.run(); }
             case "syncGuide" -> { if (syncStep > 0) syncGuide(syncStep - 1, syncBack); else syncBack.run(); }
             case "syncConflicts" -> conflictsBack.run();
             case "pairScan" -> scanBack.run();
@@ -6433,6 +6434,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private void companion(Runnable back) { companion(back, false); }
 
     private void companion(Runnable back, boolean setup) {
+        // Once linked: every computer and server, as a summary and a full list (LinkedComputers).
+        if (!setup && CloudBackup.paired(this)) { linkedHome(back); return; }
         render("companion");
         backupBack = back;
         heading("FluidMessages Web", "Done", back);
@@ -6545,6 +6548,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (!pin.isEmpty() && checked.getPlain()) return "A certificate fingerprint works only with an https:// address. Use the https:// address FluidMessages Web shows, or leave the fingerprint empty.";
         // Keeps the scheme you typed: https://, or http:// for testing at home (the form shows a warning for it).
         // The fingerprint sits next to the address, the same way; a new pairing clears a changed-certificate notice.
+        // Adding another computer or server keeps the first one where it is (Companions).
+        if (addingCompanion && CloudBackup.paired(this)) {
+            addingCompanion = false;
+            String added = Companions.add(prefs, checked.getOrigin(), token, pin, messaging);
+            if (added == null) sync(false);
+            return added;
+        }
         var editor = prefs.edit().putString("server", checked.getOrigin())
             .putString("token", Privacy.seal(prefs, token))
             .putBoolean("syncSms", messaging).remove(CompanionTls.CHANGED);
@@ -6573,6 +6583,69 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     private int syncStep;
     private Runnable syncBack;
+    private boolean addingCompanion;
+    private Runnable linkedBack, linkedOut;
+
+    /** Settings → FluidMessages Web with one or many computers and servers (mockups/linked-devices). */
+    private void linkedHome(Runnable back) {
+        linkedOut = back;
+        linkedBack = back;
+        addingCompanion = false;
+        render("linked");
+        heading("FluidMessages Web", "Done", back);
+        LinkedComputers.mountHome(root, prefs, SyncPending.count(prefs), linkedActions());
+    }
+
+    private void linkedList() {
+        linkedBack = () -> linkedHome(linkedOut);
+        addingCompanion = false;
+        render("linked");
+        heading("Computers and servers", "Back", linkedBack);
+        LinkedComputers.mountList(root, prefs, linkedActions());
+    }
+
+    private void linkedDetail(String id) {
+        linkedBack = this::linkedList;
+        render("linked");
+        heading(LinkedComputers.title(prefs, id), "Back", linkedBack);
+        LinkedComputers.mountDetail(root, prefs, id, linkedActions());
+    }
+
+    private void linkedAdd() {
+        linkedBack = () -> { addingCompanion = false; linkedHome(linkedOut); };
+        render("linked");
+        heading("Add a computer or server", "Back", linkedBack);
+        LinkedComputers.mountAdd(root, prefs, linkedActions());
+    }
+
+    private LinkedComputers.Actions linkedActions() {
+        Runnable added = () -> { addingCompanion = false; toast("Added. Syncing to it now"); linkedList(); };
+        return new LinkedComputers.Actions() {
+            @Override public void list() { linkedList(); }
+            @Override public void detail(String id) { linkedDetail(id); }
+            @Override public void add() { linkedAdd(); }
+            @Override public void findOnWifi() { addingCompanion = true; findComputer(() -> linkedAdd(), added); }
+            @Override public void scanCode() { addingCompanion = true; startPairScan(() -> linkedAdd(), added); }
+            @Override public String addByAddress(String origin, String token, String pin) {
+                var checked = CompanionAddress.check(origin);
+                if (checked == null || token.trim().length() < 32) return "Enter the address FluidMessages Web shows and the link code from its Settings";
+                String typed = pin.trim();
+                String normalized = typed.isEmpty() ? "" : CompanionPairing.normalize(typed);
+                if (normalized == null) return "That certificate fingerprint isn’t right. Leave it empty, or copy all 64 letters and numbers";
+                int answer = CompanionTls.probe(checked.getOrigin(), normalized.isEmpty() ? null : normalized, token.trim());
+                if (answer == 401 || answer == 403) return "It didn’t accept that link code";
+                if (answer == CompanionTls.WRONG_CERTIFICATE) return "Its certificate doesn’t match that fingerprint";
+                if (answer != 200) return "Couldn’t reach it. Check the address, and that this phone can reach that computer";
+                String problem = Companions.add(prefs, checked.getOrigin(), token.trim(), normalized, prefs.getBoolean("syncSms", true));
+                if (problem == null) runOnUiThread(() -> { SyncJob.reschedule(MainActivity.this); sync(false); });
+                return problem;
+            }
+            @Override public void editFirst() { companion(() -> linkedHome(linkedOut), true); }
+            @Override public void differences() { syncConflicts(() -> linkedHome(linkedOut), () -> linkedHome(linkedOut)); }
+            @Override public void removed(boolean nothingLeft) { if (nothingLeft) companion(linkedOut); else linkedList(); }
+            @Override public void syncNow() { sync(true); }
+        };
+    }
 
     /** Connecting this phone to FluidMessages Web, one full page per step, like the setup guide. */
     private void syncGuide(int step, Runnable back) {

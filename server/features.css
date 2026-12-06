@@ -767,3 +767,52 @@ button.mute-mark:hover { background: color-mix(in srgb, var(--action, var(--acce
 .batch-tile video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .batch-tile > button:first-child { position: relative; }
 .batch-tile .set-play { width: 26px; height: 26px; font-size: .65rem; }
+
+/* Phone and other devices (devices.js): a summary for any number, Test connection, and the full server list */
+.devices-summary{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 12px;display:grid;gap:6px}
+.devices-meter{display:flex;gap:2px;height:8px;border-radius:999px;overflow:hidden}
+.devices-meter .ok{background:#1fa463}
+.devices-meter .stale{background:#e0a526}
+.devices-meter .down{background:#e5484d}
+.devices-counts{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0}
+.devices-chip{display:inline-flex;align-items:center;gap:6px}
+.state-dot{width:10px;height:10px;border-radius:50%;flex:none;background:#1fa463}
+.state-dot.stale{background:#e0a526}
+.state-dot.down{background:#e5484d}
+.state-dot.wait{background:none;border:2px solid var(--muted);border-right-color:transparent;animation:device-spin .8s linear infinite}
+.device-test{border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:10px 0;display:grid;gap:4px}
+.device-step{display:flex;gap:10px;align-items:flex-start}
+.device-step .mark{width:18px;flex:none;text-align:center;font-weight:700}
+.device-step.ok .mark{color:#1fa463}
+.device-step.bad .mark{color:#e5484d}
+.device-step.wait .mark{width:14px;height:14px;margin:4px 2px;border:2px solid var(--muted);border-right-color:transparent;border-radius:50%;animation:device-spin .8s linear infinite}
+.device-step small{display:block;color:var(--muted)}
+.device-verdict{margin:6px 0 0;font-weight:600}
+.device-verdict.ok{color:#1fa463}
+.device-verdict.bad{color:#e5484d}
+.device-progress{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.device-progress span{display:block;height:100%;background:#1fa463;transition:width .2s}
+@keyframes device-spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.state-dot.wait,.device-step.wait .mark{animation:none}}
+.servers-head{position:sticky;top:0;z-index:2;background:var(--canvas);padding:4px 0 8px}
+.servers-head input[type=search]{width:100%;border-radius:999px}
+.servers-chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:none}
+.servers-chip{flex:none;border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;min-height:36px;color:var(--ink)}
+.servers-chip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.servers-tools{display:flex;align-items:center;gap:10px}
+.servers-tools .muted{flex:1}
+.servers-list{border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.server-row{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);background:var(--surface);color:var(--ink);text-align:left;padding:10px 14px;min-height:56px;font:inherit;cursor:pointer}
+.server-row:last-child{border-bottom:0}
+.server-row.picked{background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.server-words{flex:1;min-width:0}
+.server-words strong{display:block}
+.server-words small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.server-check{width:22px;height:22px;border-radius:6px;border:2px solid var(--muted);display:grid;place-items:center;flex:none;font-size:14px}
+.server-row.picked .server-check{background:var(--accent);border-color:var(--accent);color:var(--accent-ink,#fff)}
+.server-result{font-weight:700}
+.server-result.ok{color:#1fa463}
+.server-result.bad{color:#e5484d}
+.servers-dock{position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;background:var(--canvas);padding:10px 0;margin-top:10px;border-top:1px solid var(--line)}
+.servers-count{flex:1;white-space:nowrap}
+.server-status{display:flex;align-items:center;gap:8px;margin:0}

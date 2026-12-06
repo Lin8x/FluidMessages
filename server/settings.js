@@ -92,7 +92,8 @@ const SETTINGS_GROUPS = [
         + ' · encryption, Tor, and erase';
     }}]],
   ['Phone and devices', [
-    {id: 'devices', icon: 'devices', title: 'Phone and other devices', page: (settings, context) => [devicesSection(settings, context.rerender)],
+    {id: 'devices', icon: 'devices', title: 'Phone and other devices', page: (settings, context) => [
+      ...(typeof devicesOverview === 'function' ? [devicesOverview(settings)] : []), devicesSection(settings, context.rerender)],
       // The phone's last sync shows here, as on the phone's FluidMessages Web row, since phones have no top bar for it.
       summary: (settings) => (settings.phone.paired ? (phonePaired() ? 'Phone synced ' + clock(updated) : 'Phone connected') : 'Connect your phone')
         + ' · password and sign-ins'},
@@ -128,6 +129,10 @@ const SETTINGS_WORDS = {
 // Pages reached from inside another page.
 const SETTINGS_SUBPAGES = [
   {id: 'erase', icon: 'erase', title: 'Erase everything on this server', parent: 'security', page: erasePage},
+  // Other servers with a copy (devices.js): the full list, one server, and Add.
+  {id: 'servers', icon: 'devices', title: 'Other servers with a copy', parent: 'devices', page: () => serversPage()},
+  {id: 'server', icon: 'devices', title: 'Server', parent: 'servers', page: () => serverPage()},
+  {id: 'server-add', icon: 'devices', title: 'Add a server', parent: 'servers', page: () => serverAddPage()},
   // Privacy's longer parts, each on a page of its own so Privacy fits at a glance.
   {id: 'tab-disguise', icon: 'privacy', title: 'Tab name and icon', parent: 'privacy', page: () => typeof disguiseSection === 'function' ? [disguiseSection()] : []},
   {id: 'blocked', icon: 'privacy', title: 'Blocked chats', parent: 'privacy', page: (settings, context) => [blockedSection(context)]},

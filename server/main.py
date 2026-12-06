@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import sqlite3
@@ -36,6 +37,7 @@ import sync_merge
 import telegram_client
 import tor_route
 import phone_sync
+import mirrors
 import updates
 
 ROOT = Path(__file__).resolve().parent
@@ -58,7 +60,7 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/welcome.js": ("welcome.js", "text/javascript"), "/link-cleaner.js": ("link-cleaner.js", "text/javascript"),
          "/disguise-icons.js": ("disguise-icons.js", "text/javascript"), "/disguise.js": ("disguise.js", "text/javascript"),
          "/qr.js": ("qr.js", "text/javascript"), "/two-step.js": ("two-step.js", "text/javascript"),
-         "/editor.js": ("editor.js", "text/javascript"), "/media.js": ("media.js", "text/javascript"),
+         "/editor.js": ("editor.js", "text/javascript"), "/media.js": ("media.js", "text/javascript"), "/devices.js": ("devices.js", "text/javascript"),
          "/chats.js": ("chats.js", "text/javascript"), "/look.js": ("look.js", "text/javascript"),
          "/features.css": ("features.css", "text/css"), "/settings.js": ("settings.js", "text/javascript"),
          "/sync-merge.js": ("sync-merge.js", "text/javascript"), "/people.js": ("people.js", "text/javascript"),
@@ -705,6 +707,35 @@ ERASE_LIMIT = EraseLimiter()
 # a guess, so both are limited the same way, apart.
 TELEGRAM_STARTS, TELEGRAM_TRIES = EraseLimiter(), EraseLimiter()
 TELEGRAM_LOGINS = telegram_client.Logins()
+
+
+def check_phone_messages(messages):
+    """The phone's texts as a sync (or another server's copy of them, mirrors.py) sends them. Raises on anything else."""
+    if not isinstance(messages, list) or len(messages) > 2000:
+        raise ValueError("Expected up to 2,000 messages")
+    for message in messages:
+        if not isinstance(message, dict) or any(
+            type(message.get(key)) is not expected
+            for key, expected in {"address": str, "body": str, "date": int, "type": int}.items()
+        ):
+            raise ValueError("Invalid message")
+        if message.get("protocol", "sms") not in ("sms", "mms"):
+            raise ValueError("Invalid phone protocol")
+        if "attachment" in message:
+            message["attachment"] = phone_sync.clean_attachment(message["attachment"])
+        if "thumbnail" in message and (not isinstance(message["thumbnail"], str)
+                or len(message["thumbnail"]) > 160_000 or not re.fullmatch(r"[A-Za-z0-9+/=]+", message["thumbnail"])):
+            raise ValueError("Invalid MMS thumbnail")
+
+
+def instance_id(db):
+    """A random name for this server's data, so it can tell itself apart from other servers (mirrors.py)."""
+    row = db.execute("SELECT value FROM protocol_state WHERE key='instance'").fetchone()
+    if row:
+        return row[0]
+    value = secrets.token_hex(12)
+    db.execute("INSERT OR IGNORE INTO protocol_state VALUES ('instance', ?)", (value,))
+    return db.execute("SELECT value FROM protocol_state WHERE key='instance'").fetchone()[0]
 
 
 def without_telegram(value):
@@ -1666,6 +1697,20 @@ class Handler(BaseHTTPRequestHandler):
                                  # The phone's Recents and its contacts' photos (phone_sync.py).
                                  **phone_sync.snapshot(db, self.private_check(db))},
                                  self.private_check(db)))
+            elif self.path == "/api/ping":
+                # Test connection and Add a server: who this is, and when it last heard from the phone. Nothing private.
+                with db:
+                    instance = instance_id(db)
+                inbox = db.execute("SELECT updated FROM inbox WHERE id=1").fetchone()
+                self.reply(200, {"ok": True, "name": computer_name(), "version": updates.current(), "instance": instance,
+                                 "phone_updated": inbox[0] if inbox and inbox[0] else 0})
+            elif self.path == "/api/mirror/snapshot":
+                if self.kind != "token":
+                    self.reply(403, {"error": "Only another server reads this"})
+                else:
+                    self.reply(200, mirrors.snapshot(db))
+            elif self.path == "/api/mirrors":
+                self.reply(200, {**mirror_service.view(db), "here": computer_name()})
             elif self.path == "/api/privacy":
                 self.reply(200, self.privacy_status(db))
             elif self.path == "/api/tor":
@@ -1814,6 +1859,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/sync/media?id="):
             self.phone_media_upload(kind)
             return
+        if self.path in ("/api/mirrors/add", "/api/mirrors/remove", "/api/mirrors/test"):
+            self.mirror_change(kind)
+            return
         try:
             data = self.read_json(8_000_000)
             if self.path.startswith("/api/merge"):
@@ -1918,6 +1966,26 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             response = phone_sync.store(gateway.files, unquote(self.path.removeprefix("/api/sync/media?id=")), self.rfile, size)
         except (ValueError, OSError) as error:
+            self.reply(400, {"error": str(error)})
+        else:
+            self.reply(200, response)
+
+    def mirror_change(self, kind):
+        """Other servers with a copy (mirrors.py): add, remove, or test one. From a signed-in browser only."""
+        if kind != "session":
+            self.reply(403, {"error": "Manage other servers from FluidMessages Web in a browser"})
+            return
+        try:
+            data = self.read_json()
+            if self.path == "/api/mirrors/add":
+                with closing(connect()) as db, db:
+                    data["_self"] = instance_id(db)
+                response = {"mirror": mirror_service.add(data, computer_name())}
+            elif self.path == "/api/mirrors/remove":
+                response = mirror_service.remove(data.get("ids"))
+            else:
+                response = mirror_service.test(data.get("id"))
+        except (KeyError, ValueError, TypeError) as error:
             self.reply(400, {"error": str(error)})
         else:
             self.reply(200, response)
@@ -2191,21 +2259,7 @@ class Handler(BaseHTTPRequestHandler):
                 return privacy.scrub(delete_contact(db, data), hide)
             if self.path == "/api/sync":
                 messages = data["messages"]
-                if not isinstance(messages, list) or len(messages) > 2000:
-                    raise ValueError("Expected up to 2,000 messages")
-                for message in messages:
-                    if not isinstance(message, dict) or any(
-                        type(message.get(key)) is not expected
-                        for key, expected in {"address": str, "body": str, "date": int, "type": int}.items()
-                    ):
-                        raise ValueError("Invalid message")
-                    if message.get("protocol", "sms") not in ("sms", "mms"):
-                        raise ValueError("Invalid phone protocol")
-                    if "attachment" in message:
-                        message["attachment"] = phone_sync.clean_attachment(message["attachment"])
-                    if "thumbnail" in message and (not isinstance(message["thumbnail"], str)
-                            or len(message["thumbnail"]) > 160_000 or not re.fullmatch(r"[A-Za-z0-9+/=]+", message["thumbnail"])):
-                        raise ValueError("Invalid MMS thumbnail")
+                check_phone_messages(messages)
                 phone_privacy = data.get("privacy")
                 if isinstance(phone_privacy, dict):
                     merger.hold_timers(db, phone_privacy)
@@ -2224,6 +2278,20 @@ class Handler(BaseHTTPRequestHandler):
                 if self.kind != "token":
                     raise ValueError("Only your phone sends its photos")
                 return {"missing": phone_sync.missing(gateway.files, data.get("ids"))}
+            if self.path == "/api/mirror/push":
+                # Another server's newer copy (mirrors.py); it then sends the photos this one asks for.
+                if self.kind != "token":
+                    raise ValueError("Only another server sends its copy")
+                taken = mirrors.adopt(db, data, check_phone_messages, appearance_snapshot)
+                if taken:
+                    phone_sync.prune(gateway.files, data["messages"])
+                return {"taken": taken, "missing": phone_sync.missing(gateway.files, mirrors.media_ids(data.get("messages") or []))}
+            if self.path == "/api/phone/test":
+                # Test connection from the browser: a ping the phone answers the next time it checks in (SyncJob).
+                db.execute("UPDATE jobs SET state='failed' WHERE protocol='ping' AND state='scheduled'")
+                job = db.execute("INSERT INTO jobs (address, body, due, state, protocol) VALUES ('', '', ?, 'scheduled', 'ping')", (now,))
+                inbox = db.execute("SELECT updated FROM inbox WHERE id=1").fetchone()
+                return {"id": job.lastrowid, "phone_updated": inbox[0] if inbox and inbox[0] else 0}
             if self.path == "/api/sync/avatars":
                 if self.kind != "token":
                     raise ValueError("Only your phone sends its contact photos")
@@ -2270,8 +2338,14 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("BEGIN IMMEDIATE")
                 # A call request is only useful right away; after two minutes it expires instead of ringing later.
                 db.execute("UPDATE jobs SET state='failed' WHERE protocol='call' AND state='scheduled' AND due<?", (now - 120_000,))
-                job = db.execute("SELECT * FROM jobs WHERE state='scheduled' AND due<=? ORDER BY due,id LIMIT 1",
-                                 (now,)).fetchone()
+                # Test connection's pings wait 30 minutes, and only go to phones that say they answer them (older ones
+                # would read one as a text to send).
+                db.execute("UPDATE jobs SET state='failed' WHERE protocol='ping' AND state='scheduled' AND due<?", (now - 1_800_000,))
+                pings = self.headers.get("X-Fluid-Ping", "") == "1"
+                # A phone with browser messaging off for this server only answers pings; its texts keep waiting.
+                texts = data.get("texts") is not False
+                job = db.execute("SELECT * FROM jobs WHERE state='scheduled' AND due<=? AND (protocol!='ping' OR ?) "
+                                 "AND (protocol='ping' OR ?) ORDER BY due,id LIMIT 1", (now, pings, texts)).fetchone()
                 if job:
                     db.execute("UPDATE jobs SET state='claimed' WHERE id=?", (job["id"],))
                 return {"job": dict(job) if job else None}
@@ -2402,6 +2476,7 @@ if __name__ == "__main__":
             db.execute("ALTER TABLE jobs ADD COLUMN protocol TEXT NOT NULL DEFAULT 'sms'")
         db.executescript(protocol_gateway.SCHEMA)
         db.executescript(phone_sync.SCHEMA)
+        db.executescript(mirrors.SCHEMA)
         db.executescript(auth.SCHEMA)
         auth.Auth.migrate(db)
     authority = auth.Auth(connect, DB.parent, TOKEN)
@@ -2430,11 +2505,14 @@ if __name__ == "__main__":
     account_store = accounts.AccountStore(DB.parent / "protocol-accounts.json", legacy=legacy)
     gateway = protocol_gateway.Gateway(connect, legacy, files, account_store)
     merger = sync_merge.Merge(gateway, merge_hooks())
+    # Other servers with a copy: compared every few minutes, a few at a time (mirrors.py).
+    mirror_service = mirrors.Mirrors(connect, authority.sealer, gateway.files, check_phone_messages, appearance_snapshot)
     with closing(connect()) as db:
         load_tor(db)
     # Listen first, so the page answers at once; chat connections and the phone's HTTPS port come up right after.
     server = ThreadingHTTPServer((os.environ.get("FLUID_BIND", "127.0.0.1"), int(os.environ.get("FLUID_PORT", 8080))), Handler)
     gateway.start()
+    mirror_service.start()
     threading.Thread(target=start_tls, name="fluid-tls-start", daemon=True).start()
     if WINDOW:
         desktop_window.run(WINDOW, stop_desktop)

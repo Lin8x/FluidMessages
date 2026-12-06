@@ -1232,6 +1232,8 @@ function jobMessages(jobs) {
 }
 
 function showJobs(jobs) {
+  // Test connection's pings (devices.js) aren't messages.
+  jobs = jobs.filter((job) => job.protocol !== 'ping');
   const queue = get('jobs');
   // The Scheduled button shows only while something is waiting, so it isn't one more thing on screen.
   const waiting = jobs.filter((job) => ['scheduled', 'claimed', 'queued'].includes(job.state) && job.protocol !== 'call').length;

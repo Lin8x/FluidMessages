@@ -7495,6 +7495,67 @@ def phone_sync_test():
     print("PASS  The phone's photos, videos, calls, and contact photos on the web; queued texts show as scheduled")
 
 
+def mirrors_test():
+    """Other servers with a copy: the newer copy wins both ways, photos and videos included, the link code is checked,
+    and phones that don't answer Test connection's pings never get one."""
+    sys.path.insert(0, str(ROOT / "server"))
+    import sqlite3
+    import mirrors
+    import phone_sync
+    jpeg = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 8
+    token = secrets.token_hex(32)
+    with companion(free_port(), token) as (origin, request, _), tempfile.TemporaryDirectory(prefix="fluid-mirror-") as folder:
+        files = Path(folder) / "files"
+        database = Path(folder) / "a.sqlite"
+        def connect():
+            db = sqlite3.connect(database, timeout=10)
+            db.row_factory = sqlite3.Row
+            return db
+        with connect() as db:
+            db.executescript("CREATE TABLE inbox (id INTEGER PRIMARY KEY, content TEXT, updated INTEGER);"
+                             "CREATE TABLE phone_appearance (id INTEGER PRIMARY KEY, content TEXT NOT NULL);" + phone_sync.SCHEMA + mirrors.SCHEMA)
+        class Plain:
+            def seal(self, data): return {"plain": data.decode()}
+            def open(self, box): return box["plain"].encode()
+        def check_messages(messages):
+            check(isinstance(messages, list), "A copy should carry messages")
+        service = mirrors.Mirrors(connect, Plain(), files, check_messages, lambda look: look or {})
+        # A wrong link code is refused before anything is saved.
+        try:
+            service.add({"address": origin, "token": "f" * 64}, "A")
+            check(False, "A wrong link code should be refused")
+        except ValueError as error:
+            check("link code" in str(error), "A wrong link code should say so: " + str(error))
+        added = service.add({"address": origin, "token": token}, "A")
+        check(added["name"] and "token" not in json.dumps(service.view(connect())), "Settings should never see the link code")
+        # B heard from the phone: A takes B's copy and its photo.
+        now = int(time.time() * 1000)
+        photo = {"id": "mms-m-1", "address": "+15550100", "body": "", "date": now, "type": 1, "protocol": "mms",
+                 "attachment": {"name": "", "mime": "image/jpeg", "size": len(jpeg), "kind": "photo"}}
+        request("/api/sync", {"messages": [photo], "calls": [], "media": True})
+        request("/api/sync/media?id=mms-m-1", jpeg, extra_headers={"Content-Type": "application/octet-stream"})
+        result = service.test(added["id"])
+        check(result["ok"] and "newer copy" in result["steps"][-1]["text"], "A should take B's newer copy: " + json.dumps(result))
+        check(phone_sync.media_path(files, "mms-m-1").read_bytes() == jpeg, "A should get B's photo")
+        check(service.test(added["id"])["steps"][-1]["text"] == "Both have the same copy", "Equal copies should stay as they are")
+        # Then A heard from the phone more recently: B gets A's copy and its new video.
+        video = {**photo, "id": "mms-m-2", "date": now + 5, "attachment": {"name": "clip.mp4", "mime": "video/mp4", "size": 4, "kind": "video"}}
+        with connect() as db:
+            db.execute("UPDATE inbox SET content=?, updated=?", (json.dumps([video, photo]), now + 60_000))
+        phone_sync.store(files, "mms-m-2", __import__("io").BytesIO(b"\0\0\0\x18"), 4)
+        check("Gave it" in service.test(added["id"])["steps"][-1]["text"], "B should get A's newer copy")
+        check(request("/api/protocols/file?id=mms-m-2") == b"\0\0\0\x18", "B should get A's video")
+        check(len(request("/api/inbox")["messages"]) == 2, "B should show A's copy")
+        # Pings only go to phones that answer them.
+        request("/api/phone/test", {})
+        check(request("/api/claim", {})["job"] is None, "An older phone should never get a ping")
+        job = request("/api/claim", {}, extra_headers={"X-Fluid-Ping": "1"})["job"]
+        check(job and job["protocol"] == "ping", "A newer phone should get the ping")
+        request("/api/result", {"id": job["id"], "state": "submitted"})
+        check(request("/api/ping")["ok"], "Ping should answer")
+    print("PASS  Other servers with a copy: newest wins both ways, with photos; Test connection pings")
+
+
 def encryption_test():
     """Phase 1 of stronger encryption on the server: sealed secrets are AES-256-GCM-SIV and name their algorithm,
     old HMAC boxes still open, passwords are Argon2id at 256 MiB and older hashes are made again after a match,
@@ -7692,6 +7753,7 @@ def main():
         encryption_test()
         multi_photo_test()
         phone_sync_test()
+        mirrors_test()
         mockups = subprocess.run([str(ROOT / "scripts/mockup-status"), "--check"], capture_output=True, text=True)
         check(mockups.returncode == 0, "A UI mockup's mockup.json is broken:\n" + mockups.stdout)
         android(args)

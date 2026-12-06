@@ -1,13 +1,14 @@
 {
   "title": "Sync to every computer and server, and test the connection",
   "artifact": "https://claude.ai/artifact/Mo5UR8RYmqGQxH7Sp7qYsD",
-  "approved": null,
-  "version": "0.64.0",
+  "approved": "2026-12-06",
+  "version": "0.65.0",
   "commit": "1869469",
   "mirrors": [
-    "app/src/main/java/org/fluidmessages/MainActivity.java",
+    "app/src/main/kotlin/org/fluidmessages/LinkedComputers.kt",
+    "app/src/main/kotlin/org/fluidmessages/Companions.kt",
     "app/src/main/java/org/fluidmessages/SyncJob.java",
-    "server/settings.js",
-    "server/main.py"
+    "server/devices.js",
+    "server/mirrors.py"
   ]
 }
