@@ -1,0 +1,1 @@
+Chats on FluidMessages Web open at the newest message and stay there while photos and previews load, also after the Calls tab or Settings. Long chats draw only their newest messages, with Show earlier messages at the top, so the web app uses much less memory. The desktop app's window starts with fewer background browser features.

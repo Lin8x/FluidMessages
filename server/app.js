@@ -794,11 +794,24 @@ function playReaction(row, emoji, id) {
   setTimeout(() => burst.remove(), 1500);
 }
 
+// Only the newest messages of a chat are drawn (each one is a stack of page elements, and a long chat is thousands);
+// "Show earlier messages" at the top adds more. Opening another chat starts over.
+const SHOWN_AT_FIRST = 150;
+let shownCount = SHOWN_AT_FIRST, shownFor = null;
+// Anything in the chat changing size (a picture loading, a link preview arriving), or the chat pane coming back into
+// view after the Calls tab or Settings, keeps you at the newest message if that's where you were.
+const endWatch = new ResizeObserver(() => keepAtEnd());
+
 function showMessages(preserve = false) {
   const conversation = get('conversation');
   const scrollTop = conversation.scrollTop;
-  const atEnd = conversation.scrollHeight - scrollTop - conversation.clientHeight < 48;
+  // A pane that's hidden right now (the Calls tab, Settings) has no size: keep what it was, so it comes back right.
+  const atEnd = conversation.clientHeight ? conversation.scrollHeight - scrollTop - conversation.clientHeight < 48
+    : conversation.dataset.atEnd !== 'false';
+  if (shownFor !== active) { shownFor = active; shownCount = SHOWN_AT_FIRST; }
   conversation.replaceChildren();
+  endWatch.disconnect();  // lets go of the rows just removed
+  endWatch.observe(conversation);
   // A chat with a code asks for it before showing anything (chats.js).
   if (typeof chatLockGate === 'function' && chatLockGate(conversation)) return;
   // A message request: Accept, Delete, Block, and Block and report spam at the top (requests.js).
@@ -817,8 +830,25 @@ function showMessages(preserve = false) {
   const nickServ = typeof nickServCards === 'function' ? nickServCards(history) : null;
   // Photos and videos from the same person in the same minute show as one set (media.js).
   const sets = typeof findMediaSets === 'function' ? findMediaSets(history, sender) : {starts: new Map(), hidden: new Set()};
+  // Where drawing starts: never in the middle of a set of photos or a folded NickServ card.
+  let first = Math.max(0, history.length - shownCount);
+  while (first > 0 && (sets.hidden.has(first) || nickServ?.hidden.has(first))) first--;
+  if (first > 0) {
+    const earlier = element('button', 'Show earlier messages', 'show-earlier');
+    earlier.type = 'button';
+    earlier.addEventListener('click', () => {
+      shownCount += 300;
+      // Stays on the same message: what was at the top is still there, with the earlier ones above it.
+      const box = get('conversation'), below = box.scrollHeight - box.scrollTop;
+      showMessages(true);
+      box.scrollTop = box.scrollHeight - below;
+      box.dataset.atEnd = 'false';
+    });
+    conversation.append(earlier);
+  }
   for (const message of history) {
     position++;
+    if (position < first) continue;
     if (nickServ?.hidden.has(position) || sets.hidden.has(position)) continue;
     const set = sets.starts.get(position);
     const messageDay = day(timeOf(message));
@@ -939,6 +969,8 @@ function showMessages(preserve = false) {
   }
   conversation.scrollTop = preserve && !atEnd ? scrollTop : conversation.scrollHeight;
   conversation.dataset.atEnd = String(!preserve || atEnd);
+  // Pictures, link previews and blurred photos grow after this; stay at the newest message while they do.
+  for (const row of conversation.children) endWatch.observe(row);
 }
 
 /** "Disappears in 3 h": what the timer by a disappearing message says. Rounds up below an hour, so it never reads 0. */
@@ -975,11 +1007,12 @@ setInterval(() => { for (const timer of document.querySelectorAll('#conversation
 // Pictures and videos load after the chat is drawn; if you were at the newest message, stay there as they grow.
 get('conversation').addEventListener('scroll', () => {
   const box = get('conversation');
+  if (!box.clientHeight) return;  // hidden: nothing to measure
   box.dataset.atEnd = String(box.scrollHeight - box.scrollTop - box.clientHeight < 48);
 }, {passive: true});
 function keepAtEnd() {
   const box = get('conversation');
-  if (box.dataset.atEnd === 'true') box.scrollTop = box.scrollHeight;
+  if (box.dataset.atEnd !== 'false' && box.clientHeight) box.scrollTop = box.scrollHeight;
 }
 get('conversation').addEventListener('load', keepAtEnd, true);
 get('conversation').addEventListener('loadedmetadata', keepAtEnd, true);

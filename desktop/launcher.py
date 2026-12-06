@@ -91,6 +91,15 @@ def browser():
     return next((str(path) for path in candidates if path.exists()), None)
 
 
+# One page needs far less than a full browser: no extensions, translation, syncing, or background updates, one
+# process for pages, and a small cache. About half the memory of a plain app window.
+LEAN = ["--renderer-process-limit=1", "--process-per-site", "--disable-extensions", "--disable-component-extensions-with-background-pages",
+        "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps",
+        "--disable-breakpad", "--no-pings", "--disk-cache-size=16777216", "--media-cache-size=16777216",
+        "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,"
+        "InterestFeedContentSuggestions,SpareRendererForSitePerProcess,BackForwardCache,PrivacySandboxSettings4"]
+
+
 def open_window(url, folder):
     """Opens the app window. With Chrome, Edge, or Brave it's a browser of its own (its own profile in the data
     folder), so it's returned, and closing the window ends it. Otherwise None: the page says when it closes."""
@@ -99,7 +108,7 @@ def open_window(url, folder):
         profile = folder / "window"
         profile.mkdir(exist_ok=True)
         return subprocess.Popen([app, "--app=" + url, "--user-data-dir=" + str(profile), "--no-first-run",
-                                 "--no-default-browser-check", "--class=" + APP],
+                                 "--no-default-browser-check", "--class=" + APP, *LEAN],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # In the Flatpak and Snap, xdg-open hands the address to your browser outside the sandbox. Python's webbrowser
     # looks for it only when there's a display, which those sandboxes don't need anymore.

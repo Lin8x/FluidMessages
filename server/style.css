@@ -1399,3 +1399,5 @@ body[data-section="settings"] .sidebar, body[data-section="settings"] .thread-pa
 .strength { display: grid; gap: .25rem; margin-top: -.2rem; }
 .strength meter { width: 100%; height: .4rem; }
 .strength small { color: var(--muted); font-size: .8rem; line-height: 1.4; min-height: 1.1em; }
+#conversation > .show-earlier { align-self: center; margin: 4px auto 10px; padding: 6px 14px; border: 1px solid var(--line, currentColor);
+  border-radius: 999px; background: transparent; color: var(--accent, inherit); font-size: 13px; cursor: pointer; }
