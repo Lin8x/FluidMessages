@@ -32,7 +32,9 @@ final class Backup {
         // Added with Telegram; older versions skip them when they restore.
         "protocolTELEGRAM", TelegramSettings.SECRET_DEFAULT
     };
-    private static final long FILE_BUDGET = 24L * 1024 * 1024, FILE_LIMIT = 2L * 1024 * 1024;
+    private static final long FILE_BUDGET = 32L * 1024 * 1024, FILE_LIMIT = 5L * 1024 * 1024;
+    // The disappearing-message timers: the default, and each chat's own with when it was set (Disappearing).
+    static final String TIMERS = "disappearing";
     static final String[] EFFECTS = {"speed", "sound", "receiveSound", "haptics", "sendTone", "receiveTone", "sendHaptics",
         "soundVolume", "soundStream"};
     // "mutedUntil": when timed mutes end (Mutes). Older versions skip it when they restore, so those mutes become forever.
@@ -67,6 +69,13 @@ final class Backup {
             // Each chat's own sender type, by address. Older versions ignore this key when they restore.
             JSONObject senderTypes = SenderStyle.overrides(preferences);
             if (senderTypes.length() > 0) settings.put(SENDER_TYPES, senderTypes);
+            JSONObject timers = new JSONObject();
+            for (var entry : preferences.getAll().entrySet()) {
+                String key = entry.getKey();
+                if ((key.equals("disappearAll") || key.startsWith("disappear.") || key.startsWith("disappearSince."))
+                        && (entry.getValue() instanceof Integer || entry.getValue() instanceof Long)) timers.put(key, entry.getValue());
+            }
+            if (timers.length() > 0) settings.put(TIMERS, timers);
         }
         if (options.has(BackupCategory.CHAT_THEMES)) {
             for (var keys = profiles.keys(); keys.hasNext();) {
@@ -78,7 +87,7 @@ final class Backup {
         if (options.has(BackupCategory.PROTOCOLS)) object.put("protocols", exportProtocols(context, preferences));
         if (options.has(BackupCategory.APPEARANCE) || options.has(BackupCategory.EFFECTS)) object.put("theme", theme);
         if (options.has(BackupCategory.CHAT_SETTINGS) || options.has(BackupCategory.CHAT_THEMES)) object.put("settings", settings);
-        byte[] json = object.toString().getBytes(StandardCharsets.UTF_8);
+        byte[] json = fit(object);
         // FMB2 (BackupFormat): xz, and with a password AES-256-GCM under an Argon2id key using as much memory as the app
         // may (up to 256 MiB; the settings are in the file's header). Callers are off the main thread.
         var stretch = Seal.Stretch.forBackups(Runtime.getRuntime().maxMemory());
@@ -147,6 +156,13 @@ final class Backup {
         if (options.has(BackupCategory.CHAT_SETTINGS)) {
             apply(editor, settings, SETTINGS, archivedCategory(object, BackupCategory.CHAT_SETTINGS));
             restoreSenderTypes(editor, settings);
+            JSONObject timers = settings == null ? null : settings.optJSONObject(TIMERS);
+            if (timers != null) for (var keys = timers.keys(); keys.hasNext();) {
+                String key = keys.next();
+                if (key.length() > 300) continue;
+                if (key.equals("disappearAll") || key.startsWith("disappear.")) editor.putInt(key, timers.optInt(key));
+                else if (key.startsWith("disappearSince.")) editor.putLong(key, timers.optLong(key));
+            }
         }
         JSONObject protocols = options.has(BackupCategory.PROTOCOLS) ? object.optJSONObject("protocols") : null;
         if (protocols != null) restored += restoreProtocols(context, protocols, editor);
@@ -182,8 +198,10 @@ final class Backup {
     }
 
     /**
-     * MMS and internet message history, with small attachments embedded (up to 2 MB each and 24 MB in
-     * all). Larger files are listed but stay on the companion or phone, and show as not downloaded.
+     * MMS and internet message history, all of it, with attachments embedded newest first (up to 5 MB each, which
+     * covers every picture message a carrier delivers, and 32 MB in all, which keeps the file under the format's
+     * 64 MB). Larger files are listed but stay on the companion or phone, and show as not downloaded. Internet call
+     * history comes along too.
      *
      * Telegram Secret Chats are left out: Telegram keeps them on one device on purpose, and a backup can be copied
      * to FluidMessages Web, a file server, or another phone. Their messages stay only on this phone.
@@ -193,7 +211,7 @@ final class Backup {
         var messages = new JSONArray();
         var files = new JSONObject();
         long budget = FILE_BUDGET;
-        for (JSONObject message : store.read()) {
+        for (JSONObject message : store.readAll()) {
             if (DirectTelegram.secretRecord(preferences, message)) continue;
             messages.put(message);
             String id = message.getString("id");
@@ -210,7 +228,37 @@ final class Backup {
         for (var entry : preferences.getAll().entrySet()) {
             if (entry.getKey().startsWith("protocolRoute.") && entry.getValue() instanceof String value) settings.put(entry.getKey(), value);
         }
-        return new JSONObject().put("messages", messages).put("files", files).put("settings", settings);
+        // Internet calls (CallHistory), kept sealed on this phone, go into the backup readable so another phone can restore them.
+        return new JSONObject().put("messages", messages).put("files", files).put("settings", settings)
+            .put("calls", new JSONArray(CallHistory.read(context)));
+    }
+
+    /**
+     * The backup as JSON, under the format's 64 MB (BackupFormat.MAX): when a long history and its files would go over,
+     * the oldest embedded files are left out (their messages stay, shown as not downloaded) rather than the backup failing.
+     */
+    static byte[] fit(JSONObject object) throws Exception {
+        byte[] json = object.toString().getBytes(StandardCharsets.UTF_8);
+        var protocols = object.optJSONObject("protocols");
+        var files = protocols == null ? null : protocols.optJSONObject("files");
+        long limit = BackupFormat.MAX - 512 * 1024;
+        if (json.length <= limit || files == null || files.length() == 0) return json;
+        // Oldest last: messages are listed newest first, and each file is named after its message ("photo:<id>").
+        var order = new java.util.HashMap<String, Integer>();
+        var messages = protocols.optJSONArray("messages");
+        for (int i = 0; messages != null && i < messages.length(); i++) {
+            var message = messages.optJSONObject(i);
+            if (message != null) order.putIfAbsent(message.optString("id"), i);
+        }
+        var names = new java.util.ArrayList<String>();
+        for (var keys = files.keys(); keys.hasNext();) names.add(keys.next());
+        names.sort(java.util.Comparator.comparingInt(name -> order.getOrDefault(name.substring(name.indexOf(':') + 1), Integer.MAX_VALUE)));
+        long over = json.length - limit;
+        for (int i = names.size() - 1; i >= 0 && over > 0; i--) {
+            over -= files.optString(names.get(i)).length() + names.get(i).length() + 6;
+            files.remove(names.get(i));
+        }
+        return object.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     /** Adds messages that aren't on this phone yet; repeating a restore adds nothing new. */
@@ -222,17 +270,24 @@ final class Backup {
         for (int i = 0; messages != null && i < messages.length(); i++) {
             var message = messages.optJSONObject(i);
             if (message == null || !message.optString("id").matches("[A-Za-z0-9_-]{1,100}") || !message.has("date")
-                    || message.optBoolean("secret") || store.find(message.getString("id")) != null) continue;
+                    || message.optBoolean("secret")) continue;
             String id = message.getString("id");
+            boolean known = store.find(id) != null;
             String photo = files == null ? "" : files.optString("photo:" + id);
             String file = files == null ? "" : files.optString("file:" + id);
-            if (!photo.isEmpty()) store.putPhoto(id, android.util.Base64.decode(photo, android.util.Base64.NO_WRAP));
-            if (!file.isEmpty()) try (var input = new ByteArrayInputStream(android.util.Base64.decode(file, android.util.Base64.NO_WRAP))) {
-                store.putFile(id, input, FILE_LIMIT);
+            // Restoring again fills in a photo or file that's missing here, without adding the message twice.
+            if (!photo.isEmpty() && !store.photoFile(id).isFile()) store.putPhoto(id, android.util.Base64.decode(photo, android.util.Base64.NO_WRAP));
+            if (!file.isEmpty() && !store.attachmentFile(id).isFile()) {
+                try (var input = new ByteArrayInputStream(android.util.Base64.decode(file, android.util.Base64.NO_WRAP))) {
+                    store.putFile(id, input, FILE_LIMIT);
+                }
             }
+            if (known) continue;
             store.put(message);
             restored++;
         }
+        var calls = protocols.optJSONArray("calls");
+        if (calls != null) restored += CallHistory.restore(context, calls);
         var settings = protocols.optJSONObject("settings");
         apply(editor, settings, PROTOCOLS, false);
         if (settings != null) for (var keys = settings.keys(); keys.hasNext();) {

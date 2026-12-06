@@ -45,6 +45,34 @@ final class CallHistory {
         } catch (Exception ignored) {}
     }
 
+    /** Adds calls from a backup that aren't here yet (same call id, or same address and time); returns how many. */
+    static synchronized int restore(Context context, JSONArray saved) {
+        var calls = read(context);
+        int added = 0;
+        for (int i = 0; i < saved.length() && calls.size() < LIMIT; i++) {
+            var call = saved.optJSONObject(i);
+            if (call == null || call.optLong("date") <= 0) continue;
+            boolean known = false;
+            for (var existing : calls) {
+                if (!call.optString("call_id").isEmpty() ? call.optString("call_id").equals(existing.optString("call_id"))
+                        : call.optString("address").equals(existing.optString("address")) && call.optLong("date") == existing.optLong("date")) {
+                    known = true;
+                    break;
+                }
+            }
+            if (known) continue;
+            calls.add(call);
+            added++;
+        }
+        if (added == 0) return 0;
+        calls.sort((a, b) -> Long.compare(b.optLong("date"), a.optLong("date")));
+        try {
+            var prefs = prefs(context);
+            prefs.edit().putString("internetCalls", Privacy.seal(prefs, new JSONArray(calls).toString())).apply();
+        } catch (Exception ignored) { return 0; }
+        return added;
+    }
+
     /** Records how a call on the call screen ended. */
     static void finished(Context context, String address, String title, boolean video, String protocol, JSONObject report) {
         boolean incoming = report.optBoolean("incoming");

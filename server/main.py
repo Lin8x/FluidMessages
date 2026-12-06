@@ -35,6 +35,7 @@ import running_status
 import sync_merge
 import telegram_client
 import tor_route
+import phone_sync
 import updates
 
 ROOT = Path(__file__).resolve().parent
@@ -774,6 +775,7 @@ def erase_everything():
         db.execute("VACUUM")
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     erase_files(ids)
+    phone_sync.erase(gateway.files)
     gateway.erase()
     with DECOYS.lock:
         DECOYS.sessions.clear()
@@ -1660,7 +1662,9 @@ class Handler(BaseHTTPRequestHandler):
                                  "prefs": web_prefs(db), "welcomed": welcomed(db), "web_chats": web_chats(db),
                                  # The private folder's chats, once this session opened it with its passcode.
                                  "private_chats": private_all(db) if self.private_open else [],
-                                 "web_favorites": web_favorites(db), "web_contacts": web_contacts(db), **merge_snapshot(db)},
+                                 "web_favorites": web_favorites(db), "web_contacts": web_contacts(db), **merge_snapshot(db),
+                                 # The phone's Recents and its contacts' photos (phone_sync.py).
+                                 **phone_sync.snapshot(db, self.private_check(db))},
                                  self.private_check(db)))
             elif self.path == "/api/privacy":
                 self.reply(200, self.privacy_status(db))
@@ -1807,6 +1811,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/stickers/upload":
             self.sticker_upload()
             return
+        if self.path.startswith("/api/sync/media?id="):
+            self.phone_media_upload(kind)
+            return
         try:
             data = self.read_json(8_000_000)
             if self.path.startswith("/api/merge"):
@@ -1901,15 +1908,46 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(200, response)
 
+    def phone_media_upload(self, kind):
+        """One photo or video from a picture message on the phone (phone_sync.py). Only the phone's token sends them."""
+        if kind != "token":
+            self.reply(403, {"error": "Only your phone sends its photos"})
+            return
+        self.connection.settimeout(130)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            response = phone_sync.store(gateway.files, unquote(self.path.removeprefix("/api/sync/media?id=")), self.rfile, size)
+        except (ValueError, OSError) as error:
+            self.reply(400, {"error": str(error)})
+        else:
+            self.reply(200, response)
+
+    def phone_attachment(self, db, message_id):
+        """A picture message's file from the phone's last sync, and where this server keeps it."""
+        row = db.execute("SELECT content FROM inbox WHERE id=1").fetchone()
+        for message in json.loads(row[0]) if row else []:
+            if str(message.get("id")) == message_id and message.get("attachment"):
+                return message, phone_sync.media_path(gateway.files, message_id)
+        return None, None
+
     def send_file(self, message_id):
+        path = None
         with closing(connect()) as db:
             row = db.execute("SELECT payload FROM protocol_messages WHERE id=?", (message_id,)).fetchone()
             hide = self.private_check(db)
+            phone = None
+            if not row:
+                try:
+                    phone, path = self.phone_attachment(db, message_id)
+                except ValueError:
+                    phone = None
+        if phone is not None:
+            row = (json.dumps(phone),)
         if row and hide and hide(json.loads(row[0]).get("address")):
             row = None
         attachment = json.loads(row[0]).get("attachment") if row else None
         try:
-            path = gateway.file_path(message_id)
+            path = path or gateway.file_path(message_id)
         except ValueError:
             path = None
         if not attachment or path is None or not path.is_file():
@@ -2163,6 +2201,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Invalid message")
                     if message.get("protocol", "sms") not in ("sms", "mms"):
                         raise ValueError("Invalid phone protocol")
+                    if "attachment" in message:
+                        message["attachment"] = phone_sync.clean_attachment(message["attachment"])
                     if "thumbnail" in message and (not isinstance(message["thumbnail"], str)
                             or len(message["thumbnail"]) > 160_000 or not re.fullmatch(r"[A-Za-z0-9+/=]+", message["thumbnail"])):
                         raise ValueError("Invalid MMS thumbnail")
@@ -2171,9 +2211,24 @@ class Handler(BaseHTTPRequestHandler):
                     merger.hold_timers(db, phone_privacy)
                     gateway.save_settings(db, phone_privacy, from_phone=True)
                 db.execute("INSERT OR REPLACE INTO inbox VALUES (1, ?, ?)", (json.dumps(messages), now))
+                # The phone's Recents, when it sends them (phones before 0.64 don't).
+                if "calls" in data:
+                    phone_sync.save(db, "calls", phone_sync.clean_calls(data["calls"]), now)
+                # Photos and videos of picture messages the phone no longer has go with them.
+                if data.get("media") is True:
+                    phone_sync.prune(gateway.files, messages)
                 db.execute("INSERT OR REPLACE INTO phone_appearance VALUES (1, ?)",
                            (json.dumps(appearance_snapshot(data.get("appearance"))),))
                 return {"updated": now}
+            if self.path == "/api/sync/media/missing":
+                if self.kind != "token":
+                    raise ValueError("Only your phone sends its photos")
+                return {"missing": phone_sync.missing(gateway.files, data.get("ids"))}
+            if self.path == "/api/sync/avatars":
+                if self.kind != "token":
+                    raise ValueError("Only your phone sends its contact photos")
+                phone_sync.save(db, "avatars", phone_sync.clean_avatars(data.get("avatars")), now)
+                return {"ok": True}
             if self.path == "/api/schedule":
                 address, body, due = data["address"], data["body"], data["due"]
                 format = data.get("protocol", "sms")
@@ -2346,6 +2401,7 @@ if __name__ == "__main__":
         if not any(column["name"] == "protocol" for column in db.execute("PRAGMA table_info(jobs)")):
             db.execute("ALTER TABLE jobs ADD COLUMN protocol TEXT NOT NULL DEFAULT 'sms'")
         db.executescript(protocol_gateway.SCHEMA)
+        db.executescript(phone_sync.SCHEMA)
         db.executescript(auth.SCHEMA)
         auth.Auth.migrate(db)
     authority = auth.Auth(connect, DB.parent, TOKEN)

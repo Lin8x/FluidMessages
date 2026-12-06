@@ -429,6 +429,17 @@ function messageActions(message, row) {
     button.addEventListener('click', () => { menu.open = false; callback(); });
     place.append(button);
   };
+  // A text waiting for the phone (jobMessages): copy it, or cancel it while it hasn't gone to the phone yet.
+  if (message.job) {
+    if (message.body) action('Copy text', () => navigator.clipboard?.writeText(message.body));
+    if (message.jobState === 'scheduled') {
+      action('Cancel scheduled text', async () => {
+        try { await api('cancel', {id: message.job}); await refresh(); } catch (error) { showError(error); }
+      });
+    }
+    pressOpens(row, menu);
+    return menu;
+  }
   // Every sample chat can reply and react, group texts included (chats.js).
   const sendable = senderAddress(threadAddress(active)) || internet(threadProtocol(active)) || (typeof sampleOn !== 'undefined' && sampleOn);
   if (sendable) action('Reply', () => { setReply(quoteOf(message), message.id); get('body').focus(); });
@@ -1112,7 +1123,11 @@ function threadButton(key, messages, showTags) {
   if (hint) (copy.querySelector('.tags') || copy).append(element('span', 'from ' + hint, 'account-hint'));
   const meetingLine = (typeof meetingPreview === 'function' ? meetingPreview(message.body || '') : null)
     || (typeof cardPreview === 'function' ? cardPreview(message.body || '') : null);
-  copy.append(element('small', /^FM[12]:/.test(message.body || '') ? '🔒 Encrypted with FluidMessages' : meetingLine || message.body));
+  // A photo or video with no words says what it is; a text waiting for the phone says it's scheduled.
+  const mediaLine = message.attachment && !message.body ? (/^video\//.test(message.attachment.mime || '') ? '🎥 Video'
+    : /^image\//.test(message.attachment.mime || '') ? '📷 Photo' : '📎 ' + (message.attachment.name || 'File')) : '';
+  const line = /^FM[12]:/.test(message.body || '') ? '🔒 Encrypted with FluidMessages' : meetingLine || mediaLine || message.body;
+  copy.append(element('small', message.job ? '🕓 Scheduled: ' + line : line));
   const time = timeOf(message);
   // Photos where one is known, like the sample contacts' (people.js), otherwise tinted initials.
   const face = setAvatar(element('span', '', 'avatar'), threadTitle(key));
@@ -1198,6 +1213,24 @@ function showThreads() {
   if (typeof updateTabBadges === 'function') updateTabBadges();
 }
 
+/**
+ * Texts this browser queued for the phone, shown in their chat like sent texts, but saying when they go out instead
+ * of Sent. Once the phone sends one, its real text comes with the next sync and this stand-in goes.
+ */
+function jobMessages(jobs) {
+  const now = Date.now();
+  return jobs.filter((job) => typeof job.id === 'number' && ['sms', 'mms'].includes(job.protocol || 'sms')
+      && (['scheduled', 'claimed'].includes(job.state) || (job.state === 'failed' && now - job.due < 86400000)))
+    .map((job) => ({
+      id: 'job-' + job.id, job: job.id, jobState: job.state, address: job.address, body: job.body, date: job.due, type: 2,
+      protocol: job.protocol || 'sms', read: 1,
+      status: job.state === 'failed' ? 'Your phone couldn’t send it'
+        : job.state === 'claimed' ? 'Sending from your phone…'
+        : job.due > now + 30000 ? 'Scheduled'
+        : 'Waiting for your phone',
+    }));
+}
+
 function showJobs(jobs) {
   const queue = get('jobs');
   // The Scheduled button shows only while something is waiting, so it isn't one more thing on screen.
@@ -1236,7 +1269,8 @@ async function refresh() {
   if (currentSession !== session || request !== refreshNumber) return;
   // Redraws when anything changed: a phone sync, new or updated internet messages, or the settings.
   const look = JSON.stringify([snapshot.appearance, snapshot.follow_phone, snapshot.web_appearance, snapshot.routes, snapshot.messages,
-    snapshot.prefs, snapshot.accounts, snapshot.web_chats, snapshot.web_favorites, snapshot.invites, snapshot.channels, snapshot.connections]);
+    snapshot.prefs, snapshot.accounts, snapshot.web_chats, snapshot.web_favorites, snapshot.invites, snapshot.channels, snapshot.connections,
+    snapshot.phone_calls, snapshot.phone_avatars, jobMessages(jobs).map((job) => [job.id, job.status])]);
   welcomed = snapshot.welcomed !== false;
   if (!refreshed || updated !== snapshot.updated || look !== lastLook) {
     lastLook = look;
@@ -1256,7 +1290,10 @@ async function refresh() {
     if (typeof routes !== 'undefined') routes = snapshot.routes || [];
     if (Array.isArray(snapshot.appearance?.enabledProtocols)) enabled = new Set(snapshot.appearance.enabledProtocols);
     updated = snapshot.updated;
-    inbox = snapshot.messages;
+    // Texts waiting for the phone show in their chats as scheduled (jobMessages).
+    inbox = snapshot.messages.concat(jobMessages(jobs)).sort((a, b) => b.date - a.date);
+    // Contact photos before the chat list draws (people.js).
+    if (typeof noticePhone === 'function') noticePhone(snapshot);
     if (typeof noticeSnapshot === 'function') noticeSnapshot(snapshot);
     rebuildThreads();
     showThreads();

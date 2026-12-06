@@ -1,0 +1,13 @@
+{
+  "title": "Sync to every computer and server, and test the connection",
+  "artifact": "https://claude.ai/artifact/Mo5UR8RYmqGQxH7Sp7qYsD",
+  "approved": null,
+  "version": "0.64.0",
+  "commit": "1869469",
+  "mirrors": [
+    "app/src/main/java/org/fluidmessages/MainActivity.java",
+    "app/src/main/java/org/fluidmessages/SyncJob.java",
+    "server/settings.js",
+    "server/main.py"
+  ]
+}

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sync to every device, and test the connection</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Every device keeps a copy</h1>
+    <p>Clickable mockup for FluidMessages. Your phone syncs to as many computers and servers as you like, they copy from each other, and a Test connection button on each side checks the link. Names and addresses are made up.</p>
+  </div>
+  <div class="switch" role="tablist" aria-label="Which app">
+    <button id="as-phone" role="tab" aria-selected="true">Phone</button>
+    <button id="as-web" role="tab" aria-selected="false">Web and desktop</button>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="device" id="device" aria-label="FluidMessages mockup">
+    <div class="status"><span>9:41</span><span>▮▮▮ ◔</span></div>
+    <div class="bar">
+      <button class="icon" id="back" aria-label="Back">‹</button>
+      <strong id="title">FluidMessages Web</strong>
+    </div>
+    <div class="screen" id="screen"></div>
+  </section>
+
+  <aside class="notes">
+    <h2 id="notes-title">What changes</h2>
+    <ul id="notes"></ul>
+    <h2>Try</h2>
+    <ul id="tries"></ul>
+  </aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

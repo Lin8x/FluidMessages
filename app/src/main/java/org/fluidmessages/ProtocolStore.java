@@ -145,6 +145,15 @@ final class ProtocolStore extends SQLiteOpenHelper {
         }
     }
 
+    /** Every stored message, newest first, without the screen's 2,000 limit: for backups. */
+    List<JSONObject> readAll() throws Exception {
+        var result = new ArrayList<JSONObject>();
+        try (var cursor = getReadableDatabase().query("messages", new String[]{"payload"}, null, null, null, null, "date DESC, id DESC")) {
+            while (cursor.moveToNext()) result.add(decode(cursor.getString(0)));
+        }
+        return result;
+    }
+
     List<JSONObject> read() throws Exception {
         var result = new ArrayList<JSONObject>();
         try (var cursor = getReadableDatabase().query("messages", new String[]{"payload"}, null, null, null, null,

@@ -145,7 +145,7 @@ public final class SyncJob extends JobService {
 
     /**
      * Adds picture and group messages, which FluidMessages keeps itself rather than in Android's SMS store, so group
-     * chats show up in the browser too. Files stay on the phone; the companion shows their caption.
+     * chats show up in the browser too. Their photos and videos follow, once each (uploadMedia).
      */
     private static org.json.JSONArray withMms(Context context, org.json.JSONArray texts) {
         var rows = new java.util.ArrayList<JSONObject>();
@@ -158,6 +158,9 @@ public final class SyncJob extends JobService {
                     .put("body", item.optString("body")).put("date", item.optLong("date")).put("type", item.optInt("type"))
                     .put("read", item.optInt("read", 1)).put("protocol", "mms").put("status", item.optString("status"));
                 if (item.has("reaction_target")) row.put("reaction_target", item.optString("reaction_target"));
+                // Its photo or video, uploaded after the sync (uploadMedia), so the web shows it and groups sets.
+                var attachment = CompanionSync.attachment(context, item);
+                if (attachment != null) row.put("attachment", attachment);
                 String author = item.optString("author");
                 var person = SmsStore.validRecipient(author) ? contacts.find(author) : null;
                 if (!author.isEmpty()) row.put("author", person == null ? author : person.name());
@@ -215,17 +218,84 @@ public final class SyncJob extends JobService {
             }
         }
         privacy.put("fluid_encryption", new JSONObject().put("protocols", fluidProtocols).put("chats", fluidChats));
+        // The Phone tab's Recents; "media" says this phone uploads picture message files, so the server may drop old ones.
+        var calls = CompanionSync.calls(context, prefs);
         post(prefs, url, token, "sync", new JSONObject().put("messages", messages).put("privacy", privacy)
-            .put("appearance", CompanionAppearance.snapshot(prefs, messages)));
+            .put("appearance", CompanionAppearance.snapshot(prefs, messages)).put("calls", calls).put("media", true));
+        try { uploadAvatars(context, prefs, url, token, messages, calls); } catch (Exception ignored) {}
+        try { uploadMedia(context, prefs, url, token, messages); } catch (Exception ignored) {}
+    }
+
+    /** Sends each photo and video the server doesn't have yet, newest first, up to 150 MB a sync. */
+    private static void uploadMedia(Context context, android.content.SharedPreferences prefs, String url, String token,
+                                    org.json.JSONArray messages) throws Exception {
+        var ids = new org.json.JSONArray();
+        for (int i = 0; i < messages.length(); i++) {
+            var row = messages.optJSONObject(i);
+            if (row != null && row.has("attachment")) ids.put(row.optString("id"));
+        }
+        if (ids.length() == 0) return;
+        var missing = postLarge(prefs, url, token, "sync/media/missing", new JSONObject().put("ids", ids)).optJSONArray("missing");
+        long budget = 150L * 1024 * 1024;
+        var store = ProtocolStore.get(context);
+        for (int i = 0; missing != null && i < missing.length() && !Thread.currentThread().isInterrupted(); i++) {
+            var item = store.find(missing.optString(i));
+            var file = item == null ? null : CompanionSync.file(context, item);
+            if (file == null || file.length() > 25L * 1024 * 1024 || file.length() > budget) continue;
+            budget -= file.length();
+            uploadFile(prefs, url, token, item.optString("id"), file);
+        }
+    }
+
+    /** Contact photos for the people in these chats and calls, only when one changed since the last time. */
+    private static void uploadAvatars(Context context, android.content.SharedPreferences prefs, String url, String token,
+                                      org.json.JSONArray messages, org.json.JSONArray calls) throws Exception {
+        var numbers = new java.util.LinkedHashSet<String>();
+        for (int i = 0; i < messages.length(); i++) numbers.add(messages.getJSONObject(i).optString("address"));
+        for (int i = 0; i < calls.length(); i++) numbers.add(calls.getJSONObject(i).optString("address"));
+        var avatars = CompanionSync.avatars(context, prefs, numbers);
+        String print = CompanionSync.fingerprint(url + avatars);
+        String key = "status.avatarsSent." + CompanionSync.fingerprint(url);
+        if (print.equals(prefs.getString(key, ""))) return;
+        postLarge(prefs, url, token, "sync/avatars", new JSONObject().put("avatars", avatars));
+        prefs.edit().putString(key, print).apply();
+    }
+
+    private static void uploadFile(android.content.SharedPreferences prefs, String root, String token, String id, java.io.File file) throws Exception {
+        NetworkGate.requireInternet();
+        var connection = CompanionTls.open(prefs, root + "/api/sync/media?id=" + java.net.URLEncoder.encode(id, "UTF-8"));
+        try {
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(120_000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("Content-Type", "application/octet-stream");
+            connection.setFixedLengthStreamingMode(file.length());
+            connection.setDoOutput(true);
+            try (var output = connection.getOutputStream(); var input = new java.io.FileInputStream(file)) { input.transferTo(output); }
+            if (connection.getResponseCode() != 200) throw new IOException("FluidMessages Web returned HTTP " + connection.getResponseCode());
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static JSONObject postLarge(android.content.SharedPreferences prefs, String root, String token, String endpoint, JSONObject data) throws Exception {
+        return post(prefs, root, token, endpoint, data, 30_000);
     }
 
     private static JSONObject post(android.content.SharedPreferences prefs, String root, String token, String endpoint, JSONObject data) throws Exception {
+        return post(prefs, root, token, endpoint, data, 8000);
+    }
+
+    private static JSONObject post(android.content.SharedPreferences prefs, String root, String token, String endpoint, JSONObject data,
+                                   int timeout) throws Exception {
         // Pinned to FluidMessages Web's certificate when one was saved (CompanionTls).
         NetworkGate.requireInternet();
         var connection = CompanionTls.open(prefs, root + "/api/" + endpoint);
         try {
             connection.setConnectTimeout(8000);
-            connection.setReadTimeout(8000);
+            connection.setReadTimeout(timeout);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Authorization", "Bearer " + token);
@@ -236,8 +306,10 @@ public final class SyncJob extends JobService {
             try (var output = connection.getOutputStream()) { output.write(content); }
             if (connection.getResponseCode() != 200) throw new IOException("FluidMessages Web returned HTTP " + connection.getResponseCode());
             try (var input = connection.getInputStream()) {
-                byte[] response = input.readNBytes(32769);
-                if (response.length > 32768) throw new IOException("FluidMessages Web response is too large");
+                // The list of photos a server still needs can be long; everything else is small.
+                int limit = timeout > 8000 ? 1024 * 1024 : 32768;
+                byte[] response = input.readNBytes(limit + 1);
+                if (response.length > limit) throw new IOException("FluidMessages Web response is too large");
                 return new JSONObject(new String(response, StandardCharsets.UTF_8));
             }
         } finally {

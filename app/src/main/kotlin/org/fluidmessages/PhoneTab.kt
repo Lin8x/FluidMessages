@@ -312,7 +312,7 @@ private fun webField(address: ChatAddress): ContactField = when (address.service
     else -> ContactField(ContactField.Kind.CHAT, NewAddress.label(address.service), address.address)
 }
 
-private fun readCalls(context: Context, phoneCalls: Boolean): List<CallEntry> {
+internal fun readCalls(context: Context, phoneCalls: Boolean): List<CallEntry> {
     // Internet calls come from FluidMessages' own list; phone calls from Android's call history.
     val internet = CallHistory.read(context).map {
         CallEntry(it.optString("title").ifEmpty { it.optString("address") }, "", it.optInt("type"), it.optLong("date"), it.optLong("seconds"),

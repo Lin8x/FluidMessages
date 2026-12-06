@@ -28,7 +28,28 @@ const phoneTab = {view: 'recents', keypad: false, dialed: '', query: '', missedO
 
 // Avatars: a photo where one is known, otherwise initials.
 
-function photoFor(name) { return sampleOn && name ? SAMPLE_PHOTOS[name] || '' : ''; }
+function photoFor(name) {
+  if (!name) return '';
+  if (sampleOn) return SAMPLE_PHOTOS[name] || '';
+  return phonePhotos.get(name) || phonePhotos.get('#' + digitsOf(name).slice(-10)) || '';
+}
+
+// The phone's Recents and its contacts' photos, from its last sync (server/phone_sync.py).
+let phoneCalls = [];
+let phonePhotos = new Map();
+
+function noticePhone(snapshot) {
+  phoneCalls = Array.isArray(snapshot.phone_calls) ? snapshot.phone_calls : [];
+  phonePhotos = new Map();
+  for (const entry of Array.isArray(snapshot.phone_avatars) ? snapshot.phone_avatars : []) {
+    const url = 'data:image/jpeg;base64,' + entry.photo;
+    if (entry.name) phonePhotos.set(entry.name, url);
+    for (const number of entry.numbers || []) if (digitsOf(number).length >= 3) phonePhotos.set('#' + digitsOf(number).slice(-10), url);
+  }
+}
+
+/** How the phone's call types read: Android's 1 incoming, 2 outgoing, 3 missed, 4 voicemail, 5 declined, 6 blocked. */
+const PHONE_CALL_KINDS = {1: 'Incoming', 2: 'Outgoing', 3: 'Missed', 4: 'Voicemail', 5: 'Declined', 6: 'Blocked', 7: 'Answered elsewhere'};
 
 /** Puts [name]'s photo in an existing avatar, or leaves its initials. */
 function paintAvatar(node, name) {
@@ -302,6 +323,7 @@ function starButton(person, after) {
 
 /** The snapshot's favorites, and a fresh Calls tab when it's open (app.js refresh). */
 function noticePeople(snapshot) {
+  noticePhone(snapshot);
   webFavorites = Array.isArray(snapshot.web_favorites) ? snapshot.web_favorites : [];
   if (Array.isArray(snapshot.web_contacts)) webContacts = snapshot.web_contacts;
   const list = get('calls-list');
@@ -523,6 +545,15 @@ function recentCalls() {
     name: message.title || threadAddress(threadKey(message)), protocol: labels[message.protocol] || 'Matrix', key: threadKey(message),
     kind: /missed/.test(message.body) ? 'Missed' : message.type === 1 ? 'Incoming' : 'Outgoing', video: /^Video/.test(message.body),
     seconds: 0, date: timeOf(message), address: routeFor(threadKey(message))?.target || threadAddress(threadKey(message))}));
+  // The phone's own Recents: its phone calls, and internet calls it made or took itself (not already noted in a chat here).
+  for (const call of phoneCalls) {
+    const protocol = call.protocol || 'Phone';
+    if (protocol !== 'Phone' && calls.some((known) => known.protocol === protocol && Math.abs(known.date - call.date) < 120000)) continue;
+    const kind = PHONE_CALL_KINDS[call.type] || 'Call';
+    calls.push({name: call.name || call.address || 'Unknown', protocol, kind: kind === 'Blocked' ? 'Declined' : kind,
+      detail: ['Voicemail', 'Blocked', 'Answered elsewhere'].includes(kind) ? kind : '', video: !!call.video, seconds: call.seconds || 0,
+      date: call.date, address: call.address});
+  }
   for (const job of phoneTab.jobs) {
     if (job.protocol !== 'call') continue;
     const person = personFor({address: job.address});
@@ -559,7 +590,7 @@ function recentsView(body, list) {
   body.append(largeTitle('Recents', filter));
   const calls = recentCalls().filter((call) => !phoneTab.missedOnly || ['Missed', 'Declined'].includes(call.kind));
   if (!calls.length) {
-    body.append(element('p', phoneTab.missedOnly ? 'No missed calls' : 'No recent calls. Matrix calls, and calls you place through your phone from here, show up here.', 'placeholder'));
+    body.append(element('p', phoneTab.missedOnly ? 'No missed calls' : 'No recent calls. Your phone’s calls show up here after it syncs, with Matrix calls and calls you place through your phone from here.', 'placeholder'));
   }
   for (const call of calls) {
     const missed = ['Missed', 'Declined'].includes(call.kind);

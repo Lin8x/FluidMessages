@@ -7450,6 +7450,51 @@ def multi_photo_test():
     print("PASS  Several photos and videos at once: up to 30, one set per minute, a viewer with Info, and fuller details")
 
 
+def phone_sync_test():
+    """The phone's picture messages arrive with their photos and videos (uploaded once each, dropped with the message),
+    its Recents and contact photos reach the web, and texts queued for the phone show in their chat as scheduled."""
+    import base64
+    jpeg = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 4
+    with companion(free_port(), secrets.token_hex(32)) as (_, request, _):
+        now = int(time.time() * 1000)
+        photo = {"id": "mms-test-1", "address": "+15550100", "body": "", "date": now, "type": 1, "protocol": "mms",
+                 "attachment": {"name": "", "mime": "image/jpeg", "size": len(jpeg), "kind": "photo"}}
+        video = {"id": "mms-test-2", "address": "+15550100", "body": "", "date": now + 1, "type": 1, "protocol": "mms",
+                 "attachment": {"name": "clip.mp4", "mime": "video/mp4", "size": 4, "kind": "video"}}
+        calls = [{"name": "Maya Chen", "address": "+15550100", "protocol": "Phone", "type": 3, "date": now, "seconds": 0, "video": False}]
+        request("/api/sync", {"messages": [photo, video], "calls": calls, "media": True})
+        missing = request("/api/sync/media/missing", {"ids": ["mms-test-1", "mms-test-2", "../x"]})["missing"]
+        check(missing == ["mms-test-1", "mms-test-2"], "The server should ask for photos it doesn't have, and ignore bad ids")
+        request("/api/sync/media?id=mms-test-1", jpeg, extra_headers={"Content-Type": "application/octet-stream"})
+        request("/api/sync/media?id=mms-test-2", b"\0\0\0\x18", extra_headers={"Content-Type": "application/octet-stream"})
+        check(request("/api/sync/media/missing", {"ids": ["mms-test-1", "mms-test-2"]})["missing"] == [], "Uploaded photos should be kept")
+        check(request("/api/protocols/file?id=mms-test-1") == jpeg, "The web should get the phone's photo")
+        request("/api/sync/avatars", {"avatars": [{"name": "Maya Chen", "numbers": ["+15550100"], "photo": base64.b64encode(jpeg[:300]).decode()}]})
+        inbox = request("/api/inbox")
+        check(inbox["phone_calls"][0]["type"] == 3 and inbox["phone_avatars"][0]["name"] == "Maya Chen", "Calls and contact photos should reach the web")
+        check(any(m.get("attachment", {}).get("mime") == "video/mp4" for m in inbox["messages"]), "Picture messages should keep their attachment")
+        try:
+            request("/api/sync/avatars", {"avatars": [{"name": "x", "numbers": [], "photo": base64.b64encode(b"<svg>").decode()}]})
+            check(False, "Only JPEG contact photos should be accepted")
+        except HTTPError as error:
+            check(error.code == 400, "A bad contact photo should be refused")
+        # The phone deleted the photo: its file goes with the next sync.
+        request("/api/sync", {"messages": [video], "calls": [], "media": True})
+        check(request("/api/sync/media/missing", {"ids": ["mms-test-1"]})["missing"] == ["mms-test-1"], "A deleted photo's file should go")
+        # A text queued for the phone.
+        request("/api/schedule", {"address": "+15550100", "body": "See you at noon", "due": now + 3_600_000})
+        check(any(job["state"] == "scheduled" for job in request("/api/jobs")), "The text should wait for the phone")
+    app = (ROOT / "server/app.js").read_text()
+    people = (ROOT / "server/people.js").read_text()
+    check("snapshot.messages.concat(jobMessages(jobs))" in app and "job.due > now + 30000 ? 'Scheduled'" in app and "'🕓 Scheduled: ' + line" in app
+          and "action('Cancel scheduled text'" in app, "Texts queued for the phone should show in their chat as scheduled")
+    check("for (const call of phoneCalls)" in people and "phonePhotos.get(name)" in people, "The web should show the phone's calls and contact photos")
+    sync = (ROOT / "app/src/main/java/org/fluidmessages/SyncJob.java").read_text()
+    check('.put("calls", calls).put("media", true)' in sync and "uploadMedia(context, prefs, url, token, messages)" in sync
+          and 'row.put("attachment", attachment)' in sync, "The phone should send its photos, videos, calls, and contact photos")
+    print("PASS  The phone's photos, videos, calls, and contact photos on the web; queued texts show as scheduled")
+
+
 def encryption_test():
     """Phase 1 of stronger encryption on the server: sealed secrets are AES-256-GCM-SIV and name their algorithm,
     old HMAC boxes still open, passwords are Argon2id at 256 MiB and older hashes are made again after a match,
@@ -7646,6 +7691,7 @@ def main():
         map_links_test()
         encryption_test()
         multi_photo_test()
+        phone_sync_test()
         mockups = subprocess.run([str(ROOT / "scripts/mockup-status"), "--check"], capture_output=True, text=True)
         check(mockups.returncode == 0, "A UI mockup's mockup.json is broken:\n" + mockups.stdout)
         android(args)
