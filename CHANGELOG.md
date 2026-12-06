@@ -6,6 +6,12 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.61.0 (2026-12-06)
+
+- Photos and videos sent in the same minute show as one set in the chat: two side by side, three as one big and two small, four or more as a grid with +N. Tap any to flip through them all. This works for ones you receive too.
+- Swipe up on a photo or video, or tap Info, to see its status, when and how it was sent, and its file name, size, dimensions, length, and when it was taken.
+- Message details now show the time, status, what the message was sent with, and whether it's encrypted. For a set, they list each photo or video with its own status.
+
 ## 0.60.0 (2026-12-06)
 
 - Send several photos at once: pick up to 30 in Gallery. They wait in a numbered row above the message box, where you can edit or remove any of them or add more. Send sends each as its own message, in order, with your text on the first. One photo works the same as before.
