@@ -1,0 +1,2 @@
+- Press and hold a photo, video, or set of them for the same menu as any message: reactions, Reply, Forward, Copy, Save, Share, Message details, Mark unread, and Delete. On a set, Forward, Save, Share, and Delete cover every photo and video in it.
+- Show one by one can be undone: hold any photo from that set and choose Show as a set.

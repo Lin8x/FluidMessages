@@ -2,8 +2,8 @@
   "title": "Send several photos and videos as one set, with info and message details",
   "artifact": "https://claude.ai/artifact/ALHS1cfgwxPR2xn5gw9a81",
   "approved": "2026-12-06",
-  "version": "0.61.0",
-  "commit": "e42c2f4",
+  "version": "0.62.0",
+  "commit": "7f2cb9a",
   "mirrors": [
     "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt",
     "app/src/main/kotlin/org/fluidmessages/AttachmentUi.kt",
