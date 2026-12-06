@@ -558,6 +558,10 @@ internal class ConversationScreen @JvmOverloads constructor(
     var draftAttachment by mutableStateOf<Attachment?>(null)
     /** Several photos or videos picked at once (DraftBatch), sent one message each, in order. */
     var draftBatch by mutableStateOf<List<Attachment>>(emptyList())
+    /** Forward on a set of photos and videos: every item goes into the next chat's row at once; set by the chat. */
+    var forwardSet: java.util.function.BiConsumer<String, List<Attachment>>? = null
+    /** Delete for me on a set: asks once, then deletes every item; set by the chat. */
+    var deleteSet: Consumer<List<ChatLine>>? = null
     /** Opens Settings → GIFs and stickers from the picker; set by the live chat. */
     var openGifSettings: Runnable? = null
     /** Opens Quick setup, from the reason shown while Only send encrypted messages keeps this chat from sending. */
@@ -741,8 +745,11 @@ internal class ConversationScreen @JvmOverloads constructor(
             val nickServFolded = remember(nickServCards) { nickServCards.values.flatMap { (it.first + 1)..it.last }.toSet() }
             // Photos and videos from the same person in the same minute show as one set (MediaSets.kt), unless opened one by one.
             val openedSets = remember { mutableStateListOf<String>() }
-            val mediaSets = remember(messages, openedSets.toList()) {
-                mediaSets(messages.map { it.line }).filterKeys { messages[it].line.id !in openedSets }
+            val allSets = remember(messages) { mediaSets(messages.map { it.line }) }
+            val mediaSets = remember(allSets, openedSets.toList()) { allSets.filterKeys { messages[it].line.id !in openedSets } }
+            // Each item of a set shown one by one, mapped to its set's first message: Show as a set puts it back.
+            val openedItems = remember(allSets, openedSets.toList()) {
+                allSets.filterKeys { messages[it].line.id in openedSets }.flatMap { (start, items) -> items.map { it to messages[start].line.id } }.toMap()
             }
             val inSet = remember(mediaSets) { mediaSets.values.flatMap { it.drop(1) }.toSet() }
             val chatInfo = remember(name, active) { ChatInfo(name, active) }
@@ -959,10 +966,9 @@ internal class ConversationScreen @JvmOverloads constructor(
                             }
                             Box(Modifier.weight(1f)) {
                             CompositionLocalProvider(LocalChatInfo provides chatInfo, LocalMessageLine provides line) {
-                            if (set != null) MediaSetBubble(set.map { messages[it].line }, set.flatMap { messages[it].reactions }, palette,
-                                if (line.outgoing) lineColor else receiveColor) { openedSets.add(line.id) }
-                            else MessageBubble(line, palette, if (line.outgoing) lineColor else receiveColor, grouped, continues, animatedId == line.id,
-                                exactTimes, display.reactions, quoted, forwarded, rich, display.earlier, index >= messages.size - 3,
+                            val setLines = set?.map { messages[it].line }
+                            MessageBubble(line, palette, if (line.outgoing) lineColor else receiveColor, grouped, continues, animatedId == line.id,
+                                exactTimes, set?.flatMap { messages[it].reactions } ?: display.reactions, quoted, forwarded, rich, display.earlier, index >= messages.size - 3,
                                 if (line.outgoing && line.attachment == null && blocked.isEmpty() && !line.status.startsWith("Sending") &&
                                     !line.status.startsWith("Couldn’t")) { updated: String -> submit(editText(line.text, updated)); Unit } else null,
                                 sourceIndex?.let { target ->
@@ -994,7 +1000,14 @@ internal class ConversationScreen @JvmOverloads constructor(
                                     draftAttachment = line.media
                                     remove.accept(line)
                                     composerFocus.requestFocus()
-                                } }, markUnread?.takeIf { !line.outgoing }?.let { act -> { act.accept(line) } })
+                                } }, markUnread?.takeIf { !line.outgoing }?.let { act -> { act.accept(line) } },
+                                set = setLines,
+                                setActions = setLines?.let { items -> SetActions(
+                                    expand = { openedSets.add(line.id) },
+                                    forwardAll = forwardSet?.let { action -> { action.accept(items.first().mediaWords(), items.mapNotNull { it.setMedia() }) } },
+                                    deleteAll = deleteSet?.let { action -> { action.accept(items) } },
+                                ) },
+                                regroup = openedItems[index]?.let { id -> { openedSets.remove(id); Unit } })
                             }
                             }
                             }
@@ -1235,6 +1248,11 @@ private fun MessageBubble(
     retry: (() -> Unit)? = null,
     edit: (() -> Unit)? = null,
     markUnread: (() -> Unit)? = null,
+    /** Photos and videos sent together (MediaSets.kt), drawn in this one bubble; [line] is the first. */
+    set: List<ChatLine>? = null,
+    setActions: SetActions? = null,
+    /** For a photo or video from a set shown one by one: puts the set back together. */
+    regroup: (() -> Unit)? = null,
 ) {
     val motion = palette.appearance.speed
     val entrance = remember { Animatable(if (animate && motion > 0) 0f else 1f) }
@@ -1349,8 +1367,14 @@ private fun MessageBubble(
                     ) }
                     .padding(horizontal = padding.dp, vertical = (padding * .72f).dp)) {
                     val foreground = bubbleTextColor(chosenFill)
-                    line.photo?.let { MessagePicture(it, null, "Message photo", "image/jpeg") }
-                    line.attachment?.let { AttachmentContent(it, foreground, download) }
+                    // Holding a picture, video, or set opens this same menu.
+                    CompositionLocalProvider(LocalBubbleHold provides { menu = true }) {
+                        if (set != null) MediaSetGrid(set, round)
+                        else {
+                            line.photo?.let { MessagePicture(it, null, "Message photo", "image/jpeg") }
+                            line.attachment?.let { AttachmentContent(it, foreground, download) }
+                        }
+                    }
                     val location = remember(line.text) { if (line.attachment == null) parseLocation(line.text) else null }
                     location?.let { LocationCard(it, foreground) }
                     val money = remember(line.text) { if (line.attachment == null) parseMoney(line.text) else null }
@@ -1459,12 +1483,30 @@ private fun MessageBubble(
                     if (editMessage != null) DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; editingMessage = true })
                     if (effect != null && palette.appearance.speed > 0) DropdownMenuItem(text = { Text("Replay ${effect.second.label.lowercase()}") },
                         onClick = { menu = false; inkHidden = false; playEffect() })
-                    DropdownMenuItem(text = { Text("Forward") }, onClick = { menu = false; forward() })
-                    DropdownMenuItem(text = { Text("Copy") }, onClick = {
-                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(line.text))
+                    DropdownMenuItem(text = { Text(if (set != null) "Forward all ${set.size}" else "Forward") },
+                        onClick = { menu = false; setActions?.forwardAll?.invoke() ?: forward() })
+                    // A photo or video copies itself; its words (if any) have Copy text.
+                    val words = if (line.media != null) line.text.takeUnless { it == line.media?.caption }.orEmpty() else line.text
+                    val copyable = line.media?.takeIf { set == null && it.uri != null && (it.kind == AttachmentKind.PHOTO || it.kind == AttachmentKind.VIDEO) }
+                    if (copyable != null) DropdownMenuItem(text = { Text("Copy ${copyable.kind.label.lowercase()}") }, onClick = {
+                        menu = false
+                        copyMedia(context, copyable)
+                    })
+                    if (words.isNotEmpty()) DropdownMenuItem(text = { Text(if (line.media != null) "Copy text" else "Copy") }, onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(words))
                         menu = false
                     })
-                    line.media?.takeIf { it.uri != null && it.kind != AttachmentKind.LOCATION }?.let { media ->
+                    if (set != null) DropdownMenuItem(text = { Text("Save all to phone") }, onClick = {
+                        menu = false
+                        effectScope.launch {
+                            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                set.count { item -> item.setMedia()?.let { saveToPhone(context, it.uri!!, it.mime, it.name) } != null }
+                            }
+                            android.widget.Toast.makeText(context, if (saved == set.size) "Saved all ${set.size}" else "Saved $saved of ${set.size}",
+                                android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    })
+                    else line.media?.takeIf { it.uri != null && it.kind != AttachmentKind.LOCATION }?.let { media ->
                         DropdownMenuItem(text = { Text("Save to phone") }, onClick = {
                             menu = false
                             effectScope.launch {
@@ -1475,17 +1517,23 @@ private fun MessageBubble(
                             }
                         })
                     }
-                    DropdownMenuItem(text = { Text("Select text") }, onClick = { menu = false; selectedAction = "Select text" })
-                    DropdownMenuItem(text = { Text("Share") }, onClick = {
+                    if (words.isNotEmpty()) DropdownMenuItem(text = { Text("Select text") }, onClick = { menu = false; selectedAction = "Select text" })
+                    DropdownMenuItem(text = { Text(if (set != null) "Share all ${set.size}" else "Share") }, onClick = {
                         menu = false
-                        val text = android.content.Intent(android.content.Intent.ACTION_SEND)
-                            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, line.text)
-                        context.startActivity(android.content.Intent.createChooser(text, null))
+                        val media = line.media?.takeIf { it.uri != null && it.kind != AttachmentKind.LOCATION }
+                        when {
+                            set != null -> shareAll(context, set.mapNotNull { it.setMedia() })
+                            media != null -> shareMedia(context, media.uri!!, media.mime, null)
+                            else -> context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, line.text), null))
+                        }
                     })
                     DropdownMenuItem(text = { Text("Message details") }, onClick = { menu = false; selectedAction = "Message details" })
+                    if (setActions != null) DropdownMenuItem(text = { Text("Show one by one") }, onClick = { menu = false; setActions.expand() })
+                    if (regroup != null) DropdownMenuItem(text = { Text("Show as a set") }, onClick = { menu = false; regroup() })
                     if (markUnread != null) DropdownMenuItem(text = { Text("Mark unread from here") }, onClick = { menu = false; markUnread() })
-                    DropdownMenuItem(text = { Text("Delete for me", color = MaterialTheme.colorScheme.error) },
-                        onClick = { menu = false; delete() })
+                    DropdownMenuItem(text = { Text(if (set != null) "Delete all ${set.size} for me" else "Delete for me", color = MaterialTheme.colorScheme.error) },
+                        onClick = { menu = false; setActions?.deleteAll?.invoke() ?: delete() })
                 }
                 if (editingMessage && editMessage != null) {
                     var words by remember { mutableStateOf(effect?.first ?: line.text) }
@@ -1513,6 +1561,8 @@ private fun MessageBubble(
                                 SelectionContainer {
                                     Text(line.text, Modifier.heightIn(max = 290.dp).verticalScroll(rememberScrollState()))
                                 }
+                            } else if (set != null) {
+                                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) { SetDetails(set, palette) }
                             } else {
                                 Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1530,7 +1580,9 @@ private fun MessageBubble(
             }
             if (reactions.isNotEmpty()) ReactionPill(reactions, palette, line.outgoing, reactionPop)
             val failed = line.outgoing && line.status.startsWith("Couldn’t send")
-            val shown = listOfNotNull("Edited".takeIf { earlier.isNotEmpty() }, line.time.takeIf { (showTime || exactTimes) && it.isNotEmpty() },
+            val shown = if (set != null) listOf(line.time, if (line.outgoing) setStatus(set) else "", "${set.size} items")
+                .filter(String::isNotEmpty).joinToString(" · ")
+            else listOfNotNull("Edited".takeIf { earlier.isNotEmpty() }, line.time.takeIf { (showTime || exactTimes) && it.isNotEmpty() },
                 line.status.takeIf { it.isNotEmpty() && !failed }).joinToString(" · ")
             // A small outlined lock marks every message FluidMessages encrypted, so you can check a chat at a glance.
             val details = if (line.encrypted) "🔒\uFE0E" + (if (shown.isEmpty()) "" else " $shown") else shown

@@ -1091,19 +1091,49 @@ function moreMessageActions(message, row, {action, quick, more, sendable}) {
     });
     if (navigator.share) action('Share', () => navigator.share({text: message.body}).catch(() => {}));
   }
+  // A photo or video copies and shares itself, the file rather than its name (media.js); a set shares every item.
+  if (message.attachment && typeof setMedia === 'function' && setMedia(message)) {
+    const set = typeof messageSets !== 'undefined' ? messageSets.get(message.id) : null;
+    if (!set && /^image\//.test(message.attachment.mime || '') && navigator.clipboard?.write) action('Copy photo', () => copyPhoto(message).catch(showError));
+    if (mediaWords(message)) action('Copy text', () => navigator.clipboard?.writeText(mediaWords(message)));
+    if (navigator.canShare) action(set ? 'Share all ' + set.length : 'Share', () => shareMedia(set || [message]).catch(showError));
+  }
   action('Message details', () => messageDetails(message));
   // A set of photos and videos (media.js): show each as its own message again, for Reply, React, and Delete.
+  // A photo or video from a set shown one by one: put the whole set back together.
+  if (typeof openedSets !== 'undefined' && openedSets.has(message.id)) {
+    action('Show as a set', () => {
+      const first = openedSets.get(message.id);
+      for (const [id, owner] of [...openedSets]) if (owner === first) openedSets.delete(id);
+      showMessages(true);
+    });
+  }
   if (typeof messageSets !== 'undefined' && messageSets.has(message.id)) {
-    action('Show one by one', () => { for (const one of messageSets.get(message.id)) openedSets.add(one.id); showMessages(true); });
+    action('Show one by one', () => { for (const one of messageSets.get(message.id)) openedSets.set(one.id, message.id); showMessages(true); });
   }
   if (message.type === 1 && active) action('Mark unread from here', () => markUnreadFrom(active, message));
   const removable = sampleOn || (internet(message.protocol) && /^[A-Za-z0-9_-]{1,120}$/.test(message.id || ''));
   if (removable && typeof confirmButton === 'function') {
-    more.append(confirmButton('Delete for me', 'Tap again to delete', async () => {
+    // A set of photos and videos (media.js) deletes every item.
+    const set = typeof messageSets !== 'undefined' ? messageSets.get(message.id) : null;
+    more.append(confirmButton(set ? 'Delete all ' + set.length + ' for me' : 'Delete for me', 'Tap again to delete', async () => {
       menu().open = false;
-      await deleteForMe(message);
+      if (set) await deleteAllForMe(set); else await deleteForMe(message);
     }, 'delete-for-me'));
   }
+}
+
+async function deleteAllForMe(list) {
+  const ids = new Set();
+  for (const message of list) {
+    if (!sampleOn) { try { await api('protocols/delete', {id: message.id}); } catch (error) { showError(error); break; } }
+    ids.add(message.id);
+  }
+  inbox = inbox.filter((row) => !ids.has(row.id));
+  rebuildThreads();
+  showThreads();
+  showMessages(true);
+  say('Deleted ' + ids.size + ' from FluidMessages Web. Other people keep their copy.');
 }
 
 async function deleteForMe(message) {

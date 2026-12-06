@@ -7411,9 +7411,17 @@ def multi_photo_test():
     # Sets: the same person, the same way, the same minute → one bubble, a viewer that flips with Info, fuller details.
     sets = (kotlin / "MediaSets.kt").read_text()
     viewer = (kotlin / "MediaViewer.kt").read_text()
-    check("internal fun mediaSets(" in sets and "fun MediaSetBubble(" in sets and "!next.sameMinute(first)" in sets
-          and "MediaSetBubble(set.map { messages[it].line }" in screens and "index in inSet" in screens,
-          "The phone should show photos and videos from the same minute as one set")
+    chats = (ROOT / "server/chats.js").read_text()
+    check("internal fun mediaSets(" in sets and "fun MediaSetGrid(" in sets and "!next.sameMinute(first)" in sets
+          and "set = setLines," in screens and "index in inSet" in screens,
+          "The phone should show photos and videos from the same minute as one set, in a normal message bubble")
+    # Holding a photo, video, or set opens the same menu as text, and a set shown one by one can go back together.
+    check("LocalBubbleHold provides { menu = true }" in screens and viewer.count("onLongClick = LocalBubbleHold.current") == 1
+          and "onLongClick = LocalBubbleHold.current" in ui and '"Show as a set"' in screens and "setActions?.deleteAll?.invoke() ?: delete()" in screens,
+          "Holding a photo, video, or set on the phone should open the message menu")
+    check("'Show as a set'" in chats and "deleteAllForMe(set)" in chats and "function forwardMedia(" in media and "takeForwardedMedia()" in (ROOT / "server/companion.js").read_text()
+          and "action('Copy photo'" in chats, "The web's menu on photos and sets should forward, copy, delete, and regroup them")
+    check("fetch(src)" not in media, "Blob addresses can't be fetched under the web app's Content Security Policy; read blobFiles instead")
     check("HorizontalPager(" in viewer and "fun MediaInfoSheet(" in viewer and "dismissDrag.value < -140f -> { info = true" in viewer,
           "The phone's viewer should flip through a set and show Info on a swipe up or the Info button")
     check("DetailRows(messageInfoRows(context, line, LocalChatInfo.current)" in screens and '"Sent with"' in sets,
@@ -7421,7 +7429,6 @@ def multi_photo_test():
     check("val at: Long = 0L," in screens and 'entry.optBoolean("mention"), date));' in (ROOT / "app/src/main/java/org/fluidmessages/MainActivity.java").read_text(),
           "Chat lines should carry their time so photos group by the minute")
     app = (ROOT / "server/app.js").read_text()
-    chats = (ROOT / "server/chats.js").read_text()
     check("function findMediaSets(" in media and "function openSetViewer(" in media and "function mediaSetGrid(" in media
           and "findMediaSets(history, sender)" in app and "mediaSetGrid(set, bubble)" in app,
           "The web should show photos and videos from the same minute as one set")

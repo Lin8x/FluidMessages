@@ -179,6 +179,7 @@ internal fun glyphFor(kind: AttachmentKind) = when (kind) {
  * Attachment inside a bubble, drawn with the bubble's own text color so the same contrast rule
  * applies. Not-yet-downloaded files show a Download action instead of opening.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun AttachmentContent(attachment: Attachment, foreground: Color, download: (() -> Unit)?) {
     val context = LocalContext.current
@@ -190,7 +191,8 @@ internal fun AttachmentContent(attachment: Attachment, foreground: Color, downlo
         AttachmentKind.VIDEO -> if (attachment.uri != null) {
             var playing by remember { mutableStateOf(false) }
             Box(Modifier.width(230.dp).aspectRatio(16f / 10f).padding(bottom = 5.dp)
-                .clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Play video") { playing = true },
+                .clip(RoundedCornerShape(12.dp)).combinedClickable(onClickLabel = "Play video", onLongClickLabel = "Message actions",
+                    onLongClick = LocalBubbleHold.current) { playing = true },
                 contentAlignment = Alignment.Center) {
                 AttachmentThumb(attachment, Modifier.matchParentSize(), foreground)
                 Box(Modifier.size(46.dp).background(Color.Black.copy(alpha = .55f), CircleShape), contentAlignment = Alignment.Center) {

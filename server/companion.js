@@ -1219,7 +1219,11 @@ function openNewChat(prefill = '', {to = '', back} = {}) {
       return;
     }
     status.textContent = '';
-    const fill = () => { if (prefill) { get('body').value = prefill; drafts.set(active, prefill); } get('body').focus(); };
+    const fill = () => {
+      if (prefill) { get('body').value = prefill; drafts.set(active, prefill); }
+      if (typeof takeForwardedMedia === 'function') takeForwardedMedia();
+      get('body').focus();
+    };
     if (option.service === 'sip') {
       closeDetailsPage(false);
       if (typeof openKeypad === 'function') openKeypad({address: option.target});
@@ -1280,7 +1284,11 @@ function openThread(key) {
 
 /** Messages someone you know: their newest chat, their number, or a new chat on their first address. */
 async function messagePerson(person, prefill = '') {
-  const fill = () => { if (prefill) { get('body').value = prefill; drafts.set(active, prefill); } get('body').focus(); };
+  const fill = () => {
+    if (prefill) { get('body').value = prefill; drafts.set(active, prefill); }
+    if (typeof takeForwardedMedia === 'function') takeForwardedMedia();
+    get('body').focus();
+  };
   const chat = person.chats.find((key) => threads.has(key)) || person.chats[0];
   if (chat) { openThread(chat); fill(); return; }
   if (person.numbers.length) { openThread(threadKey({address: person.numbers[0], protocol: 'sms'})); fill(); return; }

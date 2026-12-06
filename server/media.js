@@ -576,7 +576,7 @@ function mediaSettingsSection() {
 // as one set (like the phone's MediaSets.kt). Tap a tile to flip through them; Info shows each one's details.
 
 let messageSets = new Map();   // first message id → the set's messages, as last drawn
-const openedSets = new Set();  // sets shown one by one again (⋯ → Show one by one)
+const openedSets = new Map();  // items of sets shown one by one (⋯ → Show one by one) → their set's first message id
 const SET_PICTURE = /^image\/(png|jpe?g|gif|webp|heic|avif)$/i;
 const SET_VIDEO = /^video\/(mp4|webm|ogg|quicktime)$/i;
 
@@ -703,7 +703,9 @@ function mediaSetGrid(list, bubble) {
 /** When a JPEG was taken, from its EXIF DateTimeOriginal (or DateTime), or ''. */
 async function takenAt(src) {
   try {
-    const bytes = new DataView(await (await (await fetch(src)).blob()).slice(0, 196608).arrayBuffer());
+    const whole = blobFiles.get(src);
+    if (!whole) return '';
+    const bytes = new DataView(await whole.slice(0, 196608).arrayBuffer());
     if (bytes.getUint16(0) !== 0xFFD8) return '';
     let at = 2;
     while (at + 4 < bytes.byteLength) {
@@ -851,4 +853,61 @@ function openSetViewer(list, start) {
   document.body.append(overlay);
   show();
   requestAnimationFrame(() => { overlay.classList.add('open'); info.focus(); });
+}
+
+/** Copies a photo as a picture, so it pastes into other apps (browsers copy PNG). */
+async function copyPhoto(message) {
+  const src = await setSource(message);
+  if (!src) throw new Error('That photo isn’t available.');
+  const picture = await new Promise((resolve, reject) => Object.assign(new Image(), {onload() { resolve(this); }, onerror: reject, src}));
+  const canvas = Object.assign(document.createElement('canvas'), {width: picture.naturalWidth, height: picture.naturalHeight});
+  canvas.getContext('2d').drawImage(picture, 0, 0);
+  const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({'image/png': png})]);
+  say('Copied the photo.');
+}
+
+/** Shares photos and videos as files with the system share sheet, where the browser offers one. */
+async function shareMedia(list) {
+  const files = [];
+  for (const message of list) {
+    const src = await setSource(message);
+    if (!src) continue;
+    const blob = blobFiles.get(src);
+    if (!blob) continue;
+    files.push(new File([blob], message.attachment.name || 'Photo', {type: message.attachment.mime || blob.type}));
+  }
+  if (!files.length || !navigator.canShare({files})) throw new Error('This browser can’t share these files. Use Download instead.');
+  await navigator.share({files}).catch((error) => { if (error.name !== 'AbortError') throw error; });
+}
+
+// Forward on a photo, video, or set: the files wait in the next chat's row (or preview) with their words in the box.
+let forwarding = null;
+
+function forwardMedia(list) {
+  forwarding = {list, until: Date.now() + 10 * 60 * 1000};
+  openNewChat(mediaWords(list[0]));
+}
+
+/** Called once the forwarded-to chat is open (companion.js): stages what Forward picked. */
+async function takeForwardedMedia() {
+  const pending = forwarding;
+  forwarding = null;
+  if (!pending || Date.now() > pending.until) return;
+  const files = [];
+  for (const message of pending.list) {
+    const src = await setSource(message);
+    if (!src) continue;
+    const blob = blobFiles.get(src);
+    if (!blob) continue;
+    files.push(new File([blob], message.attachment.name || 'Photo', {type: message.attachment.mime || blob.type}));
+  }
+  if (files.length === 1 && isVideo(files[0])) { stageOneVideo(files[0]); return; }
+  stageAttachments(files);
+}
+
+/** One forwarded video has no preview to wait in; it goes into a one-item row so you can still add words or cancel. */
+function stageOneVideo(file) {
+  const items = [{file, name: file.name, url: URL.createObjectURL(file)}];
+  renderBatch(items);
 }

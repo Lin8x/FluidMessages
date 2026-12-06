@@ -172,3 +172,5 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pick);outline-o
 .info{position:absolute;left:0;right:0;bottom:0;max-height:70%;overflow-y:auto;background:#1b201e;border-radius:22px 22px 0 0;padding:10px 18px 20px;box-shadow:0 -10px 30px #000a;color:#e8ecea}
 .info-close{position:absolute;right:8px;top:4px;font-size:20px}
 .info h3{margin-top:4px}
+.menu .reacts{padding:8px 16px;font-size:18px;letter-spacing:2px;border-bottom:1px solid #ffffff1a}
+.menu .danger{color:#ff8a80}

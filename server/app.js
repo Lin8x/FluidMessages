@@ -432,7 +432,9 @@ function messageActions(message, row) {
   // Every sample chat can reply and react, group texts included (chats.js).
   const sendable = senderAddress(threadAddress(active)) || internet(threadProtocol(active)) || (typeof sampleOn !== 'undefined' && sampleOn);
   if (sendable) action('Reply', () => { setReply(message.body, message.id); get('body').focus(); });
-  action('Forward', () => {
+  action(messageSets?.get?.(message.id) ? 'Forward all ' + messageSets.get(message.id).length : 'Forward', () => {
+    // Photos and videos forward as themselves (all of a set's), waiting in the next chat's row (media.js).
+    if (typeof forwardMedia === 'function' && setMedia(message)) { forwardMedia(messageSets.get(message.id) || [message]); return; }
     const author = message.type === 1 ? excerpt(message.address.replace(/[“”\r\n]/g, ' '), 90) : 'Me';
     const prefix = 'Forwarded “';
     const suffix = '” by “' + author + '”';

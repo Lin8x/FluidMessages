@@ -1143,6 +1143,19 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             },
             samplePhoto(contact[0]), null, routing, sampleGroupMembers(contact[0]));
         conversationScreen.setMuted(Mutes.label(sampleChatMuteEnds(key)));
+        // A set of photos and videos forwards and deletes as a whole (MediaSets.kt).
+        conversationScreen.setForwardSet((words, media) -> {
+            String[] names = Arrays.stream(SAMPLES).map(each -> each[0]).toArray(String[]::new);
+            SecurityDialogs.options(this, prefs, "Forward to a sample conversation", "", Arrays.asList(names), which -> {
+                sampleChat(SAMPLES[which]);
+                conversationScreen.setDraft(words);
+                conversationScreen.setDraftBatch(media);
+            });
+        });
+        conversationScreen.setDeleteSet(lines -> confirmDeleteSet(lines.size(), () -> {
+            for (ChatLine line : lines) hiddenSampleMessages.computeIfAbsent(key, ignored -> new HashSet<>()).add(line.getId());
+            showSampleLines(contact, replies);
+        }));
         conversationScreen.setTorChat(new TorChat.Ref(key, format, contact[0]));
         ConversationScreen screen = conversationScreen;
         if (sampleIsRequest(contact[0])) screen.setRequest(sampleRequestBar(contact, format));
@@ -1307,6 +1320,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             conversationScreen.setDraft(message);
             conversationScreen.setDraftAttachment(attachment);
         });
+    }
+
+    private void confirmDeleteSet(int count, Runnable delete) {
+        SecurityDialogs.page(this, prefs, "Delete these " + count + " photos and videos?", "This removes them from this device.",
+            "Delete all " + count, delete, "Cancel", null, true);
     }
 
     private void confirmDelete(Runnable delete) {
@@ -3030,6 +3048,26 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         ConversationScreen screen = conversationScreen;
         conversationScreen.setOpenMute(() -> openChatMute(number, () -> screen.setMuted(Mutes.label(Mutes.endsFor(prefs, number)))));
         conversationScreen.setMarkUnread(this::markUnreadFrom);
+        // A set of photos and videos forwards and deletes as a whole (MediaSets.kt).
+        conversationScreen.setForwardSet((words, media) -> openRecipientPicker(words, recipients -> {
+            if (recipients.size() == 1) chat(recipients.get(0));
+            else {
+                String group = MmsTransport.thread(this, recipients);
+                unsentGroups.put(group, recipients);
+                chat(group, MessageProtocol.MMS);
+            }
+            conversationScreen.setDraft(words);
+            conversationScreen.setDraftBatch(media);
+        }));
+        conversationScreen.setDeleteSet(lines -> confirmDeleteSet(lines.size(), () -> {
+            int failed = 0;
+            for (ChatLine line : lines) {
+                try { deleteLine(line.getId(), line.getFormat(), number); } catch (Exception error) { failed++; }
+            }
+            invalidateRows();
+            fillChat();
+            if (failed > 0) toast("Could not delete " + failed + " of them");
+        }));
         // "/" command hints, the Disconnected · Reconnect bar, and rejoining a channel that isn't kept joined (ChatExtras).
         String commandFamily = PhoneChat.family(prefs, number, format);
         conversationScreen.setCommandFamily(ChatCommands.isChat(commandFamily) ? commandFamily : "");

@@ -15,6 +15,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -211,6 +213,7 @@ internal fun MediaPicture(media: DecodedMedia, modifier: Modifier, crop: Boolean
  * A photo or GIF in a message, sized to its own shape. Tap it to open the full-screen viewer.
  * [uri] is a local picture; [url] is a picture linked in the message text, downloaded first.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MessagePicture(uri: Uri?, url: String?, description: String, mime: String = "image/*", maxWidth: Int = 230, sticker: Boolean = false) {
     val context = LocalContext.current
@@ -225,7 +228,8 @@ internal fun MessagePicture(uri: Uri?, url: String?, description: String, mime: 
     val ratio = (media?.ratio ?: 1.4f).coerceIn(.62f, 1.9f)
     val box = Modifier.padding(bottom = 5.dp).width(if (sticker) 150.dp else maxWidth.dp).aspectRatio(if (sticker) 1f else ratio).clip(shape)
         .background(if (sticker) Color.Transparent else Color.Gray.copy(alpha = .18f))
-        .clickable(onClickLabel = "View full screen") { viewing = true }
+        .combinedClickable(onClickLabel = "View full screen", onLongClickLabel = "Message actions",
+            onLongClick = LocalBubbleHold.current) { viewing = true }
         .semantics { contentDescription = description }
     Box(box, contentAlignment = Alignment.Center) {
         val decoded = media
@@ -246,6 +250,9 @@ internal data class ViewerItem(val uri: Uri, val mime: String, val title: String
 
 /** The message a picture or video belongs to, so its viewer's Info can show how it was sent; set by each bubble. */
 internal val LocalMessageLine = staticCompositionLocalOf<ChatLine?> { null }
+
+/** Opens the message's menu when a picture, video, or set inside the bubble is held; set by each bubble. */
+internal val LocalBubbleHold = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * The full-screen viewer for photos, GIFs, and videos: pinch or double-tap to zoom, drag to look around,
@@ -540,7 +547,7 @@ private fun ViewerButton(label: String, text: String, modifier: Modifier = Modif
 }
 
 /** A content:// address other apps can open; private files are passed through the app's file provider. */
-private fun shareable(context: Context, uri: Uri): Uri =
+internal fun shareable(context: Context, uri: Uri): Uri =
     if (uri.scheme == "file") AttachmentFiles.uri(context, File(uri.path!!)) else uri
 
 /**
@@ -579,7 +586,7 @@ internal fun saveToPhone(context: Context, uri: Uri, mime: String, title: String
     "Saved to $place › FluidMessages"
 }.getOrNull()
 
-private fun shareMedia(context: Context, uri: Uri, mime: String, link: String?) {
+internal fun shareMedia(context: Context, uri: Uri, mime: String, link: String?) {
     val intent = if (link != null) Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
     else Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, shareable(context, uri))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -589,4 +596,21 @@ private fun shareMedia(context: Context, uri: Uri, mime: String, link: String?) 
 private fun openMedia(context: Context, uri: Uri, mime: String) {
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(shareable(context, uri), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(Intent.createChooser(intent, "Open with")) }
+}
+
+/** Shares several photos and videos at once (a set), as files. */
+internal fun shareAll(context: Context, media: List<Attachment>) {
+    val uris = ArrayList(media.mapNotNull { it.uri?.let { uri -> shareable(context, uri) } })
+    if (uris.isEmpty()) return
+    val type = if (media.all { it.kind == AttachmentKind.PHOTO }) "image/*" else if (media.all { it.kind == AttachmentKind.VIDEO }) "video/*" else "*/*"
+    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(Intent.createChooser(intent, "Share")) }
+}
+
+/** Copies a photo or video (not its words) so it can be pasted into another app. */
+internal fun copyMedia(context: Context, media: Attachment) {
+    val uri = media.uri ?: return
+    val clip = android.content.ClipData.newUri(context.contentResolver, media.kind.label, shareable(context, uri))
+    context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
 }

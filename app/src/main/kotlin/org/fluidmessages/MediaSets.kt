@@ -126,104 +126,71 @@ internal fun messageInfoRows(context: Context, line: ChatLine, chat: ChatInfo?, 
     }
 }
 
+/** What a set's menu does beyond a single message's: Show one by one, and Forward and Delete for every item. */
+internal class SetActions(val expand: () -> Unit, val forwardAll: (() -> Unit)?, val deleteAll: (() -> Unit)?)
+
 /**
- * Photos and videos sent together, as one bubble: two side by side, three as one wide and two below, four or more as
- * a grid with "+N" on the last tile. Tap a tile to flip through them all; hold for Message details, Save all, or
- * Show one by one (each as its own message again, for Reply, React, Forward, and Delete).
+ * Photos and videos sent together, drawn inside their message bubble: two side by side, three as one wide and two
+ * below, four or more as a grid with "+N" on the last tile. Tap a tile to flip through them all; holding one opens
+ * the bubble's own menu (LocalBubbleHold), the same as for any message.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MediaSetBubble(lines: List<ChatLine>, reactions: List<String>, palette: Palette, bubbleColor: Color, expand: () -> Unit) {
-    val context = LocalContext.current
-    val chat = LocalChatInfo.current
-    val scope = rememberCoroutineScope()
-    val first = lines.first()
+internal fun MediaSetGrid(lines: List<ChatLine>, round: androidx.compose.ui.unit.Dp) {
     var viewing by remember { mutableStateOf<Int?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    var details by remember { mutableStateOf(false) }
-    val fill = accessibleBubbleFill(bubbleColor)
-    val ink = bubbleTextColor(bubbleColor)
-    val round = palette.appearance.radius.dp
-    val words = first.mediaWords()
+    val hold = LocalBubbleHold.current ?: {}
     val open = { index: Int -> viewing = index }
-    val hold = { menu = true }
-    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = if (first.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(horizontalAlignment = if (first.outgoing) Alignment.End else Alignment.Start) {
-            Column(Modifier.width(252.dp).clip(RoundedCornerShape(round)).background(fill).padding(3.dp)
-                .semantics { contentDescription = "${lines.size} photos and videos" }) {
-                val gap = Arrangement.spacedBy(3.dp)
-                val tile = RoundedCornerShape(maxOf(4.dp, round - 3.dp))
-                when (lines.size) {
-                    2 -> Row(horizontalArrangement = gap) {
-                        SetTile(lines, 0, Modifier.weight(1f).aspectRatio(.8f), tile, 0, open, hold)
-                        SetTile(lines, 1, Modifier.weight(1f).aspectRatio(.8f), tile, 0, open, hold)
-                    }
-                    3 -> Column(verticalArrangement = gap) {
-                        SetTile(lines, 0, Modifier.fillMaxWidth().aspectRatio(1.7f), tile, 0, open, hold)
-                        Row(horizontalArrangement = gap) {
-                            SetTile(lines, 1, Modifier.weight(1f).aspectRatio(1f), tile, 0, open, hold)
-                            SetTile(lines, 2, Modifier.weight(1f).aspectRatio(1f), tile, 0, open, hold)
-                        }
-                    }
-                    else -> Column(verticalArrangement = gap) {
-                        for (row in 0..1) Row(horizontalArrangement = gap) {
-                            for (column in 0..1) {
-                                val index = row * 2 + column
-                                SetTile(lines, index, Modifier.weight(1f).aspectRatio(1f), tile,
-                                    if (index == 3) lines.size - 4 else 0, open, hold)
-                            }
-                        }
+    Column(Modifier.width(240.dp).padding(bottom = 4.dp).semantics { contentDescription = "${lines.size} photos and videos" }) {
+        val gap = Arrangement.spacedBy(3.dp)
+        val tile = RoundedCornerShape(maxOf(4.dp, minOf(round, 14.dp)))
+        when (lines.size) {
+            2 -> Row(horizontalArrangement = gap) {
+                SetTile(lines, 0, Modifier.weight(1f).aspectRatio(.8f), tile, 0, open, hold)
+                SetTile(lines, 1, Modifier.weight(1f).aspectRatio(.8f), tile, 0, open, hold)
+            }
+            3 -> Column(verticalArrangement = gap) {
+                SetTile(lines, 0, Modifier.fillMaxWidth().aspectRatio(1.7f), tile, 0, open, hold)
+                Row(horizontalArrangement = gap) {
+                    SetTile(lines, 1, Modifier.weight(1f).aspectRatio(1f), tile, 0, open, hold)
+                    SetTile(lines, 2, Modifier.weight(1f).aspectRatio(1f), tile, 0, open, hold)
+                }
+            }
+            else -> Column(verticalArrangement = gap) {
+                for (row in 0..1) Row(horizontalArrangement = gap) {
+                    for (column in 0..1) {
+                        val index = row * 2 + column
+                        SetTile(lines, index, Modifier.weight(1f).aspectRatio(1f), tile, if (index == 3) lines.size - 4 else 0, open, hold)
                     }
                 }
-                if (words.isNotEmpty()) Text(words, Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = ink, fontSize = 16.sp)
-            }
-            val meta = listOf(first.time, if (first.outgoing) setStatus(lines) else "", "${lines.size} items")
-                .filter(String::isNotEmpty).joinToString(" · ")
-            Text(meta, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = palette.muted, fontSize = 12.sp)
-            if (reactions.isNotEmpty()) Text(reactions.joinToString(" "), Modifier.padding(horizontal = 6.dp), fontSize = 15.sp)
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Message details") }, onClick = { menu = false; details = true })
-                DropdownMenuItem(text = { Text("Save all to this phone") }, onClick = {
-                    menu = false
-                    scope.launch {
-                        val saved = withContext(Dispatchers.IO) {
-                            lines.count { line -> line.setMedia()?.let { saveToPhone(context, it.uri!!, it.mime, it.name) } != null }
-                        }
-                        android.widget.Toast.makeText(context, if (saved == lines.size) "Saved all ${lines.size}"
-                            else "Saved $saved of ${lines.size}", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                })
-                DropdownMenuItem(text = { Text("Show one by one") }, onClick = { menu = false; expand() })
             }
         }
     }
     viewing?.let { start ->
         MediaViewer(lines.mapNotNull { line -> line.setMedia()?.let { ViewerItem(it.uri!!, it.mime, it.name, null, line) } }, start) { viewing = null }
     }
-    if (details) FormPage(
-        onDismissRequest = { details = false },
-        title = { Text("Message details") },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val rows = messageInfoRows(context, first, chat).filter { it.first != "Attachment" && it.first != "Status" }
-                DetailRows(listOf("Status" to if (first.outgoing) setStatus(lines) else "Received", "Items" to "${lines.size} in this set") + rows,
-                    palette.ink, palette.muted)
-                Text("Each item", fontWeight = FontWeight.SemiBold, color = palette.ink)
-                lines.forEachIndexed { index, line ->
-                    val media = line.setMedia() ?: return@forEachIndexed
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))) { Thumb(media, Modifier.fillMaxSize()) }
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text("${index + 1}. ${media.kind.label}" + media.sizeLabel(context).let { if (it.isEmpty()) "" else " · $it" },
-                                color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(listOf(statusWords(line), line.time).filter(String::isNotEmpty).joinToString(" · "), color = palette.muted, fontSize = 13.sp)
-                        }
-                    }
+}
+
+/** Message details for a set: the set's status and how it went, then each item with its own status. */
+@Composable
+internal fun SetDetails(lines: List<ChatLine>, palette: Palette) {
+    val context = LocalContext.current
+    val first = lines.first()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val rows = messageInfoRows(context, first, LocalChatInfo.current).filter { it.first != "Attachment" && it.first != "Status" }
+        DetailRows(listOf("Status" to if (first.outgoing) setStatus(lines) else "Received", "Items" to "${lines.size} in this set") + rows,
+            palette.ink, palette.muted)
+        Text("Each item", fontWeight = FontWeight.SemiBold, color = palette.ink)
+        lines.forEachIndexed { index, line ->
+            val media = line.setMedia() ?: return@forEachIndexed
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))) { Thumb(media, Modifier.fillMaxSize()) }
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text("${index + 1}. ${media.kind.label}" + media.sizeLabel(context).let { if (it.isEmpty()) "" else " · $it" },
+                        color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(listOf(statusWords(line), line.time).filter(String::isNotEmpty).joinToString(" · "), color = palette.muted, fontSize = 13.sp)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { details = false }) { Text("Done") } },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
