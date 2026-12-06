@@ -1,0 +1,4 @@
+- Photos and videos from your phone's picture messages now show on FluidMessages Web, grouped into sets.
+- Your phone's calls and contact photos show on the web.
+- Texts scheduled on the web show in their chat as Scheduled until your phone sends them.
+- Backups include all picture and internet messages, files up to 5 MB, call history, and disappearing timers. Restoring again fills in missing photos.
