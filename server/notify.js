@@ -66,8 +66,11 @@ function notificationFor(message, {test = false} = {}) {
   }
   // A chat with a code, or the switch turned off, doesn't even say whose it is (the phone's NotificationContent).
   const title = sealed || (!test && !notifyPreview()) ? 'FluidMessages' : (test ? message.title + ' · test' : (message.title || threadTitle(key)));
+  // A security or sign-in code, when its words are shown: a Copy button on the notification (one-time-code.js).
+  const code = !sealed && notifyPreview() && !test && message.type === 1 && typeof findOneTimeCode === 'function' ? findOneTimeCode(message.body || '') : '';
   return {title, options: {body: words, tag: test ? 'fluid-test' : 'fluid-chat-' + notifyTag(key), renotify: true,
-    icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', data: {chat: key}, timestamp: message.date || Date.now()}};
+    icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', data: {chat: key, ...(code ? {code} : {})}, timestamp: message.date || Date.now(),
+    ...(code ? {actions: [{action: 'copy-code', title: 'Copy ' + code}]} : {})}};
 }
 
 /** A short, stable tag for a chat, so one chat's notifications replace each other instead of piling up. */
@@ -90,7 +93,9 @@ async function showChatNotification({title, options}, silent = false) {
     await registration.showNotification(title, settings);
     return 'worker';
   }
-  // No service worker (some private windows): the page shows it, and handles the click itself.
+  // No service worker (some private windows): the page shows it, and handles the click itself. Buttons need a worker,
+  // so the chat's Copy code is there instead.
+  delete settings.actions;
   const note = new Notification(title, settings);
   note.addEventListener('click', () => { note.close(); openNotifiedChat(settings.data?.chat || ''); });
   return 'page';
@@ -156,6 +161,10 @@ function openNotifiedSoon() {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (event.data?.type === 'fluid-open-chat') openNotifiedChat(typeof event.data.chat === 'string' ? event.data.chat : '');
+    // Copy on a code's notification: the worker can't copy, so the window it brought forward does.
+    if (event.data?.type === 'fluid-copy-code' && /^[A-Za-z0-9]{3,8}$/.test(event.data.code || '') && typeof copyOneTimeCode === 'function') {
+      copyOneTimeCode(event.data.code);
+    }
   });
 }
 

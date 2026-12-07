@@ -19,6 +19,15 @@ public final class NotificationActions extends BroadcastReceiver {
     static final String REPLY = "org.fluidmessages.notification.REPLY";
     static final String MARK_READ = "org.fluidmessages.notification.MARK_READ";
     static final String REPLY_TEXT = "reply";
+    static final String COPY_CODE = "org.fluidmessages.notification.COPY_CODE";
+
+    /** Copy code on a text with a security or sign-in code (OneTimeCode). */
+    static PendingIntent copyCode(Context context, String address, String code) {
+        Intent intent = new Intent(context, NotificationActions.class).setAction(COPY_CODE)
+            .setData(Uri.fromParts("smsto", address, null)).putExtra("code", code);
+        return PendingIntent.getBroadcast(context, address.hashCode() ^ 0x0c0de, intent,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
 
     static PendingIntent pending(Context context, String action, String address, int sim, boolean reply) {
         Intent intent = new Intent(context, NotificationActions.class).setAction(action)
@@ -34,6 +43,11 @@ public final class NotificationActions extends BroadcastReceiver {
         if (address == null || address.isEmpty()) return;
         var typed = RemoteInput.getResultsFromIntent(intent);
         CharSequence text = typed == null ? null : typed.getCharSequence(REPLY_TEXT);
+        if (COPY_CODE.equals(intent.getAction())) {
+            String code = intent.getStringExtra("code");
+            if (code != null && code.matches("[A-Za-z0-9]{3,8}")) OneTimeCode.copy(context, code);
+            return;
+        }
         boolean reply = REPLY.equals(intent.getAction());
         if (!reply && !MARK_READ.equals(intent.getAction())) return;
         int sim = intent.getIntExtra("sim", -1);

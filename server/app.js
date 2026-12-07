@@ -920,6 +920,8 @@ function showMessages(preserve = false) {
     }
     // A Zoom, Google Meet, Teams, or Jitsi link in an everyday message gets a "Join meeting" button (meetings.js).
     if (!carded && !message.attachment && typeof meetingChip === 'function') meetingChip(message, bubble);
+    // A security or sign-in code someone sent you: Copy code under it (one-time-code.js).
+    if (!carded && typeof copyCodeChip === 'function') copyCodeChip(message, bubble);
     // The bubble, with a small ⋯ beside it (on hover or focus) for reactions, reply, and more.
     const wrap = element('div', '', 'bubble-wrap');
     wrap.append(bubble);

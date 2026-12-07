@@ -1,0 +1,1 @@
+Security and sign-in codes get a Copy button on their notification and under the message, on the phone and on FluidMessages Web. FluidMessages Web has Settings → Sync and memory: memory use, how often it checks, and keeping the desktop app running in the background.

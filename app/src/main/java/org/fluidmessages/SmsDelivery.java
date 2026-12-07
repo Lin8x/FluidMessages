@@ -158,10 +158,16 @@ public final class SmsDelivery extends BroadcastReceiver {
         var read = new Notification.Action.Builder(Icon.createWithResource(context, android.R.drawable.ic_menu_view), "Mark as read",
                 NotificationActions.pending(context, NotificationActions.MARK_READ, address, sim, false))
             .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build();
-        manager.notify(id, plain(context, channelId, shown.getTitle(), address)
+        var builder = plain(context, channelId, shown.getTitle(), address)
             .setContentText(shown.getText()).setStyle(style).addPerson(sender).setWhen(now).setShowWhen(true)
-            .setPublicVersion(plain(context, channelId, NotificationContent.GENERIC_TITLE, address).build())
-            .addAction(reply).addAction(read).build());
+            .setPublicVersion(plain(context, channelId, NotificationContent.GENERIC_TITLE, address).build());
+        // A security or sign-in code: Copy code first, so it's one tap (OneTimeCode). Only when the words are shown.
+        String code = OneTimeCode.find(shown.getText().toString());
+        if (code != null) {
+            builder.addAction(new Notification.Action.Builder(Icon.createWithResource(context, android.R.drawable.ic_menu_edit),
+                "Copy " + code, NotificationActions.copyCode(context, address, code)).build());
+        }
+        manager.notify(id, builder.addAction(reply).addAction(read).build());
     }
 
     /** Message requests' channel: shown, without sound or vibration. */

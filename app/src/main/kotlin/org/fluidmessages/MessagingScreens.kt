@@ -1473,6 +1473,8 @@ private fun MessageBubble(
                         }
                         // A Zoom, Google Meet, Teams, or Jitsi link in an everyday message gets a Join button.
                         if (!card && !inkHidden && line.attachment == null) MeetingChip(shown, foreground)
+                        // A security or sign-in code someone sent you: Copy code under it (OneTimeCode).
+                        if (!card && !inkHidden && !line.outgoing && line.attachment == null) CopyCodeChip(shown, foreground)
                     }
                 }
                 // Text bubbles anchor the menu to the bubble; taller ones with pictures anchor it where they were held,

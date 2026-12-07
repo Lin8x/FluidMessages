@@ -1,9 +1,9 @@
 'use strict';
 // Lets FluidMessages Web install as an app and open instantly. Only the app's own files are cached: messages,
 // accounts, and anything under /api always come from your server and are never stored by the browser.
-const VERSION = 'fluid-web-54';
+const VERSION = 'fluid-web-55';
 const SHELL = ['/', '/style.css', '/app.js', '/reactions.js', '/companion.js', '/qr.js', '/two-step.js', '/call.js', '/chess.js', '/cards.js', '/map-links.js', '/strength.js', '/welcome.js', '/icon.webp',
-  '/look.js', '/link-cleaner.js', '/disguise-icons.js', '/disguise.js', '/chats.js', '/media.js', '/editor.js', '/settings.js', '/sync-merge.js', '/people.js', '/privacy.js', '/server-directory.js', '/servers.js', '/inbox-filters.js', '/notify.js', '/requests.js', '/tor.js', '/quick-setup.js', '/running.js', '/devices.js', '/sync-memory.js', '/chat-commands.js', '/invites.js', '/connections.js', '/omemo.js', '/meetings.js', '/account-setup.js', '/vendor/hash-wasm-argon2.js', '/vendor/xz-decompress.js', '/features.css', '/chat-features.css', '/samples/maya.webp', '/samples/jordan.webp', '/samples/lakeside.webp',
+  '/look.js', '/link-cleaner.js', '/disguise-icons.js', '/disguise.js', '/chats.js', '/media.js', '/editor.js', '/settings.js', '/sync-merge.js', '/people.js', '/privacy.js', '/server-directory.js', '/servers.js', '/inbox-filters.js', '/notify.js', '/requests.js', '/tor.js', '/quick-setup.js', '/running.js', '/devices.js', '/one-time-code.js', '/sync-memory.js', '/chat-commands.js', '/invites.js', '/connections.js', '/omemo.js', '/meetings.js', '/account-setup.js', '/vendor/hash-wasm-argon2.js', '/vendor/xz-decompress.js', '/features.css', '/chat-features.css', '/samples/maya.webp', '/samples/jordan.webp', '/samples/lakeside.webp',
   '/manifest.webmanifest', '/favicon.ico', '/icons/favicon-32.png', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/maskable-192.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'];
 
@@ -35,6 +35,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const chat = typeof event.notification.data?.chat === 'string' ? event.notification.data.chat : '';
+  const code = event.action === 'copy-code' && typeof event.notification.data?.code === 'string' ? event.notification.data.code : '';
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
     let client = windows.find((item) => new URL(item.url).origin === self.location.origin && item.focused)
@@ -42,6 +43,6 @@ self.addEventListener('notificationclick', (event) => {
     if (client) {
       try { client = await client.focus(); } catch (error) { /* already in front, or the browser said no */ }
     } else client = await self.clients.openWindow('/');
-    client?.postMessage({type: 'fluid-open-chat', chat});
+    client?.postMessage(code ? {type: 'fluid-copy-code', code} : {type: 'fluid-open-chat', chat});
   })());
 });
