@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.70.0 (2026-12-06)
+
+Security and sign-in codes get a Copy button on their notification and under the message, on the phone and on FluidMessages Web. FluidMessages Web has Settings → Sync and memory: memory use, how often it checks, and keeping the desktop app running in the background.
+
 ## 0.69.0 (2026-12-06)
 
 Fixed chats on FluidMessages Web that stopped showing messages at a text with a map link (and didn't highlight in the list). Pictures, videos and voice messages load only as you scroll to them and are kept within a memory budget, so the web app uses less memory.
