@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.71.0 (2026-12-06)
+
+Sync schedule in Settings → FluidMessages Web (and Battery and sync): choose how often this phone syncs while FluidMessages is closed (Instantly, every minute, 5 minutes, 15 minutes, an hour, any custom number of seconds, minutes, or hours, or only while open) and while it's open. Plus Sync on mobile data. Under 15 minutes it keeps running with the Staying connected notification.
+
 ## 0.70.0 (2026-12-06)
 
 Security and sign-in codes get a Copy button on their notification and under the message, on the phone and on FluidMessages Web. FluidMessages Web has Settings → Sync and memory: memory use, how often it checks, and keeping the desktop app running in the background.
