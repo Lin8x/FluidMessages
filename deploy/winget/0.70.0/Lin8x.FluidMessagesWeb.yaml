@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.6.0.schema.json
 PackageIdentifier: Lin8x.FluidMessagesWeb
-PackageVersion: 0.69.0
+PackageVersion: 0.70.0
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.6.0
