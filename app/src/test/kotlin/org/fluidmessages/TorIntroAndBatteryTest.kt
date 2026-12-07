@@ -32,13 +32,35 @@ class TorIntroAndBatteryTest {
 
     @Test
     fun checkChoicesArePlainWords() {
-        assertEquals(listOf("Every 10 seconds", "Every 20 seconds", "Every minute", "Only when I send something"),
-            SyncPolicy.FOREGROUND_CHOICES.map { BatteryPage.foregroundLabel(it) })
-        assertEquals(listOf("Every 15 minutes", "Every 30 minutes", "Every hour", "Every 6 hours", "Never"),
-            SyncPolicy.BACKGROUND_CHOICES.map { BatteryPage.backgroundLabel(it) })
-        assertEquals("Checks every 15 minutes when closed", BatteryPage.summary(15))
-        assertEquals("Checks every hour when closed", BatteryPage.summary(60))
-        assertEquals("Checks only while FluidMessages is open", BatteryPage.summary(0))
+        assertEquals(listOf("Instantly", "Every 5 seconds", "Every 20 seconds (default)", "Every minute", "Only when I send something"),
+            SyncPolicy.FOREGROUND_CHOICES.map { SyncSchedule.openLabel(it) })
+        assertEquals(listOf("Instantly (default)", "Every minute", "Every 5 minutes", "Every 15 minutes", "Every hour",
+            "Only while FluidMessages is open"), SyncPolicy.CLOSED_CHOICES.map { SyncSchedule.closedLabel(it) })
+        assertEquals("Every 90 seconds", SyncSchedule.every(90))
+        assertEquals("Every 2 hours", SyncSchedule.every(7200))
+        assertEquals(5, SyncSchedule.custom("1", 1, least = 5))
+        assertEquals(86_400, SyncSchedule.custom("99999", 3600))
+        assertEquals("Checks every 15 minutes when closed", SyncSchedule.summary(900))
+        assertEquals("Syncs instantly when closed", SyncSchedule.summary(-1))
+        assertEquals("Checks only while FluidMessages is open", SyncSchedule.summary(0))
+    }
+
+    @Test
+    fun theClosedScheduleChoosesJobOrLoop() {
+        val prefs = TorBatteryPrefs()
+        // Older settings: webInstant on (the default) is Instantly; off falls back to the background minutes.
+        assertEquals(SyncPolicy.INSTANTLY, SyncPolicy.closedSeconds(prefs))
+        prefs.edit().putBoolean("webInstant", false).putInt(SyncPolicy.BACKGROUND, 30).apply()
+        assertEquals(1800, SyncPolicy.closedSeconds(prefs))
+        SyncPolicy.setClosed(prefs, 60)
+        assertEquals(60, SyncPolicy.loopSeconds(prefs))
+        assertEquals(15, SyncPolicy.backgroundMinutes(prefs))
+        SyncPolicy.setClosed(prefs, 3600)
+        assertEquals(0, SyncPolicy.loopSeconds(prefs))
+        assertEquals(60, SyncPolicy.backgroundMinutes(prefs))
+        SyncPolicy.setClosed(prefs, 0)
+        assertEquals(0, SyncPolicy.backgroundMinutes(prefs))
+        assertEquals(false, prefs.getBoolean("webInstant", true))
     }
 
     @Test
@@ -49,7 +71,7 @@ class TorIntroAndBatteryTest {
         assertEquals(20, SyncPolicy.foregroundSeconds(prefs))
         assertEquals(15, SyncPolicy.backgroundMinutes(prefs))
         assertEquals("wifi", SyncPolicy.downloads(prefs))
-        prefs.edit().putInt(SyncPolicy.BACKGROUND, 360).apply()
+        SyncPolicy.setClosed(prefs, 6 * 3600)
         assertEquals("Checks every 6 hours when closed", BatteryPage.summary(prefs))
     }
 

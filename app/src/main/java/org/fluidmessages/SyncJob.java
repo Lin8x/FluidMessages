@@ -67,13 +67,7 @@ public final class SyncJob extends JobService {
         }
         worker = new Thread(() -> {
             try {
-                var context = getApplicationContext();
-                Disappearing.sweep(context);
-                if (SyncPolicy.allowed(context)) {
-                    DirectProtocols.poll(context);
-                    try { GatewayClient.refresh(context, SyncPolicy.prefs(context)); } catch (Exception ignored) {}
-                    sync(context);
-                }
+                runOnce(getApplicationContext());
                 if (!Thread.currentThread().isInterrupted()) jobFinished(parameters, false);
             } catch (Exception error) {
                 if (!Thread.currentThread().isInterrupted()) jobFinished(parameters, true);
@@ -81,6 +75,16 @@ public final class SyncJob extends JobService {
         }, "fluid-companion");
         worker.start();
         return true;
+    }
+
+    /** One background check: the periodic job, and the Sync schedule's loop under 15 minutes (WebWait). */
+    static void runOnce(Context context) throws Exception {
+        Disappearing.sweep(context);
+        if (SyncPolicy.allowed(context)) {
+            DirectProtocols.poll(context);
+            try { GatewayClient.refresh(context, SyncPolicy.prefs(context)); } catch (Exception ignored) {}
+            sync(context);
+        }
     }
 
     @Override public boolean onStopJob(JobParameters parameters) {

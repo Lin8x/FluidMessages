@@ -275,13 +275,22 @@ internal object LinkedComputers {
                 }
             }
             item {
-                var instant by remember { mutableStateOf(prefs.getBoolean(WebWait.KEY, true)) }
-                Card {
-                    Toggle("Send texts from the web right away", if (instant) "Keeps a quiet connection open, under the Staying connected notification"
-                        else "Texts written on the web wait for the next sync, up to 15 minutes or more", instant) {
-                        instant = it
-                        prefs.edit().putBoolean(WebWait.KEY, it).apply()
-                        DirectProtocols.restart(context)
+                val motion = remember { Appearance.read(prefs).speed }
+                var mobile by remember { mutableStateOf(!SyncPolicy.wifiOnly(prefs)) }
+                Column {
+                    Text("Sync schedule", Modifier.padding(start = 12.dp, bottom = 7.dp), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+                    Card {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SyncSchedule.Fields(prefs, context, motion) {
+                                Text(it, Modifier.padding(horizontal = 3.dp), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        HorizontalDivider(color = scheme.outlineVariant)
+                        Toggle(SyncSchedule.MOBILE, SyncSchedule.MOBILE_DETAIL, mobile) {
+                            mobile = it
+                            prefs.edit().putBoolean(SyncPolicy.WIFI_ONLY, !it).apply()
+                            SyncJob.reschedule(context)
+                        }
                     }
                 }
             }

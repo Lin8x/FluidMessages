@@ -30,7 +30,9 @@ final class Backup {
         "combineProtocols", "protocolTags", "protocolPrivacy", DisplayRules.TAGS, DisplayRules.ENCRYPTION, "stripMetadata", GatewayClient.ROUTES, "gatewayChannels",
         SyncPolicy.FOREGROUND, SyncPolicy.BACKGROUND, SyncPolicy.WIFI_ONLY, SyncPolicy.BATTERY_SAVER, SyncPolicy.DOWNLOADS,
         // Added with Telegram; older versions skip them when they restore.
-        "protocolTELEGRAM", TelegramSettings.SECRET_DEFAULT
+        "protocolTELEGRAM", TelegramSettings.SECRET_DEFAULT,
+        // Added with the Sync schedule (0.71.0).
+        SyncPolicy.CLOSED, "webInstant"
     };
     private static final long FILE_BUDGET = 32L * 1024 * 1024, FILE_LIMIT = 5L * 1024 * 1024;
     // The disappearing-message timers: the default, and each chat's own with when it was set (Disappearing).

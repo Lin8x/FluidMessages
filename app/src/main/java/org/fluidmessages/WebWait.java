@@ -9,32 +9,64 @@ import java.util.Map;
  * Keeps one quiet connection open to each FluidMessages Web this phone syncs to (Companions), so texts written there,
  * Test connection, and photos opened there are handled in seconds instead of on the next background sync (Android
  * runs those every 15 minutes at most). The server answers the moment there's work, or after 50 seconds with nothing;
- * nothing else is sent while it waits. Runs in ProtocolService, under its ongoing notification. On by default;
- * Settings → FluidMessages Web → Send texts from the web right away turns it off.
+ * nothing else is sent while it waits. Runs in ProtocolService, under its ongoing notification.
+ *
+ * Settings → FluidMessages Web → Sync schedule (SyncPolicy.closedSeconds): Instantly (the default) is this waiting
+ * connection; an interval under 15 minutes is one loop here that syncs on that beat instead; longer ones and Off
+ * leave it to the background job. "While FluidMessages is open: Instantly" opens the waiting connection only while
+ * the app is on screen.
  */
 final class WebWait {
     static final String KEY = "webInstant";
     private static final Map<String, Thread> loops = new HashMap<>();
+    private static final String EVERY = "\u001fevery";
+    /** FluidMessages is on screen (MainActivity): its own check runs, so the interval loop skips its turns. */
+    static volatile boolean appOpen;
 
     private WebWait() {}
 
+    /** Whether the Sync schedule needs ProtocolService while FluidMessages is closed. */
     static boolean wanted(SharedPreferences prefs) {
-        return prefs.getBoolean(KEY, true) && !Companions.all(prefs).isEmpty();
+        if (Companions.all(prefs).isEmpty()) return false;
+        return SyncPolicy.closedSeconds(prefs) == SyncPolicy.INSTANTLY || SyncPolicy.loopSeconds(prefs) > 0;
+    }
+
+    /** Whether the waiting connections should be open now. */
+    private static boolean instant(SharedPreferences prefs) {
+        return SyncPolicy.closedSeconds(prefs) == SyncPolicy.INSTANTLY && ProtocolService.running()
+            || appOpen && SyncPolicy.foregroundSeconds(prefs) == SyncPolicy.INSTANTLY;
+    }
+
+    /** FluidMessages came on screen or left it: opens or closes the waiting connections that only run while it's open. */
+    static void visible(Context context, boolean open) {
+        appOpen = open;
+        try { if (open) ensure(context); else start(context); } catch (RuntimeException ignored) {}
     }
 
     /** Starts the service if it's needed now (after pairing or adding a computer), and the loops inside it. */
     static void ensure(Context context) {
         var prefs = SyncPolicy.prefs(context);
         if (wanted(prefs) && !ProtocolService.running()) ProtocolService.update(context.getApplicationContext(), true);
-        else if (ProtocolService.running()) start(context);
+        else start(context);
     }
 
     /** One loop per computer or server; ones removed stop, new ones start. */
     static synchronized void start(Context context) {
         var app = context.getApplicationContext();
         var prefs = SyncPolicy.prefs(app);
-        var links = wanted(prefs) ? Companions.all(prefs) : java.util.List.<Companions.Link>of();
+        var links = instant(prefs) ? Companions.all(prefs) : java.util.List.<Companions.Link>of();
         var keep = new java.util.HashSet<String>();
+        int every = ProtocolService.running() ? SyncPolicy.loopSeconds(prefs) : 0;
+        if (every > 0) {
+            String key = EVERY + every;
+            keep.add(key);
+            if (!loops.containsKey(key) || !loops.get(key).isAlive()) {
+                Thread loop = new Thread(() -> every(app, every), "fluid-web-every");
+                loop.setDaemon(true);
+                loops.put(key, loop);
+                loop.start();
+            }
+        }
         for (var link : links) {
             String key = link.getOrigin() + "\u001f" + link.getToken().hashCode() + "\u001f" + link.getMessaging();
             keep.add(key);
@@ -52,6 +84,20 @@ final class WebWait {
     static synchronized void stop() {
         for (Thread loop : loops.values()) loop.interrupt();
         loops.clear();
+    }
+
+    /** The Sync schedule's interval under 15 minutes: one full sync every [seconds], like the background job. */
+    private static void every(Context context, int seconds) {
+        while (!Thread.currentThread().isInterrupted()) {
+            try {
+                Thread.sleep(seconds * 1000L);
+                if (!appOpen) SyncJob.runOnce(context);
+            } catch (InterruptedException stop) {
+                return;
+            } catch (Exception error) {
+                // The next turn tries again; Companions notes the problem for Settings.
+            }
+        }
     }
 
     private static void run(Context context, String origin, String token, boolean messaging) {

@@ -26,10 +26,6 @@ internal object BatteryPage {
         "battery than checking now and then."
     const val TEXTS = "Texts (SMS and MMS) arrive on their own and don’t need any of this. Sending always works right away."
     const val HOW_OFTEN = "How often to check for new messages"
-    const val OPEN = "While FluidMessages is open"
-    const val CLOSED = "While FluidMessages is closed"
-    const val CLOSED_DETAIL = "Gets messages from FluidMessages Web and from Matrix and Email accounts on this phone. " +
-        "Android may run it a little late to save battery. Accounts with Stay connected don’t need it."
     const val WIFI = "Only check on Wi-Fi"
     const val WIFI_DETAIL = "Skip these checks on mobile data. Sending works anywhere. Connections that stay open aren’t affected."
     const val SAVER = "Pause checks during Battery Saver"
@@ -40,32 +36,13 @@ internal object BatteryPage {
     const val OPEN_CONNECTIONS = "What keeps a connection open"
     const val RUNNING = "See what’s running now"
 
-    /** "While FluidMessages is open", for each of SyncPolicy.FOREGROUND_CHOICES. */
-    fun foregroundLabel(seconds: Int) = when {
-        seconds <= 0 -> "Only when I send something"
-        seconds < 60 -> "Every $seconds seconds"
-        else -> "Every minute"
-    }
-
-    /** "While FluidMessages is closed", for each of SyncPolicy.BACKGROUND_CHOICES. */
-    fun backgroundLabel(minutes: Int) = when {
-        minutes <= 0 -> "Never"
-        minutes < 60 -> "Every $minutes minutes"
-        minutes == 60 -> "Every hour"
-        else -> "Every ${minutes / 60} hours"
-    }
-
     /** What the open-app check does: it only talks to FluidMessages Web, so say so when that isn't set up. */
     fun openDetail(paired: Boolean) = if (paired) "Gets new messages from FluidMessages Web while you’re looking at your chats."
     else "Only used with FluidMessages Web, which isn’t set up. Accounts on this phone stay connected while FluidMessages is open."
 
     /** The Settings row's summary. */
-    fun summary(backgroundMinutes: Int) =
-        if (backgroundMinutes <= 0) "Checks only while FluidMessages is open"
-        else "Checks " + backgroundLabel(backgroundMinutes).replaceFirstChar { it.lowercase() } + " when closed"
-
     @JvmStatic
-    fun summary(prefs: SharedPreferences) = summary(SyncPolicy.backgroundMinutes(prefs))
+    fun summary(prefs: SharedPreferences) = SyncSchedule.summary(SyncPolicy.closedSeconds(prefs))
 
     /** What's on now that keeps a connection open, read from settings. */
     data class Now(val paired: Boolean, val stayConnected: List<String>, val discoverable: Boolean, val tor: Boolean)
@@ -114,8 +91,6 @@ internal object BatteryPage {
         val scheme = MaterialTheme.colorScheme
         val motion = Appearance.read(prefs).speed
         val now = remember { now(context, prefs) }
-        var foreground by remember { mutableStateOf(SyncPolicy.foregroundSeconds(prefs)) }
-        var background by remember { mutableStateOf(SyncPolicy.backgroundMinutes(prefs)) }
         var downloads by remember { mutableStateOf(SyncPolicy.downloads(prefs)) }
         var wifi by remember { mutableStateOf(SyncPolicy.wifiOnly(prefs)) }
         var saver by remember { mutableStateOf(prefs.getBoolean(SyncPolicy.BATTERY_SAVER, true)) }
@@ -129,20 +104,8 @@ internal object BatteryPage {
             item {
                 PreferencesCard(HOW_OFTEN) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ThemeDropdown(OPEN, foreground.toString(),
-                            SyncPolicy.FOREGROUND_CHOICES.map { Choice(it.toString(), foregroundLabel(it)) }, motion) {
-                            foreground = it.toInt()
-                            prefs.edit().putInt(SyncPolicy.FOREGROUND, foreground).apply()
-                        }
-                        Detail(openDetail(now.paired))
-                        Spacer(Modifier.height(6.dp))
-                        ThemeDropdown(CLOSED, background.toString(),
-                            SyncPolicy.BACKGROUND_CHOICES.map { Choice(it.toString(), backgroundLabel(it)) }, motion) {
-                            background = it.toInt()
-                            prefs.edit().putInt(SyncPolicy.BACKGROUND, background).apply()
-                            SyncJob.reschedule(context)
-                        }
-                        Detail(CLOSED_DETAIL)
+                        SyncSchedule.Fields(prefs, context, motion) { Detail(it) }
+                        if (!now.paired) Detail(openDetail(false))
                     }
                     HorizontalDivider(Modifier.padding(start = 15.dp), color = scheme.outlineVariant)
                     SettingsSwitch(WIFI, WIFI_DETAIL, wifi) {

@@ -398,7 +398,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
     @Override protected void onResume() {
         // FluidMessages Web's open connection, so texts written there go out in seconds (WebWait).
-        try { WebWait.ensure(this); } catch (RuntimeException ignored) {}
+        WebWait.visible(this, true);
         super.onResume();
         resumed = true;
         openingInside = false;
@@ -427,6 +427,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         handler.removeCallbacks(poll);
         handler.removeCallbacks(callPoll);
         SipAgent.setAppVisible(this, false);
+        WebWait.visible(this, false);
         new Thread(() -> DirectProtocols.foreground(this, false), "fluid-direct-stop").start();
         started = false;
         // A fingerprint, face, or PIN prompt can stop this activity when Android shows its PIN screen as its own
