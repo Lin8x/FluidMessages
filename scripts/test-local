@@ -5691,7 +5691,10 @@ process.stdout.write(JSON.stringify(wrong));
     else:
         print("Skipped running tor.js's What is Tor? rule: node isn't installed (set NODE to its path)")
     # Settings → Battery and sync: plain words, a link to Running now, and the same pref keys as before.
-    battery = (ROOT / "app/src/main/kotlin/org/fluidmessages/BatteryPage.kt").read_text()
+    # The two schedule dropdowns are shared with Settings → FluidMessages Web (SyncSchedule.kt).
+    battery = (ROOT / "app/src/main/kotlin/org/fluidmessages/BatteryPage.kt").read_text() \
+        + (ROOT / "app/src/main/kotlin/org/fluidmessages/SyncSchedule.kt").read_text()
+    check("SyncSchedule.Fields(" in battery, "Battery and sync doesn't show the Sync schedule")
     for words in ("How often to check for new messages", "While FluidMessages is open", "While FluidMessages is closed",
                   "Only check on Wi-Fi", "Pause checks during Battery Saver", "Download pictures and files you get",
                   "See what’s running now", "Stay discoverable", "Connect through Tor"):
