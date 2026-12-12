@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Makes every app icon from the Keyhole masters in art/app-icon/ (approved in mockups/app-icon).
+
+Run it after changing a master. It needs Google Chrome or Chromium (to draw the SVGs) and Pillow.
+The square masters fill the whole image: Android, browsers, and app stores cut them to their own shapes.
+The Android launcher's layers come from android-*-background.svg and android-*-foreground.svg: drawn from the same art,
+so the soft shadow and sheen match the mockup (Android vectors can't blur). Night mode gets the dark pair."""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+ART = ROOT / "art/app-icon"
+
+
+def chrome():
+    for name in ("google-chrome", "chromium", "chromium-browser", "google-chrome-stable"):
+        if shutil.which(name):
+            return shutil.which(name)
+    sys.exit("make-app-icons needs Google Chrome or Chromium to draw the SVGs")
+
+
+def draw(svg, size, work):
+    """[svg] drawn at [size] pixels, transparent outside the artwork."""
+    page = work / (svg.stem + ".html")
+    page.write_text(f'<!doctype html><html><body style="margin:0;background:transparent">'
+                    f'<img src="{svg.as_uri()}" width="{size}" height="{size}" style="display:block"></body></html>')
+    out = work / f"{svg.stem}-{size}.png"
+    subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--default-background-color=00000000",
+                    f"--window-size={size},{size}", f"--screenshot={out}", page.as_uri()],
+                   check=True, capture_output=True, timeout=120)
+    return Image.open(out).convert("RGBA")
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        square = draw(ART / "keyhole-light-square.svg", 1024, work)
+        rounded = draw(ART / "keyhole-light.svg", 1024, work)
+        dark = draw(ART / "keyhole-dark.svg", 1024, work)
+        dark_square = draw(ART / "keyhole-dark-square.svg", 1024, work)
+
+        def save(image, path, size, mode="RGB", **options):
+            path = ROOT / path
+            picture = image.resize((size, size), Image.LANCZOS)
+            (picture.convert(mode) if mode == "RGB" else picture).save(path, **options)
+            print("wrote", path.relative_to(ROOT))
+
+        # Full-bleed squares: the system cuts its own shape.
+        save(square, "app/src/main/res/drawable-nodpi/fluid_icon_art.webp", 1000, quality=92)
+        # Settings → About in dark mode.
+        save(dark_square, "app/src/main/res/drawable-night-nodpi/fluid_icon_art.webp", 1000, quality=92)
+        save(square, "server/icon.webp", 1000, quality=92)
+        save(square, "server/icons/icon-512.png", 512)
+        save(square, "server/icons/icon-192.png", 192)
+        save(square, "server/icons/maskable-512.png", 512)
+        save(square, "server/icons/maskable-192.png", 192)
+        save(square, "server/icons/apple-touch-icon.png", 180)
+        save(square, "fastlane/metadata/android/en-US/images/icon.png", 512)
+        save(square, "website/icon-512.png", 512)
+        save(square, "website/icon-192.png", 192)
+        # Shown as they are, so with their own rounded corners.
+        save(rounded, "server/icons/favicon-32.png", 32, mode="RGBA")
+        save(rounded, "docs/images/logo.png", 256, mode="RGBA")
+        save(dark, "docs/images/logo-dark.png", 256, mode="RGBA")
+        # Android adaptive icon layers, 108dp at 4x. Lossless, so the gradients don't band.
+        for mode, folder in (("light", "drawable-nodpi"), ("dark", "drawable-night-nodpi")):
+            for layer in ("background", "foreground"):
+                picture = draw(ART / f"android-{mode}-{layer}.svg", 432, work)
+                path = ROOT / f"app/src/main/res/{folder}/launcher_{layer}.webp"
+                picture.save(path, lossless=True)
+                print("wrote", path.relative_to(ROOT))
+        icon = rounded.resize((256, 256), Image.LANCZOS)
+        icon.save(ROOT / "server/icons/favicon.ico", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
+        print("wrote server/icons/favicon.ico")
+
+
+if __name__ == "__main__":
+    main()

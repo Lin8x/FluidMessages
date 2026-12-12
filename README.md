@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/images/logo.png" width="112" height="112" alt="FluidMessages logo">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
+  <img src="docs/images/logo.png" width="112" height="112" alt="FluidMessages logo">
+</picture>
 
 # FluidMessages
 
@@ -634,5 +637,5 @@ FluidMessages is free and open source under the [Apache License 2.0](LICENSE).
 <div align="center">
 <br>
 <img src="docs/images/logo.png" width="40" alt=""><br>
-<sub>Made with 💚 for everyone tired of the walls.</sub>
+<sub>Made with 💙 for everyone tired of the walls.</sub>
 </div>

@@ -1,0 +1,16 @@
+{
+  "title": "App icon: Keyhole",
+  "artifact": "https://claude.ai/artifact/CYiUqZ27CxJawMMfHWzWen",
+  "approved": "2026-12-12",
+  "note": "Keyhole, white on blue, and in dark mode a blue bubble with a black keyhole on black. Android's layers are drawn from the same art as images, so its shadow and sheen match; no themed (monochrome) layer. The canvas keeps every round of concepts.",
+  "version": "0.72.0",
+  "commit": "f6b5a6f",
+  "mirrors": [
+    "art/app-icon/keyhole-light.svg",
+    "art/app-icon/keyhole-dark.svg",
+    "art/app-icon/android-light-foreground.svg",
+    "art/app-icon/android-dark-foreground.svg",
+    "scripts/make-app-icons",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+  ]
+}
