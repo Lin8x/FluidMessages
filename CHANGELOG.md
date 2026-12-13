@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.72.0 (2026-12-13)
+
+New app icon: a white message bubble with a keyhole, on blue. In dark mode it switches to a blue bubble on black. FluidMessages Web, the desktop app, and the website use it too.
+
 ## 0.71.0 (2026-12-06)
 
 Sync schedule in Settings → FluidMessages Web (and Battery and sync): choose how often this phone syncs while FluidMessages is closed (Instantly, every minute, 5 minutes, 15 minutes, an hour, any custom number of seconds, minutes, or hours, or only while open) and while it's open. Plus Sync on mobile data. Under 15 minutes it keeps running with the Staying connected notification.
