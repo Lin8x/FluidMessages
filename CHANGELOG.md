@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.73.0 (2026-12-13)
+
+The app icon no longer switches to the dark version in dark mode. Choose light or dark yourself in Settings → Privacy → App icon and name, next to the everyday-app disguises.
+
 ## 0.72.0 (2026-12-13)
 
 New app icon: a white message bubble with a keyhole, on blue. In dark mode it switches to a blue bubble on black. FluidMessages Web, the desktop app, and the website use it too.
