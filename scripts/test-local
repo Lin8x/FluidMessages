@@ -6142,6 +6142,11 @@ def release_053_test():
     check(manifest.count('<activity-alias android:name=".disguise.') == len(apps) * 3 and 'android:name=".Launcher"' in manifest
           and "android.intent.category.LAUNCHER" not in manifest.split('<activity android:name=".MainActivity"', 1)[1].split("</activity>", 1)[0],
           "The launcher aliases don't match the disguises")
+    # The dark Keyhole icon is a choice on that page, never automatic in dark mode.
+    check('android:name=".LauncherDark"' in manifest and 'DARK = "dark"' in kotlin
+          and (ROOT / "app/src/main/res/mipmap-anydpi-v26/ic_launcher_dark.xml").is_file()
+          and not (ROOT / "app/src/main/res/drawable-night-nodpi").exists(),
+          "The dark app icon isn't a choice in App icon and name, or dark mode still switches it")
     for app, _ in apps:
         for style in ("plain", "solid", "vivid"):
             check((ROOT / "app/src/main/res/mipmap-anydpi-v26" / ("disguise_%s_%s.xml" % (app, style))).is_file(), "No icon for " + app + " " + style)

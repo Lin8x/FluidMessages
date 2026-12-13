@@ -4242,7 +4242,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 : "Keep chats out of your inbox, behind your fingerprint or a passcode", this::hiddenChatsSettings));
             tools.add(action("Decoy mode", "If someone else is using your phone, show only pretend chats and the ones you choose",
                 this::decoySettings));
-            tools.add(action("App icon and name", Disguises.current(prefs).isEmpty() ? "FluidMessages · look like an everyday app instead"
+            tools.add(action("App icon and name", Disguises.isOwn(Disguises.current(prefs)) ? (Disguises.current(prefs).isEmpty() ? "FluidMessages" : "FluidMessages, dark icon") + " · light or dark, or look like an everyday app"
                 : "Shows as " + Disguises.label(Disguises.current(prefs)), this::disguiseSettings));
         }
         var asks = MessageRequests.settings(prefs);
@@ -4480,7 +4480,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         heading("App icon and name", "Privacy", this::privacySettings);
         Disguises.mount(root, prefs, this::recolorWindow, id -> {
             Disguises.apply(this, prefs, id);
-            toast(id.isEmpty() ? "Back to FluidMessages" : "Now shows as " + Disguises.label(id));
+            toast(id.isEmpty() ? "Back to FluidMessages" : id.equals(Disguises.DARK) ? "FluidMessages, with the dark icon" : "Now shows as " + Disguises.label(id));
             disguiseSettings();
         }, this::customShortcut);
     }

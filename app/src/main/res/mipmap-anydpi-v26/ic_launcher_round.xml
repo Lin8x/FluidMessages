@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Keyhole icon (art/app-icon, approved in mockups/app-icon), drawn by scripts/make-app-icons: a white bubble on
-     blue, and in night mode (drawable-night-nodpi) a blue bubble on black. No monochrome layer, so themed icons keep
-     these colors. -->
+     blue. The dark one (ic_launcher_dark) is a choice in Settings → Privacy → App icon and name, never automatic.
+     No monochrome layer, so themed icons keep these colors. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/launcher_background"/>
     <foreground android:drawable="@drawable/launcher_foreground"/>

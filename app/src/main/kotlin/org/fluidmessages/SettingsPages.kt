@@ -135,7 +135,7 @@ object SettingsPages {
                     item {
                         Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Image(painterResource(R.drawable.fluid_icon_art), contentDescription = "FluidMessages icon",
+                            Image(painterResource(Disguises.art(prefs)), contentDescription = "FluidMessages icon",
                                 modifier = Modifier.size(112.dp).clip(RoundedCornerShape(28.dp)))
                             Text("FluidMessages", style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onSurface, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)

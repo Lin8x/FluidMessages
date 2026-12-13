@@ -4,7 +4,8 @@
 Run it after changing a master. It needs Google Chrome or Chromium (to draw the SVGs) and Pillow.
 The square masters fill the whole image: Android, browsers, and app stores cut them to their own shapes.
 The Android launcher's layers come from android-*-background.svg and android-*-foreground.svg: drawn from the same art,
-so the soft shadow and sheen match the mockup (Android vectors can't blur). Night mode gets the dark pair."""
+so the soft shadow and sheen match the mockup (Android vectors can't blur). The dark pair is ic_launcher_dark, chosen in
+Settings → Privacy → App icon and name."""
 
 import shutil
 import subprocess
@@ -53,8 +54,8 @@ def main():
 
         # Full-bleed squares: the system cuts its own shape.
         save(square, "app/src/main/res/drawable-nodpi/fluid_icon_art.webp", 1000, quality=92)
-        # Settings → About in dark mode.
-        save(dark_square, "app/src/main/res/drawable-night-nodpi/fluid_icon_art.webp", 1000, quality=92)
+        # Settings → About when the dark icon is chosen.
+        save(dark_square, "app/src/main/res/drawable-nodpi/fluid_icon_art_dark.webp", 1000, quality=92)
         save(square, "server/icon.webp", 1000, quality=92)
         save(square, "server/icons/icon-512.png", 512)
         save(square, "server/icons/icon-192.png", 192)
@@ -69,10 +70,10 @@ def main():
         save(rounded, "docs/images/logo.png", 256, mode="RGBA")
         save(dark, "docs/images/logo-dark.png", 256, mode="RGBA")
         # Android adaptive icon layers, 108dp at 4x. Lossless, so the gradients don't band.
-        for mode, folder in (("light", "drawable-nodpi"), ("dark", "drawable-night-nodpi")):
+        for mode, prefix in (("light", "launcher_"), ("dark", "launcher_dark_")):
             for layer in ("background", "foreground"):
                 picture = draw(ART / f"android-{mode}-{layer}.svg", 432, work)
-                path = ROOT / f"app/src/main/res/{folder}/launcher_{layer}.webp"
+                path = ROOT / f"app/src/main/res/drawable-nodpi/{prefix}{layer}.webp"
                 picture.save(path, lossless=True)
                 print("wrote", path.relative_to(ROOT))
         icon = rounded.resize((256, 256), Image.LANCZOS)

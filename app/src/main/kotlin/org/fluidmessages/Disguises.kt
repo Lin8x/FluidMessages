@@ -38,12 +38,15 @@ import java.util.function.IntConsumer
  * (Messages, Calendar, Calculator…), in three styles so it fits in on any phone: plain (a white tile, like Google's
  * apps), solid (a colored tile, like Samsung's), and vivid (a gradient tile, like Xiaomi, OPPO, OnePlus and vivo). The
  * icons are original (scripts/make-disguise-icons, which keeps this table and AndroidManifest.xml's aliases in step).
+ * FluidMessages' own Keyhole icon comes in light (the default) and dark; the dark one is chosen here, not by dark mode.
  * Any other name and picture is a home screen shortcut, since Android fixes app list names at install.
  */
 object Disguises {
     const val PREF = "disguise"
     /** The app's own icon and name. */
     const val ORIGINAL = ""
+    /** The app's own name with the dark Keyhole icon: chosen here, never switched on by dark mode. */
+    const val DARK = "dark"
 
     /** The same apps and styles, in the same order, as scripts/make-disguise-icons. */
     val APPS = listOf("messages" to "Messages", "chat" to "Chat", "phone" to "Phone", "calendar" to "Calendar",
@@ -51,7 +54,7 @@ object Disguises {
         "gallery" to "Gallery", "settings" to "Settings")
     val STYLES = listOf("plain" to "Plain", "solid" to "Solid", "vivid" to "Vivid")
 
-    private fun alias(id: String) = "org.fluidmessages." + if (id == ORIGINAL) "Launcher" else {
+    private fun alias(id: String) = "org.fluidmessages." + if (id == ORIGINAL) "Launcher" else if (id == DARK) "LauncherDark" else {
         val (app, style) = id.split('_')
         "disguise." + app.replaceFirstChar { it.uppercase() } + style.replaceFirstChar { it.uppercase() }
     }
@@ -59,18 +62,27 @@ object Disguises {
     @JvmStatic
     fun current(prefs: SharedPreferences): String = prefs.getString(PREF, ORIGINAL).orEmpty()
 
+    /** Whether FluidMessages shows as itself (either Keyhole icon) rather than as another app. */
     @JvmStatic
-    fun label(id: String): String = if (id == ORIGINAL) "FluidMessages" else APPS.firstOrNull { it.first == id.substringBefore('_') }?.second ?: "FluidMessages"
+    fun isOwn(id: String) = id == ORIGINAL || id == DARK
+
+    /** The big icon on Settings → About: the Keyhole you chose. */
+    @JvmStatic
+    fun art(prefs: SharedPreferences) = if (current(prefs) == DARK) R.drawable.fluid_icon_art_dark else R.drawable.fluid_icon_art
+
+    @JvmStatic
+    fun label(id: String): String = if (id == ORIGINAL || id == DARK) "FluidMessages" else APPS.firstOrNull { it.first == id.substringBefore('_') }?.second ?: "FluidMessages"
 
     /** The icon resource for a disguise ("messages_solid"), or the app's own. */
     @JvmStatic
     fun icon(context: Context, id: String): Int = if (id == ORIGINAL) R.mipmap.ic_launcher
+        else if (id == DARK) R.mipmap.ic_launcher_dark
         else context.resources.getIdentifier("disguise_$id", "mipmap", context.packageName).takeIf { it != 0 } ?: R.mipmap.ic_launcher
 
     /** Shows FluidMessages in the app list as [id]: that launcher entry on, every other one off. */
     @JvmStatic
     fun apply(context: Context, prefs: SharedPreferences, id: String) {
-        val ids = listOf(ORIGINAL) + APPS.flatMap { (app, _) -> STYLES.map { (style, _) -> app + "_" + style } }
+        val ids = listOf(ORIGINAL, DARK) + APPS.flatMap { (app, _) -> STYLES.map { (style, _) -> app + "_" + style } }
         val chosen = if (id in ids) id else ORIGINAL
         val manager = context.packageManager
         // The chosen one first, so there's never a moment with no icon at all.
@@ -108,11 +120,19 @@ object Disguises {
     private fun Page(chosen: String, choose: Consumer<String>, custom: Runnable) {
         val scheme = MaterialTheme.colorScheme
         var style by remember { mutableStateOf(chosen.substringAfter('_', "solid").ifEmpty { "solid" }) }
+        val own = listOf(ORIGINAL to "FluidMessages", DARK to "FluidMessages, dark")
         LazyVerticalGrid(GridCells.Adaptive(92.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Show FluidMessages in your app list as an everyday app. Only the icon and name change: it opens "
+                    Text("FluidMessages' own icon, light or dark. It stays the one you pick, whether your phone is in light or dark mode.",
+                        color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            items(own, key = { it.first.ifEmpty { "own" } }) { (id, label) -> Choice(id, label, chosen == id) { choose.accept(id) } }
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Or show FluidMessages in your app list as an everyday app. Only the icon and name change: it opens "
                         + "FluidMessages as usual. Pick the style that matches your phone's other icons.",
                         color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -122,7 +142,6 @@ object Disguises {
                     }
                 }
             }
-            item { Choice(ORIGINAL, "FluidMessages", chosen == ORIGINAL) { choose.accept(ORIGINAL) } }
             items(APPS, key = { it.first }) { (app, label) ->
                 val id = app + "_" + style
                 Choice(id, label, chosen == id) { choose.accept(id) }

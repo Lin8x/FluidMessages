@@ -1,0 +1,1 @@
+The app icon no longer switches to the dark version in dark mode. Choose light or dark yourself in Settings → Privacy → App icon and name, next to the everyday-app disguises.
