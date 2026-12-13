@@ -6147,6 +6147,8 @@ def release_053_test():
           and (ROOT / "app/src/main/res/mipmap-anydpi-v26/ic_launcher_dark.xml").is_file()
           and not (ROOT / "app/src/main/res/drawable-night-nodpi").exists(),
           "The dark app icon isn't a choice in App icon and name, or dark mode still switches it")
+    check("own: 'dark'" in (ROOT / "server/disguise.js").read_text() and (ROOT / "server/icons/favicon-dark-32.png").is_file(),
+          "The web's Tab name and icon has no dark Keyhole")
     for app, _ in apps:
         for style in ("plain", "solid", "vivid"):
             check((ROOT / "app/src/main/res/mipmap-anydpi-v26" / ("disguise_%s_%s.xml" % (app, style))).is_file(), "No icon for " + app + " " + style)

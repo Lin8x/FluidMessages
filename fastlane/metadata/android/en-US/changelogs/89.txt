@@ -1,0 +1,1 @@
+FluidMessages Web's icon now has rounded corners like iPhone apps, in the desktop app and when installed from the browser. On the web, Settings → Privacy → Tab name and icon now offers the dark Keyhole icon too.

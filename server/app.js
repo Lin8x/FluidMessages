@@ -1033,7 +1033,7 @@ get('conversation').addEventListener('loadedmetadata', keepAtEnd, true);
 /** What the message pane shows before you pick a chat: a friendly start, not an empty box. */
 function emptyThreadPane() {
   const box = element('div', '', 'empty-state');
-  box.append(Object.assign(element('img', ''), {src: '/icons/icon-192.png', alt: '', width: 72, height: 72, className: 'empty-icon'}));
+  box.append(Object.assign(element('img', ''), {src: '/icon.webp', alt: '', width: 72, height: 72, className: 'empty-icon'}));
   if (!threads.size && !chatAccounts.length) {
     box.append(element('h2', 'Your chats will show up here'),
       element('p', 'Add a Matrix, XMPP, Email, IRC, or Telegram account to start chatting.' + (phonePaired() ? '' : ' Texts appear once you connect your phone.'), 'muted'));

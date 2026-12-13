@@ -2,11 +2,13 @@
 // Settings → Privacy → Tab name and icon: this browser's tab can show an everyday name and icon, the same
 // ones the phone offers for its app list (disguise-icons.js, Disguises.kt), or any name and picture. Kept in this
 // browser only. The installed web app's own name is fixed when it's installed, so this changes the tab.
+// FluidMessages' own Keyhole icon comes light (the default) or dark ({own: 'dark'}), the same choice as the phone's.
 const DISGUISE_KEY = 'fluid-disguise';
 const ORIGINAL_TITLE = document.title;
 const ICON_LINKS = [...document.querySelectorAll('link[rel="icon"]')];
 const ORIGINAL_ICONS = ICON_LINKS.map((link) => link.href);
 const ORIGINAL_ICON = ORIGINAL_ICONS.at(-1) || '/icon.webp';
+const DARK_TAB_ICON = '/icons/favicon-dark-32.png', DARK_PICTURE = '/icons/icon-dark-192.png';
 
 function disguiseChoice() {
   try { return JSON.parse(localStorage.getItem(DISGUISE_KEY) || 'null'); } catch (error) { return null; }
@@ -26,7 +28,10 @@ function applyDisguise() {
   const app = choice && DISGUISE_APPS.find((item) => item.id === choice.app);
   // Every icon link changes together, so the browser can't pick the real one by size.
   const icon = (href) => ICON_LINKS.forEach((link, index) => { link.href = href || ORIGINAL_ICONS[index]; });
-  if (choice?.custom) {
+  if (choice?.own === 'dark') {
+    document.title = ORIGINAL_TITLE;
+    icon(DARK_TAB_ICON);
+  } else if (choice?.custom) {
     document.title = choice.custom.name;
     icon(choice.custom.picture || null);
   } else if (app && DISGUISE_STYLES.includes(choice.style)) {
@@ -46,8 +51,8 @@ function saveDisguise(choice) {
 
 /** Privacy and security → Tab name and icon. */
 function disguiseSection() {
-  const card = settingsCard('Tab name and icon', 'Show this tab as an everyday app. Only the tab changes; it’s still FluidMessages. '
-    + 'Kept in this browser only.');
+  const card = settingsCard('Tab name and icon', 'FluidMessages’ own icon, light or dark, or show this tab as an everyday app. '
+    + 'Only the tab changes; it’s still FluidMessages. Kept in this browser only.');
   const choice = disguiseChoice() || {};
   let style = DISGUISE_STYLES.includes(choice.style) ? choice.style : 'solid';
   const styles = element('div', '', 'button-row disguise-styles');
@@ -69,7 +74,8 @@ function disguiseSection() {
       button.addEventListener('click', () => { run(); draw(); });
       return button;
     };
-    grid.replaceChildren(tile('FluidMessages', ORIGINAL_ICON, !current.app && !current.custom, () => saveDisguise(null)),
+    grid.replaceChildren(tile('FluidMessages', '/icon.webp', !current.app && !current.custom && !current.own, () => saveDisguise(null)),
+      tile('FluidMessages, dark', DARK_PICTURE, current.own === 'dark', () => saveDisguise({own: 'dark'})),
       ...DISGUISE_APPS.map((app) => tile(app.label, 'data:image/svg+xml,' + encodeURIComponent(disguiseSvg(app, style)),
         current.app === app.id && current.style === style, () => saveDisguise({app: app.id, style}))));
   };

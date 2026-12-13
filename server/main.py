@@ -87,6 +87,8 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/samples/lakeside.webp": ("samples/lakeside.webp", "image/webp"),
          "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"), "/sw.js": ("sw.js", "text/javascript"),
          "/favicon.ico": ("icons/favicon.ico", "image/x-icon"), "/icons/favicon-32.png": ("icons/favicon-32.png", "image/png"),
+         "/icons/favicon-dark-32.png": ("icons/favicon-dark-32.png", "image/png"),
+         "/icons/icon-dark-192.png": ("icons/icon-dark-192.png", "image/png"),
          "/icons/icon-192.png": ("icons/icon-192.png", "image/png"), "/icons/icon-512.png": ("icons/icon-512.png", "image/png"),
          "/icons/maskable-192.png": ("icons/maskable-192.png", "image/png"),
          "/icons/maskable-512.png": ("icons/maskable-512.png", "image/png"),

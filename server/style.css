@@ -731,7 +731,7 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 .empty-state { margin: auto; display: grid; justify-items: center; gap: .55rem; max-width: 380px; padding: 2rem 1rem; text-align: center; }
 .empty-state h2 { font-size: 1.25rem; letter-spacing: -.02em; }
 .empty-state .muted { font-size: .95rem; }
-.empty-icon { width: 72px; height: 72px; margin-bottom: .4rem; }
+.empty-icon { width: 72px; height: 72px; margin-bottom: .4rem; border-radius: 16px; }
 .empty-list { display: grid; gap: .45rem; padding: 1.4rem 1rem; text-align: center; }
 .empty-list .button-row { justify-content: center; }
 .button-row.center { justify-content: center; margin-top: .4rem; }

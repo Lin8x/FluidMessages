@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "art/app-icon"
@@ -38,6 +38,18 @@ def draw(svg, size, work):
     return Image.open(out).convert("RGBA")
 
 
+def desktop_tile(rounded):
+    """Apple's app icon look for systems that show icons as they are (desktop apps, installed web apps): the rounded
+    tile, a little smaller than the canvas, with a soft shadow under it. 1024 canvas, 860 tile, like macOS's grid."""
+    canvas = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    tile = rounded.resize((860, 860), Image.LANCZOS)
+    shade = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    shade.paste((0, 0, 0, 90), (82, 100), tile.getchannel("A"))
+    canvas.alpha_composite(shade.filter(ImageFilter.GaussianBlur(18)))
+    canvas.alpha_composite(tile, (82, 74))
+    return canvas
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
@@ -52,13 +64,16 @@ def main():
             (picture.convert(mode) if mode == "RGB" else picture).save(path, **options)
             print("wrote", path.relative_to(ROOT))
 
-        # Full-bleed squares: the system cuts its own shape.
+        # Full-bleed squares where the system cuts its own shape (Android, iPhone and iPad, maskable web app icons).
         save(square, "app/src/main/res/drawable-nodpi/fluid_icon_art.webp", 1000, quality=92)
         # Settings → About when the dark icon is chosen.
         save(dark_square, "app/src/main/res/drawable-nodpi/fluid_icon_art_dark.webp", 1000, quality=92)
         save(square, "server/icon.webp", 1000, quality=92)
-        save(square, "server/icons/icon-512.png", 512)
-        save(square, "server/icons/icon-192.png", 192)
+        # Desktop app (Windows, Mac, Linux, from icon-512) and the installed web app ("any" in the manifest): those
+        # systems show the picture as it is, so it brings its own rounded corners.
+        tile = desktop_tile(rounded)
+        save(tile, "server/icons/icon-512.png", 512, mode="RGBA")
+        save(tile, "server/icons/icon-192.png", 192, mode="RGBA")
         save(square, "server/icons/maskable-512.png", 512)
         save(square, "server/icons/maskable-192.png", 192)
         save(square, "server/icons/apple-touch-icon.png", 180)
@@ -67,6 +82,9 @@ def main():
         save(square, "website/icon-192.png", 192)
         # Shown as they are, so with their own rounded corners.
         save(rounded, "server/icons/favicon-32.png", 32, mode="RGBA")
+        # The dark Keyhole for this browser's tab (Settings → Privacy → Tab name and icon), and its picture there.
+        save(dark, "server/icons/favicon-dark-32.png", 32, mode="RGBA")
+        save(dark_square, "server/icons/icon-dark-192.png", 192)
         save(rounded, "docs/images/logo.png", 256, mode="RGBA")
         save(dark, "docs/images/logo-dark.png", 256, mode="RGBA")
         # Android adaptive icon layers, 108dp at 4x. Lossless, so the gradients don't band.
