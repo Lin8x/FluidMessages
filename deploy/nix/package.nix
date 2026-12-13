@@ -3,10 +3,10 @@
 { lib, appimageTools, fetchurl }:
 let
   pname = "fluidmessages-web";
-  version = "0.71.0";
+  version = "0.72.0";
   src = fetchurl {
     url = "https://github.com/Lin8x/FluidMessages/releases/download/v${version}/FluidMessages-Web-${version}-Linux-x86_64.AppImage";
-    hash = "sha256-6u8/ahvgAe/vYjqTKhNcS4UFo5A9zHEuDKW1M99nngM=";
+    hash = "sha256-8dDkH0coEnvxFResHclRpTYKDcZbx2+oZpLfb8uCNus=";
   };
   contents = appimageTools.extractType2 { inherit pname version src; };
 in
