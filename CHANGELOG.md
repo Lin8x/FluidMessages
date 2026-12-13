@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.74.0 (2026-12-13)
+
+FluidMessages Web's icon now has rounded corners like iPhone apps, in the desktop app and when installed from the browser. On the web, Settings → Privacy → Tab name and icon now offers the dark Keyhole icon too.
+
 ## 0.73.0 (2026-12-13)
 
 The app icon no longer switches to the dark version in dark mode. Choose light or dark yourself in Settings → Privacy → App icon and name, next to the everyday-app disguises.
