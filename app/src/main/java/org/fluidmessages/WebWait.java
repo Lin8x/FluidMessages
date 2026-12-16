@@ -37,6 +37,34 @@ final class WebWait {
             || appOpen && SyncPolicy.foregroundSeconds(prefs) == SyncPolicy.INSTANTLY;
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean pushing = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Something changed on this phone that FluidMessages Web should see now: a text arrived, finished sending, or was
+     * read or answered from a notification. With the Sync schedule's connection open (ProtocolService) or FluidMessages
+     * on screen, it syncs within about a second (a pause, so the parts of a long text and quick replies go together);
+     * otherwise Android runs one sync as soon as there's a network (SyncJob.syncSoon).
+     */
+    static void push(Context context) {
+        var app = context.getApplicationContext();
+        var prefs = SyncPolicy.prefs(app);
+        if (Companions.all(prefs).isEmpty() || SyncPolicy.closedSeconds(prefs) == SyncPolicy.OFF && !appOpen) return;
+        if (!ProtocolService.running() && !appOpen) { SyncJob.syncSoon(app); return; }
+        if (!pushing.compareAndSet(false, true)) return;  // one already waiting picks this change up too
+        Thread worker = new Thread(() -> {
+            try {
+                Thread.sleep(1200);
+                pushing.set(false);
+                if (SyncPolicy.allowed(app)) SyncJob.sync(app);
+            } catch (Exception error) {
+                pushing.set(false);
+                SyncJob.syncSoon(app);
+            }
+        }, "fluid-web-push");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     /** FluidMessages came on screen or left it: opens or closes the waiting connections that only run while it's open. */
     static void visible(Context context, boolean open) {
         appOpen = open;
@@ -53,6 +81,7 @@ final class WebWait {
     /** One loop per computer or server; ones removed stop, new ones start. */
     static synchronized void start(Context context) {
         var app = context.getApplicationContext();
+        watchNetwork(app);
         var prefs = SyncPolicy.prefs(app);
         var links = instant(prefs) ? Companions.all(prefs) : java.util.List.<Companions.Link>of();
         var keep = new java.util.HashSet<String>();
@@ -86,6 +115,27 @@ final class WebWait {
         loops.clear();
     }
 
+    // A connection that dropped (switching between Wi-Fi and mobile data, a computer restarting) waits before trying
+    // again, up to 5 minutes; a network coming back cuts the wait short.
+    private static final Object wake = new Object();
+    private static boolean watching;
+
+    private static void rest(long millis) throws InterruptedException {
+        synchronized (wake) { wake.wait(millis); }
+    }
+
+    private static void watchNetwork(Context app) {
+        if (watching) return;
+        var manager = app.getSystemService(android.net.ConnectivityManager.class);
+        if (manager == null) return;
+        try {
+            manager.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(android.net.Network network) { synchronized (wake) { wake.notifyAll(); } }
+            });
+            watching = true;
+        } catch (RuntimeException ignored) {}
+    }
+
     /** The Sync schedule's interval under 15 minutes: one full sync every [seconds], like the background job. */
     private static void every(Context context, int seconds) {
         while (!Thread.currentThread().isInterrupted()) {
@@ -105,7 +155,7 @@ final class WebWait {
         long pause = 0;
         while (!Thread.currentThread().isInterrupted()) {
             try {
-                if (pause > 0) Thread.sleep(pause);
+                if (pause > 0) rest(pause);
                 if (!SyncPolicy.allowed(context)) { pause = 60_000; continue; }
                 var answer = SyncJob.waitForWork(prefs, origin, token, messaging);
                 pause = 0;

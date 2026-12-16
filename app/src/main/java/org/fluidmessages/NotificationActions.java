@@ -41,6 +41,8 @@ public final class NotificationActions extends BroadcastReceiver {
         if (intent.getData() == null || intent.getAction() == null) return;
         String address = intent.getData().getSchemeSpecificPart();
         if (address == null || address.isEmpty()) return;
+        // A reply or "mark as read" from the notification shows on FluidMessages Web right away (Copy code changes nothing).
+        if (!COPY_CODE.equals(intent.getAction())) WebWait.push(context);
         var typed = RemoteInput.getResultsFromIntent(intent);
         CharSequence text = typed == null ? null : typed.getCharSequence(REPLY_TEXT);
         if (COPY_CODE.equals(intent.getAction())) {

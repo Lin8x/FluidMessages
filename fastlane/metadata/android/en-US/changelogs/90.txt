@@ -1,0 +1,1 @@
+Faster sync with FluidMessages Web: texts you get, send, read, or answer from a notification now show on the web within seconds when the Sync schedule is Instantly, instead of at the next background sync. After switching between Wi-Fi and mobile data, the connection comes back right away.

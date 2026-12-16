@@ -23,6 +23,7 @@ public final class SmsResult extends BroadcastReceiver {
             // A finished text in a hidden conversation moves into the vault now that its status is known.
             var pending = goAsync();
             new Thread(() -> { try { HiddenChats.sweep(context); } finally { pending.finish(); } }, "fluid-hide-sent").start();
+            WebWait.push(context);
         } else {
             progress.edit().putInt(key + "_count", count).putBoolean(key + "_failed", failed).apply();
         }

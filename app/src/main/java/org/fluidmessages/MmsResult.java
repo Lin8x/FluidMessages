@@ -9,7 +9,7 @@ public final class MmsResult extends BroadcastReceiver {
         int status = getResultCode();
         var pending = goAsync();
         new Thread(() -> {
-            try { MmsTransport.finish(context, intent, status); }
+            try { MmsTransport.finish(context, intent, status); WebWait.push(context); }
             catch (Exception error) { SmsDelivery.notify(context, "Could not finish the MMS transfer", ""); }
             finally { pending.finish(); }
         }, "fluid-mms-result").start();

@@ -26,6 +26,7 @@ public final class SmsDelivery extends BroadcastReceiver {
         SmsStore.insert(context, address, body.toString(), System.currentTimeMillis(),
             Telephony.Sms.MESSAGE_TYPE_INBOX, intent.getIntExtra("subscription", -1), 0, segments[0].getTimestampMillis());
         notifyText(context, address, body.toString(), intent.getIntExtra("subscription", -1));
+        WebWait.push(context);
     }
 
     /** An alert that names no one and opens the inbox, for messages in hidden chats. */
