@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pairing your phone with FluidMessages Web</title>
+<meta name="claude:search" content="A clickable mockup of pairing a phone with a computer for a messaging app. A phone frame and a browser window sit side by side: the phone finds the computer on the same Wi-Fi, or you scan a QR code or type a pairing code, and a switch lets the phone reach the computer from anywhere. Similar to device linking screens in messaging apps.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Pair your phone with FluidMessages Web</h1>
+    <p>Click through it on both sides. The phone finds the computer on the same Wi-Fi by itself, a QR code or a short code work too, and an optional switch lets the phone reach the computer from anywhere.</p>
+  </div>
+  <div class="switch" role="group" aria-label="Start over as">
+    <button type="button" data-start="nearby" aria-pressed="true">Same Wi-Fi</button>
+    <button type="button" data-start="away" aria-pressed="false">Away from home</button>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="side" aria-label="Phone">
+    <h2 class="side-title">Phone · FluidMessages</h2>
+    <div class="phone"><div class="screen" id="phone"></div></div>
+  </section>
+  <section class="side" aria-label="Computer">
+    <h2 class="side-title">Computer · FluidMessages Web</h2>
+    <div class="window"><div class="bar"><span></span><span></span><span></span><b>FluidMessages Web</b></div><div class="page" id="web"></div></div>
+  </section>
+</main>
+
+<aside class="notes">
+  <h2>What changes</h2>
+  <ul>
+    <li><b>Finds it by itself.</b> Add a computer starts looking on this Wi-Fi right away; no address to type. A linked phone also finds the computer again when its address changes.</li>
+    <li><b>Other ways in.</b> The QR code is always on the computer's Connect a phone page, and a short pairing code works on the same Wi-Fi.</li>
+    <li><b>Away from home.</b> Reach this computer from anywhere is an optional switch. It goes through Tor, which FluidMessages already includes: no account, no router settings, and no company in between. It's slower than home Wi-Fi.</li>
+    <li><b>Both ways, one link.</b> Each computer remembers how to reach it at home and from anywhere, and uses home Wi-Fi whenever it can.</li>
+  </ul>
+</aside>
+<script src="app.js"></script>
+</body>
+</html>

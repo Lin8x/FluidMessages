@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.75.0 (2026-12-16)
+
+Faster sync with FluidMessages Web: texts you get, send, read, or answer from a notification now show on the web within seconds when the Sync schedule is Instantly, instead of at the next background sync. After switching between Wi-Fi and mobile data, the connection comes back right away.
+
 ## 0.74.0 (2026-12-13)
 
 FluidMessages Web's icon now has rounded corners like iPhone apps, in the desktop app and when installed from the browser. On the web, Settings → Privacy → Tab name and icon now offers the dark Keyhole icon too.

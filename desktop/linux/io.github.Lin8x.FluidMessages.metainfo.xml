@@ -100,6 +100,9 @@
   </provides>
 
   <releases>
+    <release version="0.75.0" date="2026-12-16">
+      <url type="details">https://github.com/Lin8x/FluidMessages/releases/tag/v0.75.0</url>
+    </release>
     <release version="0.74.0" date="2026-12-13">
       <url type="details">https://github.com/Lin8x/FluidMessages/releases/tag/v0.74.0</url>
     </release>
