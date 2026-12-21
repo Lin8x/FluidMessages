@@ -131,7 +131,7 @@ dialog.sheet.editor-sheet > * { margin-inline: 0 !important; }
 .editor-size { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .editor-size label:not(.check) { display: grid; gap: .25rem; width: 7rem; color: var(--ink); font-size: .85rem; }
 .editor-panel textarea { min-height: 44px; }
- :where([data-shape="narrow"]) .editor-slider { grid-template-columns: 6.5rem 1fr; } :where([data-shape="narrow"]) .editor-panel { max-height: 42vh; } 
+ :where([data-shape="narrow"]) .editor-slider { grid-template-columns: 6.5rem 1fr; } :where([data-shape="narrow"]) .editor-panel { max-height: 42vh; }
 @media (forced-colors: active) { .editor-chip.on, .editor-filter.on, .editor-swatch.on { outline: 3px solid Highlight; } }
 @media (prefers-reduced-motion: reduce) { .voice-dot { animation: none; } }
 
