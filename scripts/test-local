@@ -6055,8 +6055,13 @@ def platforms_test():
     choco = (ROOT / "deploy/chocolatey/tools/chocolateyinstall.ps1").read_text()
     check("checksum64" in choco and "Windows.msi" in choco, "Chocolatey doesn't check the .msi's SHA-256")
     build = (ROOT / "desktop/build.py").read_text()
-    for piece in ("Windows-portable.zip", "Windows.msi", "macOS{'-Intel' if intel else ''}.dmg", "Linux-x86_64.tar.gz", 'Scope="perUser"'):
+    for piece in ("Windows-portable.zip", "Windows.msi", "macOS{'-Intel' if intel else ''}.dmg", "Linux-{LINUX_ARCH[0]}.tar.gz", 'Scope="perUser"'):
         check(piece in build, "desktop/build.py doesn't make " + piece)
+    # Linux phones and ARM computers: the Linux apps follow the machine they're built on, and CI builds both.
+    check('"aarch64": ("aarch64", "arm64")' in build and "ubuntu-22.04-arm" in (ROOT / ".github/workflows/desktop.yml").read_text()
+          and "ubuntu-24.04-arm" in (ROOT / ".github/workflows/flatpak.yml").read_text()
+          and "Linux-arm64.deb" in (ROOT / "scripts/release-assets").read_text(),
+          "The Linux apps aren't built for ARM64 (Linux phones)")
     release = (ROOT / "scripts/release").read_text() + (ROOT / "scripts/release-finish").read_text() + (ROOT / "scripts/release-assets").read_text()
     for name in ("Windows.msi", "Windows-portable.zip", "macOS-Intel.dmg", "Linux-x86_64.tar.gz", "sign-release.yml",
                  "release-finish", "CHANGELOG.md"):
