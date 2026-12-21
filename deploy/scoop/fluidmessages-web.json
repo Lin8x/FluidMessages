@@ -1,13 +1,13 @@
 {
-    "version": "0.75.0",
+    "version": "0.76.0",
     "description": "Your phone's texts, calls and chats on your computer",
     "homepage": "https://github.com/Lin8x/FluidMessages",
     "license": "Apache-2.0",
     "notes": "Your messages are kept in %LOCALAPPDATA%\\FluidMessages Web, so they stay when you update or uninstall.",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Lin8x/FluidMessages/releases/download/v0.75.0/FluidMessages-Web-0.75.0-Windows-portable.zip",
-            "hash": "8374711a154dbf68a8febbec566b80160d3c4542da848039bb293252a95206d7"
+            "url": "https://github.com/Lin8x/FluidMessages/releases/download/v0.76.0/FluidMessages-Web-0.76.0-Windows-portable.zip",
+            "hash": "5f4238bff7a55f1e14a2ff8f4be192a6beec13c1dd2c08e798f5507f26345412"
         }
     },
     "shortcuts": [

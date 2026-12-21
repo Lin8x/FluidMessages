@@ -1,11 +1,11 @@
 # Maintainer: Lin8x <lin8x.github@gmail.com>
 # FluidMessages Web, the computer app, repackaged from the .deb attached to each GitHub release.
-# scripts/update-aur updates this file and .SRCINFO for every release and pushes them to the AUR.
+# scripts/update-aur writes this file and .SRCINFO for every release and pushes them to the AUR.
 pkgname=fluidmessages-web-bin
-pkgver=0.75.0
+pkgver=0.76.0
 pkgrel=1
 pkgdesc="Your phone's texts, calls, and chats on your computer (FluidMessages Web)"
-arch=('x86_64')
+arch=('x86_64' 'aarch64')
 url="https://github.com/Lin8x/FluidMessages"
 license=('Apache-2.0')
 depends=('glibc' 'openssl' 'hicolor-icon-theme')
@@ -14,11 +14,13 @@ provides=('fluidmessages-web')
 conflicts=('fluidmessages-web')
 # The program unpacks itself when it starts: stripping it would break it.
 options=('!strip' '!debug')
-source=("FluidMessages-Web-${pkgver}-Linux-amd64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v${pkgver}/FluidMessages-Web-${pkgver}-Linux-amd64.deb"
-        "LICENSE-${pkgver}::https://raw.githubusercontent.com/Lin8x/FluidMessages/v${pkgver}/LICENSE")
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/Lin8x/FluidMessages/v${pkgver}/LICENSE")
 noextract=("LICENSE-${pkgver}")
-sha256sums=('4e6253945a0cdfc435fa98da4fa0a5275897f1e15d23497433270faa8448d4e4'
-            'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30')
+sha256sums=('cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30')
+source_x86_64=("FluidMessages-Web-0.76.0-Linux-amd64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.76.0/FluidMessages-Web-0.76.0-Linux-amd64.deb")
+sha256sums_x86_64=('b2de9c15cf7da666902028313114c9eae5197b5bfc24ad27aa8e86487682a1a8')
+source_aarch64=("FluidMessages-Web-0.76.0-Linux-arm64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.76.0/FluidMessages-Web-0.76.0-Linux-arm64.deb")
+sha256sums_aarch64=('58c622132fbb16af6a3888027513330737343e522aa7ce086e25bcb43d7041a8')
 
 package() {
   bsdtar -xf data.tar.xz -C "$pkgdir"
