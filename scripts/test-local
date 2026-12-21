@@ -6293,7 +6293,8 @@ def updates_test():
     settings_js = (ROOT / "server/settings.js").read_text()
     check("updatesCard()" in settings_js and "update?check=1" in settings_js, "About and updates has no Check for updates")
     companion_js, welcome_js = (ROOT / "server/companion.js").read_text(), (ROOT / "server/welcome.js").read_text()
-    check("function qrMissing" in companion_js and "qrMissing(" in welcome_js and "qrMissing(current.reach" in companion_js,
+    check("function qrMissing" in companion_js and "qrMissing(" in welcome_js
+          and "turn on Let my phone connect, or Reach this computer from anywhere, below" in companion_js,
           "A missing QR code doesn't say why, with the step that shows it")
     print("PASS  Updates: how each copy updates, checksums, the server zip, and the endpoints")
 
