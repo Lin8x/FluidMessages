@@ -6133,6 +6133,14 @@ def release_053_test():
           "The phone doesn't fill the decoy inbox or open in decoy mode")
     check("openInDecoy" in (ROOT / "server/privacy.js").read_text(), "The web can't always open in decoy mode")
 
+    # Window shapes: the web (layout.js) and the phone (WindowShape.kt) switch layout at the same sizes.
+    layout = (ROOT / "server/layout.js").read_text()
+    shapes_kt = (ROOT / "app/src/main/kotlin/org/fluidmessages/WindowShape.kt").read_text()
+    for needle_js, needle_kt in (("h < 360", "heightDp < 360"), ("h < 480 && w >= 600", "heightDp < 480 && widthDp >= 600"),
+                                 ("w < 600 || (h / w >= 1.6 && w < 840)", "widthDp < 600 || (heightDp.toFloat() / widthDp >= 1.6f && widthDp < 840)"),
+                                 ("w < 840", "widthDp < 840"), ("w < 1600", "widthDp < 1600")):
+        check(needle_js in layout and needle_kt in shapes_kt, "The web and phone window shapes differ at: " + needle_js)
+    check('<script src="/layout.js"></script>' in (ROOT / "server/index.html").read_text(), "The page doesn't set its window shape before drawing")
     # Disguises: the script, Disguises.kt, the manifest, and the web all have the same 11 apps in 3 styles.
     maker = (ROOT / "scripts/make-disguise-icons").read_text()
     apps = re.findall(r'^\s+\("(\w+)", "([^"]+)", "#[0-9A-F]{6}"', maker, re.M)
