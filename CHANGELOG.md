@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.76.0 (2026-12-21)
+
+Easier pairing with FluidMessages Web: Add a computer finds it on your Wi-Fi by itself, or scan its QR code (always shown now) or type its pairing code. Several phones can stay connected. Turn on Reach this computer from anywhere on the computer to sync over any network through Tor. If the computer's address changes, your phone finds it again. On tablets, foldables, and wide or landscape screens, the chat list now sits beside the open chat.
+
 ## 0.75.0 (2026-12-16)
 
 Faster sync with FluidMessages Web: texts you get, send, read, or answer from a notification now show on the web within seconds when the Sync schedule is Instantly, instead of at the next background sync. After switching between Wi-Fi and mobile data, the connection comes back right away.
