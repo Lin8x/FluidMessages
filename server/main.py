@@ -30,6 +30,7 @@ import lan_announce
 import link_fetch
 import message_requests
 import nearby_pair
+import onion
 import privacy
 import protocol_gateway
 import quick_setup
@@ -1009,10 +1010,16 @@ def lan_ipv4():
 TLS = None
 TLS_SERVER = None
 TLS_LOCK = threading.Lock()
+# Reach this computer from anywhere (onion.py): Tor, and the port only it talks to (OnionHandler).
+ONION = None
+ONION_SERVER = None
+ONION_LOCK = threading.Lock()
 # Find my computer: the mDNS answer phones on the Wi-Fi find this computer by (lan_announce), while the HTTPS port
 # listens there, and the phones asking to connect (nearby_pair), approved in Connect your phone.
 ANNOUNCER = None
 PAIR_REQUESTS = nearby_pair.Requests()
+# Connect a phone's QR ticket and pairing code (nearby_pair.Invite).
+PAIR_INVITE = nearby_pair.Invite()
 # The desktop app stops when its last window closes (desktop_window); servers stay on.
 WINDOW = desktop_window.Watch() if DESKTOP and os.environ.get("FLUID_QUIT_WHEN_CLOSED") == "1" else None
 
@@ -1102,6 +1109,10 @@ def phone_reach(page_host, https, bind=None, port=None, local_only=None, contain
                 except ValueError:
                     kind = "wifi"
                 shown.append({"url": url, "kind": kind, **({"pinned": True} if tls else {})})
+    # Reach this computer from anywhere (onion.py): its .onion name, trusted by the same fingerprint.
+    status = ONION.status() if ONION and tls else None
+    if status and status["state"] == "ready" and status["address"]:
+        shown.append({"url": "https://" + status["address"], "kind": "anywhere", "pinned": True})
     return {"addresses": shown, "port": port, "listening": listening, "container": container,
             "https": bool(https), "bind": bind, "tls": {"port": tls["port"], "fingerprint": tls["fingerprint"]} if tls else None,
             "desktop": DESKTOP, "phone_access": phone_access(),
@@ -1351,18 +1362,31 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"signed_in": True}, headers=headers)
 
     def pair_open(self):
-        """Find my computer on a phone: asking to connect, then waiting for Connect on this computer (nearby_pair).
-        Only on the HTTPS port, since the six-digit code is made from its certificate."""
+        """Add a computer on a phone: asking to connect, then waiting for Connect on this computer (nearby_pair), with or
+        without a typed pairing code; or a QR code's ticket, which pairs at once. Only on the HTTPS port (or the onion
+        service's, which serves the same certificate), since the six-digit code is made from its certificate."""
         wait_for_erase()
         try:
             if not self.tls or not TLS:
                 raise ValueError("Connect at this computer's https address.")
             data = self.read_json(4000)
             if self.path == "/api/pair/hello":
-                key = PAIR_REQUESTS.hello(self.client(), data.get("name"), data.get("secret"), TLS["fingerprint"])
+                typed = data.get("code")
+                key = PAIR_REQUESTS.hello(self.client(), data.get("name"), data.get("secret"), TLS["fingerprint"],
+                                          pair_code=typed if isinstance(typed, str) else None, invite=PAIR_INVITE)
                 self.reply(200, {"id": key, "name": computer_name()})
+            elif self.path == "/api/pair/redeem":
+                PAIR_REQUESTS.knock(self.client())
+                if not PAIR_INVITE.take_ticket(data.get("ticket")):
+                    self.reply(403, {"error": "This QR code has changed. Scan the one on the computer now."})
+                    return
+                with closing(connect()) as db, db:
+                    token = authority.add_pairing(db)
+                self.reply(200, {"state": "approved", "token": token, "name": computer_name()})
             else:
                 self.reply(200, PAIR_REQUESTS.wait(data.get("id"), data.get("secret")))
+        except LookupError as error:
+            self.reply(404, {"error": str(error)})
         except OverflowError as error:
             self.reply(429, {"error": str(error)})
         except (ValueError, TypeError) as error:
@@ -1385,8 +1409,16 @@ class Handler(BaseHTTPRequestHandler):
                 # Connect (or Not this one) for a phone on the Wi-Fi that asked, from a browser only.
                 if self.kind != "session":
                     raise auth.Refused(403, "Connect phones from FluidMessages Web in a browser.")
-                name = PAIR_REQUESTS.answer(data.get("id"), data.get("allow") is True, lambda: authority.make_pairing(db))
+                # Another phone joins the ones connected now; none of them is disconnected.
+                name = PAIR_REQUESTS.answer(data.get("id"), data.get("allow") is True, lambda: authority.add_pairing(db))
                 return {**self.security_view(db), "connected": name if data.get("allow") is True else None}
+            elif self.path == "/api/auth/onion":
+                # Reach this computer from anywhere: from a browser that's signed in, never from a phone's token.
+                if self.kind != "session":
+                    raise auth.Refused(403, "Turn this on from FluidMessages Web in a browser.")
+                if type(data.get("enabled")) is not bool:
+                    raise ValueError("Invalid setting")
+                set_onion(db, data["enabled"])
             elif self.path == "/api/auth/local-access":
                 if type(data.get("enabled")) is not bool:
                     raise ValueError("Invalid setting")
@@ -1422,7 +1454,8 @@ class Handler(BaseHTTPRequestHandler):
         return {"owner": authority.has_owner(db), "sessions": authority.session_count(db),
                 "pairing": authority.pairing_status(db), "https": self.https(),
                 "two_step": authority.two_step_status(db),
-                "local": authority.local_enabled(db), "here": self.here(), "local_only": LOCAL_ONLY, "reach": self.reach()}
+                "local": authority.local_enabled(db), "here": self.here(), "local_only": LOCAL_ONLY, "reach": self.reach(),
+                "onion": onion_view(db)}
 
     def reach(self):
         """Where a phone can reach this server (phone_reach), from the address this page was opened at."""
@@ -1641,7 +1674,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.kind != "session":
                 self.reply(403, {"error": "Connect phones from FluidMessages Web in a browser."})
                 return
-            self.reply(200, {"phones": PAIR_REQUESTS.waiting(), "nearby": bool(ANNOUNCER and ANNOUNCER.running)})
+            # The invite (QR ticket, pairing code) comes with the list, so Connect a phone keeps both fresh with one check.
+            self.reply(200, {"phones": PAIR_REQUESTS.waiting(), "nearby": bool(ANNOUNCER and ANNOUNCER.running),
+                             "invite": PAIR_INVITE.current() if TLS else None, "reach": self.reach()})
             return
         if self.path == "/api/backups":
             # "targets" (ids) is what older phones read; "destinations" adds labels and keep-last-N. Nothing secret.
@@ -1885,7 +1920,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/api/desktop/here", "/api/desktop/closed"):
             self.window_here()
             return
-        if self.path in ("/api/pair/hello", "/api/pair/wait"):
+        if self.path in ("/api/pair/hello", "/api/pair/wait", "/api/pair/redeem"):
             self.pair_open()
             return
         if self.path in AUTH_OPEN:
@@ -2492,6 +2527,83 @@ class TlsHandler(Handler):
     tls = True
 
 
+class OnionHandler(TlsHandler):
+    """Requests through the onion service (onion.py). Tor brings each one from 127.0.0.1, so none counts as this computer,
+    whatever its Host says, and they share one rate limit, since their real addresses are hidden (and a header can't
+    choose one)."""
+
+    def here(self, need_origin=False):
+        return False
+
+    def client(self):
+        return "tor"
+
+
+def onion_wanted(db):
+    row = db.execute("SELECT value FROM protocol_state WHERE key='onion'").fetchone()
+    try:
+        return bool(row) and json.loads(row[0]).get("on") is True
+    except (ValueError, AttributeError):
+        return False
+
+
+def onion_view(db):
+    """Reach this computer from anywhere: whether it's on, and how Tor is doing (onion.Onion.status)."""
+    status = ONION.status() if ONION else {"state": "off", "address": "", "problem": "", "installed": bool(onion.tor_program())}
+    return {"on": onion_wanted(db), **status}
+
+
+def start_onion():
+    """Starts the onion service's own HTTPS port (same certificate as the phones' one) and Tor pointing at it. Returns
+    a problem in plain words, or None."""
+    global ONION, ONION_SERVER
+    with ONION_LOCK:
+        ONION = ONION or onion.Onion(DB.parent)
+        made = companion_tls.ensure(DB.parent) if TLS else None
+        if not made:
+            ONION.stop()
+            ONION.state, ONION.problem = "failed", onion.NO_HTTPS
+            return onion.NO_HTTPS
+        if not ONION_SERVER:
+            # Any free port on 127.0.0.1, or FLUID_ONION_PORT (tests, and a Tor running in another container).
+            server = companion_tls.TlsServer(("127.0.0.1", int(os.environ.get("FLUID_ONION_PORT") or 0)), OnionHandler, *made)
+            threading.Thread(target=server.serve_forever, name="fluid-onion-https", daemon=True).start()
+            ONION_SERVER = server
+        return ONION.start(ONION_SERVER.server_address[1])
+
+
+def stop_onion():
+    global ONION_SERVER
+    with ONION_LOCK:
+        if ONION:
+            ONION.stop()
+        if ONION_SERVER:
+            ONION_SERVER.shutdown()
+            ONION_SERVER.server_close()
+            ONION_SERVER = None
+
+
+def set_onion(db, on):
+    db.execute("INSERT OR REPLACE INTO protocol_state VALUES ('onion', ?)", (json.dumps({"on": bool(on)}),))
+    if on:
+        problem = start_onion()
+        if problem:
+            raise ValueError(problem)
+    else:
+        stop_onion()
+
+
+def start_phone_ports():
+    """At start: the phones' HTTPS port, then the onion service when it was left on."""
+    start_tls()
+    with closing(connect()) as db:
+        wanted = onion_wanted(db)
+    if wanted:
+        problem = start_onion()
+        if problem:
+            print("FluidMessages Web: can't reach this computer from anywhere yet. " + problem, flush=True)
+
+
 def start_tls():
     """The phone's HTTPS port (companion_tls), next to the http one. It's skipped, with a plain message, when it's
     turned off, openssl is missing, or the port is taken; the http port works the same either way. Called again when
@@ -2537,6 +2649,8 @@ def restart(argv):
     print("FluidMessages Web: updated, restarting.", flush=True)
     if ANNOUNCER:
         ANNOUNCER.stop()
+    if ONION:
+        ONION.stop()
     if DESKTOP:
         os.environ.update(FLUID_RESTARTED="1", FLUID_RESTART_PORT=os.environ.get("FLUID_PORT", ""))
     sys.stdout.flush()
@@ -2556,6 +2670,8 @@ def stop_desktop():
     print("FluidMessages Web: the window closed, so it stopped.", flush=True)
     if ANNOUNCER:
         ANNOUNCER.stop()
+    if ONION:
+        ONION.stop()
     os._exit(0)
 
 
@@ -2631,7 +2747,7 @@ if __name__ == "__main__":
     server = ThreadingHTTPServer((os.environ.get("FLUID_BIND", "127.0.0.1"), int(os.environ.get("FLUID_PORT", 8080))), Handler)
     gateway.start()
     mirror_service.start()
-    threading.Thread(target=start_tls, name="fluid-tls-start", daemon=True).start()
+    threading.Thread(target=start_phone_ports, name="fluid-tls-start", daemon=True).start()
     if WINDOW:
         desktop_window.run(WINDOW, stop_desktop)
     server.serve_forever()

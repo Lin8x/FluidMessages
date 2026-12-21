@@ -516,7 +516,8 @@ internal object LinkedComputers {
     @Composable
     private fun Add(actions: Actions) {
         val scheme = MaterialTheme.colorScheme
-        var typing by remember { mutableStateOf(false) }
+        // Opened from Add a computer's Enter an address, so the form is open from the start.
+        var typing by remember { mutableStateOf(true) }
         var address by remember { mutableStateOf("") }
         var token by remember { mutableStateOf("") }
         var pin by remember { mutableStateOf("") }

@@ -97,18 +97,20 @@ object LanPairing {
         return Computer(fingerprint, name.ifEmpty { "Computer" }, origins, fingerprint)
     }
 
-    /** The answer to asking: the request id, or why not. */
-    data class Asked(val origin: String?, val id: String?, val problem: String?)
+    /** The answer to asking: the request id, or why not. [notHere]: a typed pairing code that's another computer's. */
+    data class Asked(val origin: String?, val id: String?, val problem: String?, val notHere: Boolean = false)
 
     /** What the computer said while this phone waits: waiting, approved (with [token]), declined, or gone. */
     data class Answer(val state: String, val token: String?)
 
-    private fun post(origin: String, fingerprint: String, path: String, body: JSONObject): Pair<Int, JSONObject?> {
+    private fun post(origin: String, fingerprint: String?, path: String, body: JSONObject): Pair<Int, JSONObject?> {
         val connection = CompanionTls.open(origin + path, origin, fingerprint, null)
+        // Through Tor (a .onion address), the first connection takes longer.
+        val slow = CompanionReach.onion(origin)
         return try {
             connection.instanceFollowRedirects = false
-            connection.connectTimeout = 5000
-            connection.readTimeout = 8000
+            connection.connectTimeout = if (slow) 45_000 else 5000
+            connection.readTimeout = if (slow) 45_000 else 8000
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
@@ -120,15 +122,19 @@ object LanPairing {
         } finally { connection.disconnect() }
     }
 
-    /** Asks [computer] to connect, trying its addresses in order. Off the main thread. */
+    /** Asks [computer] to connect, trying its addresses in order, with a typed pairing [code] or none. Off the main thread. */
     @JvmStatic
-    fun ask(computer: Computer, phone: String, secret: String): Asked {
+    @JvmOverloads
+    fun ask(computer: Computer, phone: String, secret: String, code: String? = null): Asked {
         var problem = "Couldn’t reach ${computer.name}. Check that this phone is on the same Wi-Fi."
         for (origin in computer.origins) {
             try {
-                val (status, answer) = post(origin, computer.fingerprint, "/api/pair/hello", JSONObject().put("name", phone).put("secret", secret))
+                val body = JSONObject().put("name", phone).put("secret", secret)
+                if (code != null) body.put("code", code)
+                val (status, answer) = post(origin, computer.fingerprint, "/api/pair/hello", body)
                 val id = answer?.optString("id").orEmpty()
                 if (status == 200 && id.isNotEmpty()) return Asked(origin, id, null)
+                if (status == 404 && code != null) return Asked(null, null, null, notHere = true)
                 problem = answer?.optString("error")?.ifEmpty { null } ?: "${computer.name} didn’t answer the way FluidMessages Web does."
                 if (status in 400..499) return Asked(null, null, problem)
             } catch (error: Exception) {
@@ -137,6 +143,46 @@ object LanPairing {
             }
         }
         return Asked(null, null, problem)
+    }
+
+    /** A QR code's ticket traded for this phone's own token: (token or null, the computer's name or a problem). */
+    data class Redeemed(val token: String?, val name: String?, val problem: String?, val reached: Boolean)
+
+    /** Trades [ticket] for a pairing token at [origin], trusting [fingerprint] when there is one. Off the main thread. */
+    @JvmStatic
+    fun redeem(origin: String, fingerprint: String?, ticket: String, phone: String): Redeemed = try {
+        val (status, answer) = post(origin, fingerprint, "/api/pair/redeem", JSONObject().put("ticket", ticket).put("name", phone))
+        val token = answer?.optString("token").orEmpty()
+        when {
+            status == 200 && token.length >= 32 -> Redeemed(token, answer?.optString("name"), null, true)
+            status == 403 -> Redeemed(null, null, "This QR code has changed since it was scanned. Scan the one on the computer now.", true)
+            status == 429 -> Redeemed(null, null, "FluidMessages Web asked this phone to wait after too many tries. Wait a minute, then try again.", true)
+            else -> Redeemed(null, null, answer?.optString("error")?.ifEmpty { null } ?: "That computer didn’t answer the way FluidMessages Web does.", true)
+        }
+    } catch (error: Exception) {
+        val certificate = CompanionTls.changed(error) || error is javax.net.ssl.SSLPeerUnverifiedException
+        Redeemed(null, null, if (certificate) "The certificate didn’t match the QR code, so this phone didn’t connect." else null, certificate)
+    }
+
+    /**
+     * Looks on this Wi-Fi for the FluidMessages Web with [fingerprint], for up to [millis]: its https:// addresses, or
+     * none. For a computer whose address changed (CompanionReach). Off the main thread.
+     */
+    @JvmStatic
+    fun find(context: Context, fingerprint: String, millis: Long): List<String> {
+        val wanted = CompanionPairing.normalize(fingerprint) ?: return emptyList()
+        val result = java.util.concurrent.atomic.AtomicReference<List<String>>(emptyList())
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val main = Handler(Looper.getMainLooper())
+        var finder: Finder? = null
+        main.post {
+            finder = Finder(context.applicationContext) { list ->
+                list.firstOrNull { it.fingerprint == wanted }?.let { result.set(it.origins); latch.countDown() }
+            }.also { it.start() }
+        }
+        try { latch.await(millis, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (error: InterruptedException) { Thread.currentThread().interrupt() }
+        main.post { finder?.stop() }
+        return result.get()
     }
 
     /** Checks whether the computer said Connect. Null when it can't be reached right now. Off the main thread. */

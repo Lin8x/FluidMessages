@@ -550,6 +550,15 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 .pair-qr-code .qr-code { display: block; width: 100%; height: auto; }
 .pair-qr-missing { padding: 1rem; border-radius: 14px; background: var(--surface); }
 .pair-qr-missing p { margin: 0; max-width: 34rem; }
+/* Connect a phone: the QR code beside the pairing code and how to use them, stacked on narrow windows. */
+.pair-invite { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.pair-invite .pair-qr-code { width: 100%; }
+.pair-invite .pair-qr-missing { padding: 1rem; border-radius: 14px; background: var(--surface); margin: 0; }
+.pair-invite-words { gap: .5rem; }
+.pair-invite-words .hint { margin: 0; }
+.pair-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.6rem; font-weight: 700; letter-spacing: .12em;
+  text-align: center; padding: .6rem .8rem; border-radius: 12px; background: var(--surface); color: var(--ink); user-select: all; }
+@media (max-width: 560px) { .pair-invite { grid-template-columns: minmax(0, 1fr); } .pair-invite .pair-qr-code { width: min(240px, 72vw); justify-self: center; } }
 #jobs { max-height: none; }
 
 /* Money: two steps, like the phone. */

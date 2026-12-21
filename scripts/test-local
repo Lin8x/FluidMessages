@@ -6553,9 +6553,117 @@ def lan_pairing_test():
             check(response.status == 200, "The approved phone's token doesn't work")
         check(post(phone + "/api/pair/wait", {"id": hello["id"], "secret": "5" * 48}, open_=secure)[1] == {"state": "gone"},
               "The token could be collected twice")
+        first_token = got["token"]
+
+        # Connect a phone's invite: a pairing code (finds this computer; Connect is still clicked here) and a QR ticket
+        # (pairs at once, once). Pairing more phones keeps the ones connected now.
+        with opener.open(Request(origin + "/api/auth/pairing/nearby", headers={"Cookie": cookie}), timeout=5) as response:
+            listed = json.loads(response.read())
+        invite = listed.get("invite") or {}
+        check(re.fullmatch(r"[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}", invite.get("code", "")) and len(invite.get("ticket", "")) == 48,
+              "Connect a phone has no invite: " + repr(listed))
+        status, wrong = post(phone + "/api/pair/hello", {"name": "Pixel 9", "secret": "6" * 48, "code": "ZZZZ-ZZZZ"}, open_=secure)
+        check(status == 404, "A wrong pairing code was taken: %d %r" % (status, wrong))
+        status, typed = post(phone + "/api/pair/hello", {"name": "Pixel 9", "secret": "6" * 48, "code": invite["code"].lower().replace("-", " ")},
+                             open_=secure)
+        check(status == 200 and typed.get("id"), "The pairing code wasn't taken: " + repr(typed))
+        with opener.open(Request(origin + "/api/auth/pairing/nearby", headers={"Cookie": cookie}), timeout=5) as response:
+            check(any(item.get("typed") for item in json.loads(response.read())["phones"]), "The phone that typed the code isn't marked")
+        post(origin + "/api/auth/pairing/nearby", {"id": typed["id"], "allow": False}, page)
+        status, redeemed = post(phone + "/api/pair/redeem", {"ticket": invite["ticket"], "name": "Tablet"}, open_=secure)
+        check(status == 200 and len(redeemed.get("token", "")) == 64, "The QR code's ticket didn't pair: " + repr(redeemed))
+        status, _ = post(phone + "/api/pair/redeem", {"ticket": invite["ticket"]}, open_=secure)
+        check(status == 403, "The same QR code paired twice: %d" % status)
+        status, _ = post(origin + "/api/pair/redeem", {"ticket": "a" * 48})
+        check(status == 400, "A ticket was taken over plain http: %d" % status)
+        for which, value in (("first phone", first_token), ("second phone", redeemed["token"])):
+            with secure.open(Request(phone + "/api/inbox", headers={"Authorization": "Bearer " + value}), timeout=5) as response:
+                check(response.status == 200, "Pairing another phone disconnected the " + which)
+        status, fresh = post(origin + "/api/auth/pairing", {}, page)
+        check(status == 200 and fresh["pairing"]["phones"] == 1, "A new pairing token didn't start over: " + repr(fresh.get("pairing")))
+        try:
+            secure.open(Request(phone + "/api/inbox", headers={"Authorization": "Bearer " + redeemed["token"]}), timeout=5)
+            check(False, "A new pairing token kept the older phones connected")
+        except HTTPError as error:
+            check(error.code == 401, "An old phone after a new token: %d" % error.code)
+
         status, _ = post(origin + "/api/phone-access", {"on": False}, page)
         check(status == 200 and not request("/api/auth/security")["reach"]["nearby"], "The computer kept announcing after turning it off")
     print("OK    Find my computer: mDNS answer, phones asking to connect, and approving one")
+    print("OK    Connect a phone: pairing code, QR ticket once, and several phones at once")
+
+
+def onion_test():
+    """Reach this computer from anywhere (onion.py): Tor starts with an onion service, and a request through it never
+    counts as this computer, whatever its Host header says (that would open the page without a password)."""
+    import ssl
+    sys.path.insert(0, str(ROOT / "server"))
+    import onion
+    token = "o" * 40
+    onion_port = free_port()
+    with companion(free_port(), token, extra_env={"FLUID_TLS_PORT": str(free_port()), "FLUID_ONION_PORT": str(onion_port)}) as (origin, request, process):
+        opener = build_opener(ProxyHandler({}))
+        with opener.open(Request(origin + "/api/auth/local", data=b"{}", headers={"X-Fluid-Request": "1", "Content-Type": "application/json",
+                                                                                 "Origin": origin}), timeout=10) as response:
+            cookie = response.headers.get("Set-Cookie").split(";")[0]
+        page = {"Cookie": cookie, "X-Fluid-Request": "1", "Origin": origin, "Content-Type": "application/json"}
+        for _ in range(100):
+            if request("/api/auth/security").get("reach", {}).get("tls"):
+                break
+            time.sleep(0.1)
+        check(request("/api/auth/security")["onion"]["on"] is False, "Reach from anywhere is on by default")
+        try:
+            opener.open(Request(origin + "/api/auth/onion", data=b'{"enabled": true}',
+                                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"}), timeout=10)
+            check(False, "A phone's token turned on Reach from anywhere")
+        except HTTPError as error:
+            check(error.code == 403, "Reach from anywhere with a token: %d" % error.code)
+        if not onion.tor_program():
+            try:
+                opener.open(Request(origin + "/api/auth/onion", data=b'{"enabled": true}', headers=page), timeout=10)
+                check(False, "Reach from anywhere turned on without Tor")
+            except HTTPError as error:
+                check(error.code == 400 and "Install" in json.loads(error.read()).get("error", ""), "Without Tor, it doesn't say to install it")
+            print("Skipped running the onion service: tor isn't installed")
+            return
+        with opener.open(Request(origin + "/api/auth/onion", data=b'{"enabled": true}', headers=page), timeout=20) as response:
+            view = json.loads(response.read())["onion"]
+        check(view["on"] and view["state"] in ("starting", "ready"), "Tor didn't start: " + repr(view))
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        secure = build_opener(ProxyHandler({}), __import__("urllib.request").request.HTTPSHandler(context=context))
+        through = "https://127.0.0.1:%d" % onion_port
+        # What a stranger through Tor could send: the local sign-in, with every localhost header.
+        try:
+            secure.open(Request(through + "/api/auth/local", data=b"{}", headers={"Host": "localhost:%d" % onion_port, "X-Fluid-Request": "1",
+                                                                              "Content-Type": "application/json", "Origin": "https://localhost:%d" % onion_port}), timeout=10)
+            check(False, "A request through the onion service signed in as this computer")
+        except HTTPError as error:
+            check(error.code in (401, 403), "The local sign-in through Tor: %d" % error.code)
+        try:
+            secure.open(Request(through + "/api/inbox", headers={"Host": "localhost"}), timeout=10)
+            check(False, "The inbox opened through the onion service without a token")
+        except HTTPError as error:
+            check(error.code == 401, "The inbox through Tor without a token: %d" % error.code)
+        with secure.open(Request(through + "/api/inbox", headers={"Authorization": "Bearer " + token}), timeout=10) as response:
+            check(response.status == 200, "A phone's token doesn't work through the onion service")
+        ready = None
+        for _ in range(450):
+            view = request("/api/auth/security")["onion"]
+            if view["state"] != "starting":
+                ready = view
+                break
+            time.sleep(0.2)
+        if ready and ready["state"] == "ready":
+            check(ready["address"].endswith(".onion") and any(item["kind"] == "anywhere" and item["url"] == "https://" + ready["address"]
+                                                               for item in request("/api/auth/security")["reach"]["addresses"]),
+                  "The .onion address isn't offered to phones: " + repr(ready))
+        else:
+            print("Skipped checking the .onion address: Tor didn't finish connecting here (%r)" % (ready or "still starting",))
+        with opener.open(Request(origin + "/api/auth/onion", data=b'{"enabled": false}', headers=page), timeout=20) as response:
+            check(json.loads(response.read())["onion"]["state"] == "off", "Tor kept running after turning it off")
+    print("OK    Reach this computer from anywhere: Tor's onion service, never counted as this computer")
 
 
 def companion_tls_test():
@@ -6735,7 +6843,9 @@ const fits = (text) => { try { qrMatrix(text); return true; } catch (error) { re
 const many = {...reach, addresses: [...reach.addresses, ...Array.from({length: 12}, (_, i) => ({url: 'https://192.168.7.' + (100 + i) + ':' + reach.tls.port, kind: 'wifi', pinned: true}))]};
 process.stdout.write(JSON.stringify({text: pairPayload(reach, token, 'http://192.168.1.20:8080', fits),
   proxy: pairPayload(reach, token, 'https://messages.example.net', fits), none: pairPayload(reach, '', '', fits),
-  long: pairPayload(many, token, 'https://messages.example.net', fits), longFits: fits(pairPayload(many, token, 'https://messages.example.net', fits))}));
+  long: pairPayload(many, token, 'https://messages.example.net', fits), longFits: fits(pairPayload(many, token, 'https://messages.example.net', fits)),
+  ticketed: pairPayload({...reach, addresses: [...reach.addresses, {url: 'https://' + 'b'.repeat(56) + '.onion', kind: 'anywhere', pinned: true}]},
+    '', 'http://192.168.1.20:8080', fits, 'c'.repeat(48))}));
 """
         result = subprocess.run([node, "-e", script, json.dumps([reach, token])], capture_output=True, text=True, timeout=30)
         check(result.returncode == 0, "The pairing payload didn't run: " + result.stderr[:400])
@@ -6752,11 +6862,16 @@ process.stdout.write(JSON.stringify({text: pairPayload(reach, token, 'http://192
         long_fields = parse_qs(urlsplit(made["long"]).query)
         check(made["longFits"] and long_fields["a"][0] == "192.168.1.20:%d" % tls_port and long_fields["t"] == [token],
               "With many addresses the QR code should drop the last ones and still fit")
+        ticket_fields = parse_qs(urlsplit(made["ticketed"]).query)
+        check(ticket_fields.get("k") == ["c" * 48] and "t" not in ticket_fields
+              and ticket_fields["a"] == ["192.168.1.20:%d" % tls_port, "b" * 56 + ".onion"],
+              "Connect a phone's QR code should hold the ticket and the .onion name, never a token: " + made["ticketed"])
     welcome_js = (ROOT / "server/welcome.js").read_text()
-    check("value ? pairingQr(current.reach, value)" in companion_js and "token && security.reach ? pairingQr(security.reach, token)" in welcome_js
+    check("phoneInvite(current, paired)" in companion_js and "phoneInvite(security" in welcome_js
+          and "token && security.reach ? pairingQr(security.reach, token)" in welcome_js
           and "Scan this with FluidMessages on your phone. Or type these in." in companion_js
           and "fingerprintBlock(security.reach)" in welcome_js and "copyBlock('Port'" in companion_js,
-          "The QR code should show only with a fresh token, above the address, port, token, and fingerprint")
+          "Connect a phone should show the invite (QR ticket and pairing code), and the guide its QR code with a fresh token")
     check("'/qr.js'" in (ROOT / "server/sw.js").read_text() and 'src="/qr.js"' in (ROOT / "server/index.html").read_text(),
           "qr.js isn't loaded or cached")
     gradle = (ROOT / "app/build.gradle").read_text()
@@ -7749,6 +7864,7 @@ def main():
         phone_reach_and_access_test()
         companion_tls_test()
         lan_pairing_test()
+        onion_test()
         desktop_window_test()
         settings_icons_test()
         updates_test()

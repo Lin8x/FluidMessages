@@ -100,12 +100,28 @@ public final class SyncJob extends JobService {
         if (!CloudBackup.paired(url, token)) return;
         // The first one, where settings come from, as always; then every other computer and server (Companions).
         Exception failure = null;
+        // On its .onion name (away from home), back to a home address once one answers again (CompanionReach).
+        String home = CompanionReach.preferHome(context, preferences, Companions.PRIMARY);
+        if (home != null) { url = home; moved(context); }
         try {
             syncPrimary(context, preferences, url, token);
             Companions.note(preferences, Companions.PRIMARY, null, null);
         } catch (Exception error) {
-            Companions.note(preferences, Companions.PRIMARY, Companions.problem(error), null);
-            failure = error;
+            // Not answering at this address: its other addresses, or the Wi-Fi, then once more there.
+            String now = unreachable(error) ? CompanionReach.recover(context, preferences, Companions.PRIMARY) : null;
+            if (now != null) {
+                moved(context);
+                try {
+                    syncPrimary(context, preferences, now, token);
+                    Companions.note(preferences, Companions.PRIMARY, null, null);
+                } catch (Exception again) {
+                    Companions.note(preferences, Companions.PRIMARY, Companions.problem(again), null);
+                    failure = again;
+                }
+            } else {
+                Companions.note(preferences, Companions.PRIMARY, Companions.problem(error), null);
+                failure = error;
+            }
         }
         syncOthers(context, preferences);
         if (failure != null) throw failure;
@@ -138,8 +154,12 @@ public final class SyncJob extends JobService {
         boolean texting = TextingGate.showsTexts(context, preferences);
         JSONObject[] built = {null};
         var pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, others.size()));
-        for (var link : others) {
+        for (var first : others) {
             pool.execute(() -> {
+                var link = first;
+                String home = CompanionReach.preferHome(context, preferences, link.getId());
+                if (home != null) { link = link.copy(link.getId(), home, link.getToken(), link.getPin(), link.getMessaging(), false, link.getName(), link.getAlternates()); moved(context); }
+                for (int round = 0; round < 2; round++) {
                 try {
                     if (link.getMessaging() && texting) {
                         try { markReadFromWeb(context, preferences, link.getOrigin(), link.getToken()); } catch (Exception ignored) {}
@@ -156,8 +176,13 @@ public final class SyncJob extends JobService {
                         claimJobs(context, preferences, link.getOrigin(), link.getToken(), false);
                     }
                     Companions.note(preferences, link.getId(), null, null);
+                    return;
                 } catch (Exception error) {
-                    Companions.note(preferences, link.getId(), Companions.problem(error), null);
+                    String now = round == 0 && unreachable(error) ? CompanionReach.recover(context, preferences, link.getId()) : null;
+                    if (now == null) { Companions.note(preferences, link.getId(), Companions.problem(error), null); return; }
+                    link = link.copy(link.getId(), now, link.getToken(), link.getPin(), link.getMessaging(), false, link.getName(), link.getAlternates());
+                    moved(context);
+                }
                 }
             });
         }
@@ -168,6 +193,20 @@ public final class SyncJob extends JobService {
             pool.shutdownNow();
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** A connection that never reached the computer (rather than one it refused): worth another address. */
+    static boolean unreachable(Throwable error) {
+        if (CompanionTls.changed(error)) return false;
+        return error instanceof java.net.ConnectException || error instanceof java.net.NoRouteToHostException
+            || error instanceof java.net.SocketTimeoutException || error instanceof java.net.UnknownHostException
+            || error instanceof java.net.PortUnreachableException || error instanceof java.net.SocketException
+            || error instanceof java.io.IOException && String.valueOf(error.getMessage()).contains("Tor");
+    }
+
+    /** An address changed: the waiting connections (WebWait) follow it. */
+    private static void moved(Context context) {
+        if (ProtocolService.running()) WebWait.start(context);
     }
 
     /**

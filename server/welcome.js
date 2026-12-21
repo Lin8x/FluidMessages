@@ -1656,9 +1656,19 @@ async function showSyncGuide({fromSettings = false, connectedStep = false} = {})
       body: () => [phoneSettingsIllustration(), guideTips([
         {icon: 'gear', title: 'Open Settings', line: 'The gear at the top of your inbox'},
         {icon: 'laptop', title: 'Storage and devices', line: 'Tap FluidMessages Web'},
-        {icon: 'practice', title: 'Find my computer', line: 'On the same Wi-Fi, it finds this computer: click Connect here when it shows up'}])]},
-    {title: 'Enter these on your phone', subtitle: 'Scan the QR code with FluidMessages on your phone, or copy the address and the pairing token into it.',
+        {icon: 'practice', title: 'Add a computer', line: 'On the same Wi-Fi, it finds this computer: click Connect here when it shows up'}])]},
+    {title: 'Enter these on your phone', subtitle: 'Scan the QR code with FluidMessages on your phone, or type the pairing code. Or copy the address and a pairing token into it.',
       body: (flow) => {
+        // The always-shown QR code and pairing code (companion.js phoneInvite), with phones asking to connect.
+        if (security.reach?.tls && !token && typeof phoneInvite === 'function') {
+          const out = [phoneInvite(security, (result) => {
+            security = result;
+            since = Date.now();
+            flow.next();
+          })];
+          out.push(phoneAddressCard(security.reach, (reach) => { security = {...security, reach}; flow.redraw(); }));
+          return out;
+        }
         // The QR code holds the pairing token, so it shows only while the token does (companion.js pairingQr).
         const qr = token && security.reach ? pairingQr(security.reach, token) : null;
         // No QR code: why, with the step that shows it (Let my phone connect, or a new token).
@@ -1695,7 +1705,8 @@ async function showSyncGuide({fromSettings = false, connectedStep = false} = {})
         }
         return out;
       },
-      actions: (flow) => [['I’ve entered them', () => { since = since || Date.now(); flow.next(); }, {disabled: !token && !security.pairing.web}]]},
+      actions: (flow) => [['I’ve entered them', () => { since = since || Date.now(); flow.next(); },
+        {disabled: !token && !security.pairing.web && !security.reach?.tls}]]},
     {title: 'Waiting for your phone', subtitle: 'Save the connection on your phone. This page updates by itself once the phone syncs.',
       body: (flow) => {
         const status = element('p', 'Waiting for the first sync…', 'guide-status');

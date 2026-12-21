@@ -13,10 +13,14 @@ import java.security.MessageDigest
  * - `a`: https:// addresses served with FluidMessages Web's own certificate, trusted only by its fingerprint
  * - `o`: other https:// addresses (your own domain behind a proxy), trusted the normal way
  * - `t`: the link code, and `f`: the certificate's SHA-256 fingerprint
+ * - `k`: instead of `t`, a ticket from Connect a phone (always shown there), traded for this phone's own token at
+ *   /api/pair/redeem (LanPairing.redeem); it works once and changes every ten minutes
+ * The addresses can include a .onion name (Reach this computer from anywhere), reached through Tor.
  */
 object CompanionPairing {
     /** What a QR code carries. [pinned] are tried first, with [fingerprint]; then [others], with normal trust. */
-    data class Payload(val pinned: List<String>, val others: List<String>, val token: String, val fingerprint: String?)
+    data class Payload(val pinned: List<String>, val others: List<String>, val token: String, val fingerprint: String?,
+                       val ticket: String? = null)
 
     /** One address to try, in order: the origin to save, and the fingerprint to trust it by (null: normal trust). */
     data class Attempt(val origin: String, val fingerprint: String?)
@@ -33,6 +37,7 @@ object CompanionPairing {
         val pinned = mutableListOf<String>()
         val others = mutableListOf<String>()
         var token = ""
+        var ticket: String? = null
         var fingerprint: String? = null
         for (part in link.rawQuery.orEmpty().split('&')) {
             if (part.isEmpty()) continue
@@ -47,15 +52,17 @@ object CompanionPairing {
                     if (checked.origin !in list && list.size < 8) list += checked.origin
                 }
                 "t" -> token = value.trim()
+                "k" -> ticket = value.trim().takeIf { it.length in 32..128 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
                 // Base64url in the QR code (shorter), or hex digits.
                 "f" -> fingerprint = normalize(value) ?: fromBase64(value) ?: return null
             }
         }
-        if (token.length < 32 || token.length > 512 || token.any { it.isWhitespace() }) return null
+        if (ticket == null && (token.length < 32 || token.length > 512 || token.any { it.isWhitespace() })) return null
+        if (ticket != null) token = ""
         if (fingerprint == null) pinned.clear()
         others.removeAll(pinned)
         if (pinned.isEmpty() && others.isEmpty()) return null
-        return Payload(pinned, others, token, fingerprint)
+        return Payload(pinned, others, token, fingerprint, ticket)
     }
 
     /** Where to try, in order: this computer's own addresses with the fingerprint, then the others. */

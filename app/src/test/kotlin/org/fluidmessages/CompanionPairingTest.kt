@@ -73,6 +73,25 @@ class CompanionPairingTest {
         assertNull(CompanionPairing.fromBase64("jp3XXHGDXjeQvtPcSfqhc2If8wkRa+YmRVoKhYslcZs"))
     }
 
+    @Test fun readsConnectAPhonesTicketAndOnionName() {
+        // Connect a phone's always-shown code: a ticket (k) instead of the token, and the .onion name among this computer's own addresses.
+        val onion = "a".repeat(56) + ".onion"
+        val ticket = "0123456789abcdef".repeat(3)
+        val code = "fluidmessages://pair?a=192.168.1.20:8443&a=$onion&k=$ticket&f=jp3XXHGDXjeQvtPcSfqhc2If8wkRa-YmRVoKhYslcZs"
+        val payload = CompanionPairing.parse(code)!!
+        assertEquals(listOf("https://192.168.1.20:8443", "https://$onion"), payload.pinned)
+        assertEquals(ticket, payload.ticket)
+        assertEquals("", payload.token)
+        assertEquals(pinA, payload.fingerprint)
+        // Home addresses first, then the .onion name, each kind in its order.
+        assertEquals(listOf("https://10.0.0.5:8443", "https://192.168.1.21:8443", "https://$onion"),
+            CompanionReach.order("https://192.168.1.20:8443", listOf("https://$onion", "https://10.0.0.5:8443", "https://192.168.1.20:8443", "https://192.168.1.21:8443")))
+        assertTrue(CompanionReach.onion("https://$onion"))
+        assertFalse(CompanionReach.onion("https://192.168.1.20:8443"))
+        // A ticket that isn't hex, and no token, isn't a code at all.
+        assertNull(CompanionPairing.parse("fluidmessages://pair?a=192.168.1.20:8443&k=not-a-ticket-but-long-enough-to-count&f=jp3XXHGDXjeQvtPcSfqhc2If8wkRa-YmRVoKhYslcZs"))
+    }
+
     @Test fun refusesWhatIsntAPairingCode() {
         for (text in listOf("", "https://example.com", "fluidmessages://other?t=$token&o=https%3A%2F%2Fa.example",
             "fluidmessages://pair?a=${enc("https://192.168.1.20:8081")}&f=$pinA",

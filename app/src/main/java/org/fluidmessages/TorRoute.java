@@ -453,12 +453,18 @@ final class TorRoute {
      */
     static Proxy proxy(Use use, String host) throws IOException {
         var prefs = prefs();
-        boolean on = use == Use.CALL ? on(prefs) : wanted(prefs, host);
+        // A .onion address (FluidMessages Web's Reach this computer from anywhere) is only ever reached through Tor,
+        // whether or not Connect through Tor is on.
+        boolean on = use == Use.CALL ? on(prefs) : onion(host) || wanted(prefs, host);
         boolean local = localHost(host);
         boolean ready = on && use != Use.CALL && !local && ready();
         boolean orbotApp = usesOrbot(prefs);
         return proxyFor(decide(on, ready, use, local, callsDirect(prefs)), orbotApp ? SOCKS_PORT : BuiltInTor.socksPort(),
             orbotApp ? ORBOT_NOT_READY : NOT_READY);
+    }
+
+    static boolean onion(String host) {
+        return host != null && host.trim().toLowerCase(Locale.ROOT).replaceAll("\\.$", "").endsWith(".onion");
     }
 
     /** How a connection to [host] goes right now, without starting or waiting for Tor: for marks and status lines. */

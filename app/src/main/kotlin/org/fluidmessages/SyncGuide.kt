@@ -140,7 +140,7 @@ object SyncGuideScreen {
                             }
                             "enter" -> {
                                 item {
-                                    AppButton(onClick = find::run, modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp)) { Text("Find my computer") }
+                                    AppButton(onClick = find::run, modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp)) { Text("Add a computer") }
                                 }
                                 item {
                                     OutlinedButton(onClick = scan::run, modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp)) { Text("Scan QR code") }

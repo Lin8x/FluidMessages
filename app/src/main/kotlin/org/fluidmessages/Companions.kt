@@ -10,14 +10,19 @@ import java.net.HttpURLConnection
  * stays in the keys it always used ("server", "token", CompanionTls.PIN, "syncSms"), so backups, merging, cloud
  * backups, and older code keep working unchanged. Any others are kept sealed in [EXTRAS]. There's no limit; syncs
  * go to a few at a time (SyncJob).
+ *
+ * Each one can also have other addresses ([Link.alternates]): the rest of a QR code's or the Wi-Fi's addresses, and
+ * its .onion name (Reach this computer from anywhere). They're trusted by the same certificate fingerprint, and
+ * CompanionReach switches to one when the address in use stops answering. The first one's are sealed in [ALTERNATES].
  */
 object Companions {
     const val PRIMARY = "primary"
     private const val EXTRAS = "companions.extra"
     private const val STATUS = "companions.status"
+    private const val ALTERNATES = "companions.alternates"
 
     data class Link(val id: String, val origin: String, val token: String, val pin: String, val messaging: Boolean,
-                    val primary: Boolean, val name: String)
+                    val primary: Boolean, val name: String, val alternates: List<String> = emptyList())
 
     data class Status(val lastOk: Long, val lastTry: Long, val error: String, val name: String)
 
@@ -29,8 +34,17 @@ object Companions {
         val token = Privacy.token(prefs)
         if (!CloudBackup.paired(origin, token)) return null
         return Link(PRIMARY, origin, token, prefs.getString(CompanionTls.PIN, "").orEmpty(), prefs.getBoolean("syncSms", true), true,
-            status(prefs, PRIMARY).name)
+            status(prefs, PRIMARY).name, primaryAlternates(prefs))
     }
+
+    private fun primaryAlternates(prefs: SharedPreferences): List<String> {
+        val stored = prefs.getString(ALTERNATES, "").orEmpty()
+        if (stored.isEmpty()) return emptyList()
+        return try { strings(JSONArray(Privacy.open(prefs, stored))) } catch (error: Exception) { emptyList() }
+    }
+
+    private fun strings(array: JSONArray?): List<String> =
+        if (array == null) emptyList() else (0 until array.length()).map { array.optString(it) }.filter { CompanionAddress.check(it) != null }.take(16)
 
     @JvmStatic
     fun extras(prefs: SharedPreferences): List<Link> {
@@ -40,7 +54,7 @@ object Companions {
             val array = JSONArray(Privacy.open(prefs, stored))
             (0 until array.length()).mapNotNull { array.optJSONObject(it) }.map {
                 Link(it.optString("id"), it.optString("origin"), it.optString("token"), it.optString("pin"), it.optBoolean("messaging", true),
-                    false, it.optString("name"))
+                    false, it.optString("name"), strings(it.optJSONArray("alternates")))
             }.filter { CloudBackup.paired(it.origin, it.token) }
         } catch (error: Exception) { emptyList() }
     }
@@ -51,18 +65,47 @@ object Companions {
     private fun saveExtras(prefs: SharedPreferences, links: List<Link>) {
         val array = JSONArray()
         for (link in links) array.put(JSONObject().put("id", link.id).put("origin", link.origin).put("token", link.token)
-            .put("pin", link.pin).put("messaging", link.messaging).put("name", link.name))
+            .put("pin", link.pin).put("messaging", link.messaging).put("name", link.name).put("alternates", JSONArray(link.alternates)))
         prefs.edit().putString(EXTRAS, Privacy.seal(prefs, array.toString())).apply()
     }
 
     /** Adds another computer or server. Returns what's wrong, or null once it's saved. */
     @JvmStatic
-    fun add(prefs: SharedPreferences, origin: String, token: String, pin: String, messaging: Boolean): String? {
+    @JvmOverloads
+    fun add(prefs: SharedPreferences, origin: String, token: String, pin: String, messaging: Boolean, alternates: List<String> = emptyList()): String? {
         if (all(prefs).any { CompanionAddress.check(it.origin)?.origin == CompanionAddress.check(origin)?.origin }) {
             return "This phone already syncs to that one"
         }
-        saveExtras(prefs, extras(prefs) + Link("c" + java.util.UUID.randomUUID().toString().take(12), origin, token.trim(), pin, messaging, false, ""))
+        saveExtras(prefs, extras(prefs) + Link("c" + java.util.UUID.randomUUID().toString().take(12), origin, token.trim(), pin, messaging, false, "",
+            alternates.filter { it != origin }.distinct().take(16)))
         return null
+    }
+
+    /** Sets the other addresses of the one at [origin] (after pairing, from the QR code or the Wi-Fi). */
+    @JvmStatic
+    fun setAlternates(prefs: SharedPreferences, origin: String, alternates: List<String>) {
+        val clean = alternates.filter { it != origin && CompanionAddress.check(it) != null }.distinct().take(16)
+        if (prefs.getString("server", "") == origin) {
+            prefs.edit().putString(ALTERNATES, Privacy.seal(prefs, JSONArray(clean).toString())).apply()
+        } else {
+            saveExtras(prefs, extras(prefs).map { if (it.origin == origin) it.copy(alternates = clean) else it })
+        }
+    }
+
+    /**
+     * [id] answers at [origin] now (CompanionReach): it becomes the address in use, and the one before becomes another
+     * address, so nothing is lost. The certificate fingerprint and token stay, so nothing else changes.
+     */
+    @JvmStatic
+    fun switchOrigin(prefs: SharedPreferences, id: String, origin: String) {
+        val link = all(prefs).firstOrNull { it.id == id } ?: return
+        if (link.origin == origin) return
+        val alternates = (listOf(link.origin) + link.alternates).filter { it != origin }.distinct().take(16)
+        if (id == PRIMARY) {
+            prefs.edit().putString("server", origin).putString(ALTERNATES, Privacy.seal(prefs, JSONArray(alternates).toString())).apply()
+        } else {
+            saveExtras(prefs, extras(prefs).map { if (it.id == id) it.copy(origin = origin, alternates = alternates) else it })
+        }
     }
 
     @JvmStatic
@@ -87,6 +130,7 @@ object Companions {
         statuses.optJSONObject(id)?.let { statuses.put(PRIMARY, it) } ?: statuses.remove(PRIMARY)
         statuses.remove(id)
         val editor = prefs.edit().putString("server", chosen.origin).putString("token", Privacy.seal(prefs, chosen.token))
+            .putString(ALTERNATES, Privacy.seal(prefs, JSONArray(chosen.alternates).toString()))
             .putBoolean("syncSms", chosen.messaging).remove(CompanionTls.CHANGED).remove("merge.pending").putString(STATUS, statuses.toString())
         if (chosen.pin.isEmpty()) editor.remove(CompanionTls.PIN) else editor.putString(CompanionTls.PIN, chosen.pin)
         editor.apply()
@@ -102,7 +146,8 @@ object Companions {
         ids.forEach { statuses.remove(it) }
         prefs.edit().putString(STATUS, statuses.toString()).apply()
         if (PRIMARY in ids) {
-            prefs.edit().remove("server").remove("token").remove(CompanionTls.PIN).remove(CompanionTls.CHANGED).remove("merge.pending").apply()
+            prefs.edit().remove("server").remove("token").remove(CompanionTls.PIN).remove(CompanionTls.CHANGED).remove("merge.pending")
+                .remove(ALTERNATES).apply()
             WebContacts.forget(prefs)
             keep.firstOrNull()?.let { makePrimary(prefs, it.id) }
         }

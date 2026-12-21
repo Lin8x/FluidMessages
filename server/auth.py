@@ -456,7 +456,14 @@ class Auth:
         if self.token and hmac.compare_digest(value.encode(), self.token.encode()):
             return True
         pairing = self._get(db, "pairing")
-        return bool(pairing) and hmac.compare_digest(_digest(value), pairing["hash"])
+        if not pairing:
+            return False
+        digest = _digest(value)
+        # Every phone paired since the last new token (add_pairing): checked all the way through, not stopping early.
+        found = hmac.compare_digest(digest, pairing["hash"])
+        for other in pairing.get("more") or []:
+            found = hmac.compare_digest(digest, other.get("hash", "")) or found
+        return found
 
     def bearer(self, db, client, value):
         """An Authorization: Bearer token from a phone or script (never from the address or query string). Wrong
@@ -472,8 +479,24 @@ class Auth:
         return False
 
     def make_pairing(self, db):
+        """A new pairing token, replacing every earlier one: phones using those disconnect."""
         value = secrets.token_hex(32)
         self._set(db, "pairing", {"hash": _digest(value), "created": int(self.clock() * 1000)})
+        return value
+
+    # Phones paired with one click, a QR code, or a pairing code each get their own token, kept beside the others, so
+    # pairing a second phone (or the same one again) doesn't disconnect the first. The oldest drop off past this many.
+    MOST_PHONES = 10
+
+    def add_pairing(self, db):
+        """Another pairing token, beside the ones phones use now (nearby approval, QR tickets)."""
+        pairing = self._get(db, "pairing")
+        if not pairing:
+            return self.make_pairing(db)
+        value = secrets.token_hex(32)
+        more = list(pairing.get("more") or []) + [{"hash": _digest(value), "created": int(self.clock() * 1000)}]
+        pairing = {**pairing, "more": more[-(self.MOST_PHONES - 1):]}
+        self._set(db, "pairing", pairing)
         return value
 
     def remove_pairing(self, db):
@@ -481,7 +504,8 @@ class Auth:
 
     def pairing_status(self, db):
         pairing = self._get(db, "pairing")
-        return {"compose": bool(self.token), "web": bool(pairing), "created": pairing["created"] if pairing else None}
+        return {"compose": bool(self.token), "web": bool(pairing), "created": pairing["created"] if pairing else None,
+                "phones": (1 + len(pairing.get("more") or [])) if pairing else 0}
 
     # Sessions
 

@@ -31,9 +31,10 @@ import java.util.function.IntConsumer
 fun interface LanSaver { fun save(origin: String, token: String, fingerprint: String): String? }
 
 /**
- * Find my computer (Settings → FluidMessages Web): computers with FluidMessages Web on this Wi-Fi, found as they
- * appear (LanPairing). This phone asks each one to connect as soon as it's found, so it shows up in the computer's
- * Connect your phone screen too, with the same six digits shown here. Clicking Connect there finishes it here.
+ * Add a computer (Settings → FluidMessages Web; mockups/pairing): computers with FluidMessages Web on this Wi-Fi, found
+ * as they appear (LanPairing). This phone asks each one to connect as soon as it's found, so it shows up in the
+ * computer's Connect a phone screen too, with the same six digits shown here. Clicking Connect there finishes it here.
+ * Typing the computer's pairing code asks only that one. Below: scan its QR code, or enter an address.
  */
 object FindComputerScreen {
     private sealed interface Status {
@@ -41,6 +42,7 @@ object FindComputerScreen {
         data class Waiting(val code: String) : Status
         data class Problem(val line: String) : Status
         data object Saving : Status
+        data object NotHere : Status
     }
 
     @JvmStatic
@@ -51,13 +53,13 @@ object FindComputerScreen {
         view.setContent {
             val appearance = remember { Appearance.read(prefs) }
             SideEffect { recolor.accept(appearance.canvas) }
-            AppTheme(appearance) { Page(back, scanInstead, typeInstead, saver, paired) }
+            AppTheme(appearance) { Page(prefs, back, scanInstead, typeInstead, saver, paired) }
         }
         root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     @Composable
-    private fun Page(back: Runnable, scanInstead: Runnable, typeInstead: Runnable, saver: LanSaver, paired: Runnable) {
+    private fun Page(prefs: SharedPreferences, back: Runnable, scanInstead: Runnable, typeInstead: Runnable, saver: LanSaver, paired: Runnable) {
         val scheme = MaterialTheme.colorScheme
         val context = LocalContext.current
         var computers by remember { mutableStateOf<List<LanPairing.Computer>>(emptyList()) }
@@ -69,17 +71,26 @@ object FindComputerScreen {
         val main = remember { Handler(Looper.getMainLooper()) }
         val asked = remember { HashSet<String>() }
         var done by remember { mutableStateOf(false) }
+        // Type a pairing code: open, what's typed, and the code being asked with (null: ask every computer).
+        var typing by remember { mutableStateOf(false) }
+        var typed by remember { mutableStateOf("") }
+        var pairCode by remember { mutableStateOf<String?>(null) }
 
         // Asks one computer, then checks every two seconds until it says Connect or Not this one. A request the
         // computer forgot (restarted, or three quiet minutes) is asked again.
         fun ask(computer: LanPairing.Computer) {
             if (!asked.add(computer.key)) return
             statuses[computer.key] = Status.Asking
+            val code = pairCode
             work.execute {
                 var rounds = 0
                 while (!gone.get() && rounds++ < 6) {
                     val secret = LanPairing.secret()
-                    val reply = LanPairing.ask(computer, phone, secret)
+                    val reply = LanPairing.ask(computer, phone, secret, code)
+                    if (reply.notHere) {
+                        main.post { if (!gone.get()) statuses[computer.key] = Status.NotHere }
+                        break
+                    }
                     if (reply.id == null || reply.origin == null) {
                         main.post { if (!gone.get()) statuses[computer.key] = Status.Problem(reply.problem.orEmpty()) }
                         break
@@ -107,7 +118,12 @@ object FindComputerScreen {
                                     statuses[computer.key] = Status.Saving
                                     val problem = saver.save(reply.origin, token, computer.fingerprint)
                                     if (problem != null) statuses[computer.key] = Status.Problem(problem)
-                                    else { done = true; paired.run() }
+                                    else {
+                                        // Its other addresses on the Wi-Fi stay as ways to reach it (CompanionReach).
+                                        Companions.setAlternates(prefs, reply.origin, computer.origins)
+                                        done = true
+                                        paired.run()
+                                    }
                                 }
                                 return@execute
                             }
@@ -142,8 +158,8 @@ object FindComputerScreen {
                 verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Find my computer", fontSize = 32.sp, lineHeight = 36.sp, color = scheme.onSurface, fontWeight = FontWeight.Bold)
-                        Text("Computers with FluidMessages Web on this Wi-Fi show up here. On the computer, open Settings → Phone and other devices → Connect your phone, then click Connect next to $phone.",
+                        Text("Add a computer", fontSize = 32.sp, lineHeight = 36.sp, color = scheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text("Open FluidMessages Web on the computer. If it’s on this Wi-Fi, it shows up here: then click Connect next to $phone on the computer.",
                             color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
@@ -155,18 +171,45 @@ object FindComputerScreen {
                     }
                 }
                 if (computers.isEmpty() && slow) item {
-                    Text("Nothing yet? In the FluidMessages Web desktop app, turn on Let my phone connect in Settings → Phone and other devices. " +
-                        "A server you run yourself needs FLUID_BIND=0.0.0.0. Some Wi-Fi networks, like at work or school, keep devices apart: scan the QR code instead.",
+                    Text("Nothing yet? Away from the computer, scan its QR code: with Reach this computer from anywhere on, that works from any network. " +
+                        "In the FluidMessages Web desktop app, turn on Let my phone connect. A server you run yourself needs FLUID_BIND=0.0.0.0. " +
+                        "Some Wi-Fi networks, like at work or school, keep devices apart: scan the QR code instead.",
                         color = scheme.onSurface, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.fillMaxWidth().background(scheme.surfaceContainer, RoundedCornerShape(14.dp)).padding(14.dp))
                 }
-                items(computers, key = { it.key }) { computer ->
+                if (typing) item {
+                    Column(Modifier.fillMaxWidth().background(scheme.surfaceContainer, RoundedCornerShape(18.dp)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Type the pairing code", color = scheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                        Text("It’s on the computer, under Connect a phone. It works on the same Wi-Fi.", color = scheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium)
+                        OutlinedTextField(typed, { typed = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' || ch == ' ' }.take(11) },
+                            Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("XXXX-XXXX") },
+                            textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace))
+                        val all = computers.isNotEmpty() && computers.all { statuses[it.key] == Status.NotHere }
+                        if (pairCode != null && all) Text("No computer on this Wi-Fi has that code. Check it, or scan the QR code instead.",
+                            color = scheme.error, style = MaterialTheme.typography.bodyMedium)
+                        if (pairCode != null && computers.isEmpty()) Text("Looking for computers on this Wi-Fi…", color = scheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium)
+                        AppButton(onClick = {
+                            pairCode = typed
+                            asked.clear()
+                            statuses.clear()
+                            computers.forEach { ask(it) }
+                        }, enabled = typed.count { it.isLetterOrDigit() } == 8, modifier = Modifier.heightIn(min = 48.dp)) { Text("Connect") }
+                    }
+                }
+                items(computers.filter { statuses[it.key] != Status.NotHere }, key = { it.key }) { computer ->
                     ComputerCard(computer, statuses[computer.key], done) { asked.remove(computer.key); ask(computer) }
                 }
             }
-            AppButton(onClick = scanInstead::run, modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp)) { Text("Scan QR code instead") }
+            AppButton(onClick = scanInstead::run, modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp)) { Text("Scan the QR code") }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = typeInstead::run, modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp)) { Text("Type them in instead") }
+            if (!typing) {
+                OutlinedButton(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp)) { Text("Type a pairing code") }
+                Spacer(Modifier.height(8.dp))
+            }
+            TextButton(onClick = typeInstead::run, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Enter an address") }
         }
     }
 

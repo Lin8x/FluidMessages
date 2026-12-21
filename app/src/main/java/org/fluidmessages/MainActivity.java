@@ -6445,7 +6445,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         boolean connected = CloudBackup.paired(this);
         if (!connected && !setup) {
             SettingsPages.mount(root, prefs, List.of(new SettingsSection("Not set up", List.of(
-                action("Find my computer", "Finds FluidMessages Web on this Wi-Fi. You click Connect on the computer",
+                action("Add a computer", "Finds FluidMessages Web on this Wi-Fi, or scan its QR code or type its pairing code",
                     () -> findComputer(() -> companion(back), () -> {
                         new Thread(() -> { try { SyncMergeRun.run(getApplicationContext(), true); } catch (Exception ignored) {} }, "fluid-merge").start();
                         if (prefs.getBoolean("syncSms", false)) sync(true);
@@ -6477,7 +6477,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             back.run();
             toast("Connected to FluidMessages Web");
         };
-        item(root, button("Find my computer", true, () -> findComputer(() -> companion(back, setup), connectedNow)));
+        item(root, button("Add a computer", true, () -> findComputer(() -> companion(back, setup), connectedNow)));
         item(root, button("Scan QR code", false, () -> startPairScan(() -> companion(back, setup), connectedNow)));
         item(root, text("In FluidMessages Web, open Settings → Phone and other devices → Connect your phone, then scan its QR code, or enter the address it shows and the link code here. "
             + "Linking turns on cloud backups. Browser messaging also syncs the newest 2,000 texts and sends texts you write on the web.", 16, uiColors().muted()));
@@ -6563,6 +6563,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             .putBoolean("syncSms", messaging).remove(CompanionTls.CHANGED);
         if (pin.isEmpty()) editor.remove(CompanionTls.PIN); else editor.putString(CompanionTls.PIN, pin);
         editor.apply();
+        // A new pairing starts with no other addresses; the QR code or the Wi-Fi adds them (pairFromCode, FindComputerScreen).
+        Companions.setAlternates(prefs, checked.getOrigin(), java.util.List.of());
         SyncJob.reschedule(this);
         WebWait.ensure(this);
         return null;
@@ -6618,7 +6620,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private void linkedAdd() {
         linkedBack = () -> { addingCompanion = false; linkedHome(linkedOut); };
         render("linked");
-        heading("Add a computer or server", "Back", linkedBack);
+        heading("Enter an address", "Back", linkedBack);
         LinkedComputers.mountAdd(root, prefs, linkedActions());
     }
 
@@ -6627,8 +6629,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         return new LinkedComputers.Actions() {
             @Override public void list() { linkedList(); }
             @Override public void detail(String id) { linkedDetail(id); }
-            @Override public void add() { linkedAdd(); }
-            @Override public void findOnWifi() { addingCompanion = true; findComputer(() -> linkedAdd(), added); }
+            // Add a computer: looks on this Wi-Fi right away, with Scan, Type a pairing code, and Enter an address below.
+            @Override public void add() { addingCompanion = true; findComputer(() -> linkedHome(linkedOut), added, () -> linkedAdd()); }
+            @Override public void findOnWifi() { addingCompanion = true; findComputer(() -> linkedAdd(), added, () -> linkedAdd()); }
             @Override public void scanCode() { addingCompanion = true; startPairScan(() -> linkedAdd(), added); }
             @Override public String addByAddress(String origin, String token, String pin) {
                 var checked = CompanionAddress.check(origin);
@@ -6671,15 +6674,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private Runnable findBack;
 
     /**
-     * Find my computer, a full page (FindComputerScreen): FluidMessages Web on this Wi-Fi, connected once you click
+     * Add a computer, a full page (FindComputerScreen): FluidMessages Web on this Wi-Fi, connected once you click
      * Connect on the computer. Saved like a scanned code: the address that answered, the token, and the fingerprint.
      */
     private void findComputer(Runnable back, Runnable paired) {
+        findComputer(back, paired, () -> companion(back, true));
+    }
+
+    /** [address]: Enter an address, the typed address and link code form for this flow. */
+    private void findComputer(Runnable back, Runnable paired, Runnable address) {
         findBack = back;
         render("findComputer");
         boolean messaging = prefs.getBoolean("syncSms", hasRole()) && hasRole();
         FindComputerScreen.mount(root, prefs, this::recolorWindow, back,
-            () -> startPairScan(back, paired), () -> companion(back, true),
+            () -> startPairScan(back, paired), address,
             (origin, token, fingerprint) -> page.equals("findComputer") ? saveCompanion(origin, token, messaging, fingerprint) : "Closed",
             paired);
     }
@@ -6711,10 +6719,19 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
      */
     private void pairFromCode(CompanionPairing.Payload payload, Runnable paired, java.util.function.Consumer<String> done) {
         boolean messaging = prefs.getBoolean("syncSms", hasRole()) && hasRole();
+        String phone = LanPairing.phoneName(android.os.Build.MANUFACTURER, android.os.Build.MODEL);
         new Thread(() -> {
             CompanionPairing.Attempt found = null;
+            String token = payload.getToken(), ticketProblem = null;
             boolean refused = false, wrongCertificate = false, waiting = false;
             for (var attempt : CompanionPairing.attempts(payload)) {
+                if (payload.getTicket() != null) {
+                    // Connect a phone's always-shown code: its ticket, traded for this phone's own token, once.
+                    var redeemed = LanPairing.redeem(attempt.getOrigin(), attempt.getFingerprint(), payload.getTicket(), phone);
+                    if (redeemed.getToken() != null) { found = attempt; token = redeemed.getToken(); break; }
+                    if (redeemed.getProblem() != null) { ticketProblem = redeemed.getProblem(); if (redeemed.getReached()) break; }
+                    continue;
+                }
                 int answer = CompanionTls.probe(attempt.getOrigin(), attempt.getFingerprint(), payload.getToken());
                 if (answer == 200) { found = attempt; break; }
                 if (answer == 401 || answer == 403) refused = true;
@@ -6722,17 +6739,23 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 else if (answer == CompanionTls.WRONG_CERTIFICATE) wrongCertificate = true;
             }
             var chosen = found;
+            String saveToken = token;
             String problem = chosen != null ? null
+                : ticketProblem != null ? ticketProblem
                 : waiting ? "FluidMessages Web asked this phone to wait after too many tries. Wait a minute, then tap Try again."
                 : refused ? "FluidMessages Web didn’t accept this link code. Make a new pairing token there, then scan the new code."
                 : wrongCertificate ? "The certificate didn’t match the code. Make a new pairing token in FluidMessages Web, then scan the new code."
-                : "Couldn’t reach FluidMessages Web at the addresses in the code. Check that this phone is on the same Wi-Fi as that computer, or can reach it another way.";
+                : payload.getPinned().stream().anyMatch(CompanionReach::onion)
+                    ? "Couldn’t reach FluidMessages Web at the addresses in the code, through Tor either. Check this phone’s internet connection, then tap Try again."
+                    : "Couldn’t reach FluidMessages Web at the addresses in the code. Check that this phone is on the same Wi-Fi as that computer. Away from home, turn on Reach this computer from anywhere on the computer, then scan again.";
             runOnUiThread(() -> {
                 if (isDestroyed() || !page.equals("pairScan")) return;
                 if (chosen == null) { done.accept(problem); return; }
-                String saved = saveCompanion(chosen.getOrigin(), payload.getToken(), messaging,
+                String saved = saveCompanion(chosen.getOrigin(), saveToken, messaging,
                     chosen.getFingerprint() == null ? "" : chosen.getFingerprint());
                 if (saved != null) { done.accept(saved); return; }
+                // The code's other addresses (home ones, and the .onion name) stay as ways to reach it (CompanionReach).
+                if (chosen.getFingerprint() != null) Companions.setAlternates(prefs, chosen.getOrigin(), payload.getPinned());
                 done.accept(null);
                 paired.run();
             });

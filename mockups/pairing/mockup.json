@@ -1,17 +1,21 @@
 {
   "title": "Pairing your phone with FluidMessages Web",
   "artifact": "https://claude.ai/artifact/VUv4TM2wsiRRuqPHjnNiby",
-  "approved": null,
-  "version": "0.75.0",
+  "approved": "2026-12-21",
+  "version": "0.76.0",
   "commit": "7646b6e",
   "mirrors": [
-    "app/src/main/kotlin/org/fluidmessages/LinkedComputers.kt",
+    "app/src/main/kotlin/org/fluidmessages/CompanionPairing.kt",
+    "app/src/main/kotlin/org/fluidmessages/CompanionReach.kt",
+    "app/src/main/kotlin/org/fluidmessages/Companions.kt",
     "app/src/main/kotlin/org/fluidmessages/FindComputerScreen.kt",
     "app/src/main/kotlin/org/fluidmessages/LanPairing.kt",
-    "app/src/main/kotlin/org/fluidmessages/CompanionPairing.kt",
-    "app/src/main/kotlin/org/fluidmessages/Companions.kt",
+    "app/src/main/kotlin/org/fluidmessages/LinkedComputers.kt",
     "server/companion.js",
+    "server/lan_announce.py",
+    "server/main.py",
     "server/nearby_pair.py",
-    "server/lan_announce.py"
+    "server/onion.py",
+    "server/welcome.js"
   ]
 }

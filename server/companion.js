@@ -668,12 +668,13 @@ const PLAIN_WARNING = 'This address starts with http://, so anyone on the same W
  * button, what an IP address and a port are in plain words, the http:// warning, and what to do when the phone
  * can't reach this computer yet. Everything is set as text, never as HTML.
  */
-function phoneAddressCard(reach, changed) {
+function phoneAddressCard(reach, changed, {withSwitch = true} = {}) {
   const card = element('div', '', 'stack phone-address');
   // The desktop app answers only this computer until "Let my phone connect" opens its HTTPS port to the local network.
-  if (reach?.desktop) card.append(phoneAccessSwitch(reach, changed, card));
+  if (reach?.desktop && withSwitch) card.append(phoneAccessSwitch(reach, changed, card));
   const list = reach?.addresses || [];
-  const labels = {page: 'The address of this page', wifi: 'On the same Wi-Fi', private: 'On your private network (like Tailscale)'};
+  const labels = {page: 'The address of this page', wifi: 'On the same Wi-Fi', private: 'On your private network (like Tailscale)',
+    anywhere: 'From anywhere, through Tor'};
   for (const item of list) {
     const row = element('div', '', 'token-box');
     const input = Object.assign(element('input', ''), {value: item.url, readOnly: true, spellcheck: false, autocomplete: 'off'});
@@ -757,7 +758,7 @@ function nearbyPhones(reach, paired, replacing) {
   card.append(element('span', 'Phones on this Wi-Fi', 'guide-copy-label'), list, problem);
   let shown = null;
   let busy = false;
-  const empty = () => element('p', 'Looking for phones. On your phone, open FluidMessages → Settings → FluidMessages Web → Find my computer, and it shows up here.', 'hint');
+  const empty = () => element('p', 'Looking for phones. On your phone, open FluidMessages → Settings → FluidMessages Web → Add a computer, and it shows up here.', 'hint');
   const answer = (phone, allow, buttons) => {
     busy = true;
     buttons.forEach((button) => { button.disabled = true; });
@@ -784,7 +785,7 @@ function nearbyPhones(reach, paired, replacing) {
       const row = element('div', '', 'nearby-phone');
       const words = element('div', '', 'nearby-phone-words');
       const code = element('span', phone.code, 'nearby-phone-code');
-      const line = element('p', 'Connect it if its screen shows ', 'hint');
+      const line = element('p', (phone.typed ? 'Typed your pairing code. ' : '') + 'Connect it if its screen shows ', 'hint');
       line.append(code);
       words.append(element('strong', phone.name), line);
       const connect = element('button', 'Connect', 'primary');
@@ -798,7 +799,6 @@ function nearbyPhones(reach, paired, replacing) {
       row.append(words, buttons);
       return row;
     }));
-    if (replacing) list.append(element('p', 'Connecting a phone here disconnects the one connected now.', 'hint'));
   };
   const check = () => {
     if (busy) return;
@@ -847,17 +847,18 @@ function fingerprintBlock(reach) {
  * What the pairing QR code holds, read by CompanionPairing.parse on the phone:
  * fluidmessages://pair?a=…&o=…&t=…&f=… with this computer's own HTTPS addresses (a, https:// left off, trusted by the
  * certificate fingerprint f), other https:// addresses such as your own domain (o, trusted the normal way), and the
- * pairing token t. The fingerprint is base64url to keep the code small. Addresses are dropped from the end until it
+ * pairing token t, or a short-lived ticket k the phone trades for its own token (/api/pair/redeem; Connect a phone's
+ * always-shown code). The fingerprint is base64url to keep the code small. Addresses are dropped from the end until it
  * fits in a QR code. Null when there's no https:// address to put in it.
  */
-function pairPayload(reach, token, origin, fits) {
+function pairPayload(reach, token, origin, fits, ticket) {
   const list = reach?.addresses || [];
   const print = (reach?.tls?.fingerprint || '').replace(/[^0-9a-f]/gi, '');
   const pinned = print.length === 64 ? list.filter((item) => item.pinned).map((item) => item.url.replace(/^https:\/\//, '')) : [];
   const others = list.filter((item) => !item.pinned && item.url.startsWith('https://')).map((item) => item.url);
   if (origin && origin.startsWith('https://') && !others.includes(origin)
     && !pinned.includes(origin.replace(/^https:\/\//, ''))) others.push(origin);
-  if (!token || (!pinned.length && !others.length)) return null;
+  if ((!token && !ticket) || (!pinned.length && !others.length)) return null;
   const encode = (value) => encodeURIComponent(value).replace(/%3A/gi, ':').replace(/%2F/gi, '/');
   let fingerprint = '';
   if (pinned.length) {
@@ -865,7 +866,7 @@ function pairPayload(reach, token, origin, fits) {
     fingerprint = btoa(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   const build = (a, o) => 'fluidmessages://pair?' + [...a.map((value) => 'a=' + encode(value)), ...o.map((value) => 'o=' + encode(value)),
-    't=' + encode(token), ...(a.length ? ['f=' + fingerprint] : [])].join('&');
+    ticket ? 'k=' + encode(ticket) : 't=' + encode(token), ...(a.length ? ['f=' + fingerprint] : [])].join('&');
   let a = pinned.slice(), o = others.slice();
   let text = build(a, o);
   while (fits && !fits(text) && a.length + o.length > 1) {
@@ -927,74 +928,148 @@ function qrMissing(reach, token, {reached, make}) {
 }
 
 /**
- * Connecting the phone, step by step: a password first (the phone reaches this server over the network, and
- * your other devices will sign in with it), then a pairing token to type into the Android app.
+ * Connect a phone's invite (main.py PAIR_INVITE, nearby_pair.Invite): a QR code holding a short-lived ticket, which pairs
+ * the phone that scans it, and an eight-character pairing code for typing in on the same Wi-Fi. Both change every ten
+ * minutes and the QR code after each use, so this checks every 20 seconds and redraws only when they change. Phones
+ * asking to connect (nearbyPhones) come first. [paired] gets the security view and the phone's name.
+ */
+function phoneInvite(current, paired) {
+  const box = element('div', '', 'stack phone-invite');
+  const requests = nearbyPhones({...(current.reach || {}), nearby: true}, paired, false);
+  const panel = element('div', '', 'pair-invite');
+  box.append(requests, panel);
+  let shown = '';
+  const fits = (text) => { try { qrMatrix(text); return true; } catch (error) { return false; } };
+  const draw = (invite, reach) => {
+    const text = invite && typeof qrSvg === 'function' ? pairPayload(reach, '', location.origin, fits, invite.ticket) : null;
+    const key = (invite?.ticket || '') + (text || '');
+    if (key === shown) return;
+    shown = key;
+    if (!invite) {
+      panel.replaceChildren(element('p', 'Phones connect over this computer’s https port, which is off here. Type the address and pairing token in instead (below).', 'hint'));
+      return;
+    }
+    const words = element('div', '', 'stack pair-invite-words');
+    words.append(element('p', 'In FluidMessages on your phone: Settings → FluidMessages Web → Add a computer. On the same Wi-Fi it finds this computer by itself, or scan this code.', 'hint'),
+      element('span', 'Or type this pairing code', 'guide-copy-label'), element('div', invite.code, 'pair-code'),
+      element('p', (reach?.addresses || []).some((item) => item.kind === 'anywhere')
+        ? 'This QR code also works away from home.' : 'This QR code works on the same Wi-Fi.', 'hint'));
+    let picture;
+    if (text && fits(text)) {
+      picture = element('div', '', 'pair-qr-code');
+      picture.append(qrSvg(text, 'QR code to connect FluidMessages on your phone'));
+    } else {
+      picture = element('p', reach?.desktop && !reach.phone_access
+        ? 'No QR code yet: turn on Let my phone connect, or Reach this computer from anywhere, below.'
+        : 'No QR code: your phone can’t reach this computer at an https address yet.', 'hint pair-qr-missing');
+    }
+    panel.replaceChildren(picture, words);
+  };
+  const check = () => {
+    if (shown && !box.isConnected) { clearInterval(id); return; }
+    api('auth/pairing/nearby').then((result) => draw(result.invite, result.reach || current.reach)).catch(() => {});
+  };
+  const id = setInterval(check, 20000);
+  check();
+  return box;
+}
+
+/**
+ * Reach this computer from anywhere (main.py set_onion, onion.py): an onion service through Tor, so the phone syncs
+ * on any network. Says what Tor is doing, and checks until it's ready. [redraw] gets the new security view.
+ */
+function reachAnywhere(current, redraw) {
+  const card = element('div', '', 'stack reach-anywhere');
+  const view = current.onion || {on: false, state: 'off'};
+  const problem = element('p', '', 'error');
+  problem.setAttribute('role', 'alert');
+  problem.hidden = true;
+  const words = {
+    off: 'Your phone can sync when it isn’t on this Wi-Fi, through Tor: no account, no router settings, and no company in between. A little slower than home Wi-Fi. This computer has to stay on.',
+    starting: 'Connecting to Tor. This usually takes under a minute.',
+    ready: 'Ready. Your phone can sync from any network. Phones connected before this was on: open Add a computer and scan the code again.',
+    missing: view.problem, failed: view.problem};
+  const row = switchRow('Reach this computer from anywhere', !!view.on, (on, box) => {
+    box.disabled = true;
+    problem.hidden = true;
+    api('auth/onion', {enabled: on}).then(redraw).catch((error) => {
+      box.checked = !on;
+      box.disabled = false;
+      problem.textContent = error.message;
+      problem.hidden = false;
+    });
+  }, view.on ? (words[view.state] || words.off) : words.off);
+  card.append(row, problem);
+  if (view.on && view.state === 'starting') {
+    const id = setInterval(() => {
+      if (!card.isConnected) { clearInterval(id); return; }
+      api('auth/security').then((next) => { if (next.onion?.state !== 'starting') { clearInterval(id); redraw(next); } }).catch(() => {});
+    }, 3000);
+  }
+  return card;
+}
+
+/**
+ * Connect a phone: a password first (the phone reaches this server over the network, and your other devices will sign
+ * in with it), then phones asking to connect, the QR code and pairing code (phoneInvite), Reach this computer from
+ * anywhere, and the addresses and pairing token for typing in by hand.
  */
 function phoneConnect(state, changed) {
   const box = element('div', '', 'stack');
-  const token = element('div', '', 'token-box');
-  token.hidden = true;
-  const actions = element('div', '', 'button-row');
   const draw = (current, value) => {
-    actions.replaceChildren();
     box.replaceChildren();
-    if (value) {
-      const input = Object.assign(element('input', ''), {value, readOnly: true, spellcheck: false});
-      input.setAttribute('aria-label', 'Pairing token');
-      input.addEventListener('focus', () => input.select());
-      const copy = element('button', 'Copy', 'primary');
-      copy.type = 'button';
-      copy.addEventListener('click', () => navigator.clipboard?.writeText(value).then(() => { copy.textContent = 'Copied'; }).catch(() => input.select()));
-      token.replaceChildren(input, copy, element('p', 'Shown only now. Keep it private: it lets the phone read and send your messages.', 'hint'));
-      token.hidden = false;
-    }
-    // Phones on the Wi-Fi asking to connect, approved right here, with no token to copy.
-    box.append(nearbyPhones(current.reach, (result, name) => {
-      draw(result);
-      box.prepend(element('p', 'Connected to ' + name + '. It syncs in a moment.', 'notice'));
-    }, current.pairing.web));
-    const steps = element('ol', '', 'steps');
-    steps.append(element('li', 'On Android, open Settings → FluidMessages Web and tap Find my computer or Scan QR code.'),
-      element('li', 'Or type in the address your phone can reach and the pairing token, below, and save. https:// is safest; http:// works for testing at home.'));
-    const shown = current.pairing.web || current.pairing.compose || value;
-    if (shown) {
-      box.append(steps);
-      // The QR code holds the token, so it shows only while the token does: right after it's made.
-      const qr = (value ? pairingQr(current.reach, value) : null) || qrMissing(current.reach, value, {
-        reached: (reach) => draw({...current, reach}, value),
-        make: () => api('auth/pairing', {}).then((result) => draw(result, result.token)).catch(showError)});
-      if (qr) box.append(qr);
-      box.append(phoneAddressCard(current.reach, (reach) => draw({...current, reach}, value)));
-    }
-    box.append(token);
-    const print = shown ? fingerprintBlock(current.reach) : null;
-    if (print) box.append(print);
-    box.append(actions);
-    if (current.pairing.web && !value) box.append(element('p', 'A pairing token is active (made ' + new Date(current.pairing.created).toLocaleDateString() + ').', 'hint'));
-    const make = () => api('auth/pairing', {}).then((result) => draw(result, result.token)).catch(showError);
-    // The step-by-step guide: a full page with the password, the app, the token, and a live wait for the phone.
-    const guided = (label, className) => {
-      const button = element('button', label, className);
-      button.type = 'button';
-      button.addEventListener('click', () => showSyncGuide({fromSettings: true}));
-      return button;
-    };
-    if (current.pairing.web) {
-      if (typeof showSyncGuide === 'function') actions.append(guided('Set up step by step', 'quiet'));
-      actions.append(confirmButton('Make a new pairing token', 'Tap again: the old one stops working', make),
-        confirmButton('Disconnect phone', 'Tap again to disconnect', () => api('auth/pairing/delete', {}).then((result) => { token.hidden = true; draw(result); }).catch(showError)));
-    } else {
+    if (!current.owner) {
       const connect = element('button', 'Connect your phone', 'primary');
       connect.type = 'button';
       connect.addEventListener('click', () => {
         if (typeof showSyncGuide === 'function') { showSyncGuide({fromSettings: true}); return; }
-        if (current.owner) { make(); return; }
-        // Step 1 of 2, right here: a password, since the phone (and any other device) reaches this server over the network.
-        const intro = element('p', 'Step 1 of 2: set a password. Your phone connects over your network, so FluidMessages needs one before other devices can reach it.', 'notice');
-        box.replaceChildren(intro, passwordForm(false, () => { changed(); make(); }));
+        // A password first, since the phone (and any other device) reaches this server over the network.
+        const intro = element('p', 'First, set a password. Your phone connects over your network, so FluidMessages needs one before other devices can reach it.', 'notice');
+        box.replaceChildren(intro, passwordForm(false, () => changed()));
       });
+      const actions = element('div', '', 'button-row');
       actions.append(connect);
+      box.append(actions);
+      return;
     }
+    const paired = (result, name) => {
+      draw(result);
+      box.prepend(element('p', 'Connected to ' + name + '. It syncs in a moment.', 'notice'));
+    };
+    box.append(phoneInvite(current, paired));
+    // The desktop app: phones on the Wi-Fi find it only after Let my phone connect opens its https port.
+    if (current.reach?.desktop) box.append(phoneAccessSwitch(current.reach, (reach) => draw({...current, reach}, value)));
+    box.append(reachAnywhere(current, (next) => draw(next, value)));
+    // By hand: the addresses, the certificate fingerprint, and a pairing token, for a phone that can't scan or find it.
+    const hand = element('details', '', 'more');
+    hand.append(element('summary', 'Addresses, for typing in by hand'));
+    hand.open = !!value;
+    hand.append(phoneAddressCard(current.reach, (reach) => draw({...current, reach}, value), {withSwitch: false}));
+    if (value) {
+      hand.append(copyBlock('Pairing token', value, true, 'Shown only now. Keep it private: it lets the phone read and send your messages.'));
+    }
+    const print = fingerprintBlock(current.reach);
+    if (print) hand.append(print);
+    const make = () => api('auth/pairing', {}).then((result) => draw(result, result.token)).catch(showError);
+    const actions = element('div', '', 'button-row');
+    const phones = current.pairing.phones || (current.pairing.web ? 1 : 0);
+    actions.append(confirmButton('Make a pairing token', phones ? 'Click again: every connected phone disconnects' : 'Click again to make one', make));
+    if (current.pairing.web) {
+      actions.append(confirmButton(phones > 1 ? 'Disconnect all phones' : 'Disconnect phone', 'Click again to disconnect',
+        () => api('auth/pairing/delete', {}).then((result) => draw(result)).catch(showError)));
+    }
+    hand.append(element('p', 'A pairing token is for typing into the phone by hand. Making one disconnects the phones connected now.', 'hint'), actions);
+    if (current.pairing.web && !value) {
+      hand.append(element('p', (phones > 1 ? phones + ' phones are connected' : 'A phone is connected') + ' (since '
+        + new Date(current.pairing.created).toLocaleDateString() + ').', 'hint'));
+    }
+    if (typeof showSyncGuide === 'function') {
+      const guide = element('button', 'Set up step by step', 'quiet');
+      guide.type = 'button';
+      guide.addEventListener('click', () => showSyncGuide({fromSettings: true}));
+      hand.append(guide);
+    }
+    box.append(hand);
   };
   draw(state);
   return box;
