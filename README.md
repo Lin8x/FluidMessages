@@ -486,7 +486,7 @@ For Macs with Apple silicon (M1 or newer) or Intel. Pick one:
 
 ## Linux
 
-For 64-bit PCs (x86_64). Pick one:
+For 64-bit PCs (x86_64). On a Linux phone or another ARM device, see [Linux phones and ARM computers](#linux-phones). Pick one:
 
 <p align="center">
   <a href="https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-amd64.deb"><img src="docs/images/get-deb.svg" height="60" alt="Download the .deb for Debian or Ubuntu"></a>
@@ -518,6 +518,13 @@ For 64-bit PCs (x86_64). Pick one:
   ```bash
   curl -fsSL https://raw.githubusercontent.com/Lin8x/FluidMessages/main/install.sh | bash
   ```
+- <a id="linux-phones"></a>**Linux phones and ARM computers** (PinePhone, Librem 5, postmarketOS, Mobian, Raspberry Pi, ARM laptops): the same files are built for ARM64. On a phone, FluidMessages Web shows its phone layout, and it appears in Phosh's app list.
+  - **Debian, Mobian or Ubuntu:** [`FluidMessages-Web-Linux-arm64.deb`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-arm64.deb), then `sudo apt install ./FluidMessages-Web-Linux-arm64.deb`
+  - **Fedora:** [`FluidMessages-Web-Linux-aarch64.rpm`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-aarch64.rpm)
+  - **Flatpak (postmarketOS and any other):** [`FluidMessages-Web-Linux-aarch64.flatpak`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-aarch64.flatpak), then `flatpak install --user ./FluidMessages-Web-Linux-aarch64.flatpak`
+  - **AppImage or no install:** [`FluidMessages-Web-Linux-aarch64.AppImage`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-aarch64.AppImage) or [`FluidMessages-Web-Linux-aarch64.tar.gz`](https://github.com/Lin8x/FluidMessages/releases/latest/download/FluidMessages-Web-Linux-aarch64.tar.gz)
+  - **With one command, Nix, or the AUR:** the same as above; they pick ARM64 by themselves.
+  - It opens in Chromium, so install Chromium first if your phone doesn't have it.
 
   To remove it, add `-s -- --uninstall` after `bash`.
 - <a id="linux-app-stores"></a>**From an app store, with automatic updates:** coming soon. FluidMessages Web is packaged for the **Snap Store**, **Flathub**, the **AUR** (Arch Linux), **Fedora COPR** and the **openSUSE Build Service** (Debian, Ubuntu, Fedora and openSUSE repositories), and is waiting to be published to each one. Until then, use a file above or the one command.

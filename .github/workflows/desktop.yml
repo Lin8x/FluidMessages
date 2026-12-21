@@ -1,7 +1,7 @@
 name: FluidMessages Web desktop apps
 # For every published release, builds FluidMessages Web for Windows (.exe, a per-user .msi, a portable .zip, and .msix
 # for the Microsoft Store), macOS (.dmg for Apple silicon and for Intel), and Linux (.AppImage, .tar.gz, .deb, .rpm, and
-# a Snap) on each system and attaches them to the release. The Snap also goes
+# a Snap, for x86_64 and for ARM64: Linux phones and ARM computers) on each system and attaches them to the release. The Snap also goes
 # to the Snap Store once the SNAPCRAFT_STORE_CREDENTIALS repository secret is set. Run it by hand to rebuild a release's
 # apps, or to test the builds from a branch without uploading anything.
 on:
@@ -27,8 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest is Apple silicon; macos-15-intel builds the Intel .dmg.
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04]
+        # macos-latest is Apple silicon; macos-15-intel builds the Intel .dmg. ubuntu-22.04-arm builds the ARM64 Linux apps
+        # for Linux phones (PinePhone, Librem 5, postmarketOS) and ARM computers.
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04, ubuntu-22.04-arm]
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -49,7 +50,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update && sudo apt-get install -y rpm
-          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$(uname -m).AppImage"
           chmod +x appimagetool && echo "APPIMAGETOOL=$PWD/appimagetool" >> "$GITHUB_ENV"
       # WiX builds the per-user .msi.
       - if: runner.os == 'Windows'
@@ -81,22 +82,23 @@ jobs:
         run: |
           sudo snap install snapcraft --classic
           sed -i "s/^version: .*/version: '${TAG#v}'/" snap/snapcraft.yaml
-          sudo snapcraft pack --destructive-mode --output "dist/FluidMessages-Web-${TAG#v}-Linux-amd64.snap"
+          sudo snapcraft pack --destructive-mode --output "dist/FluidMessages-Web-${TAG#v}-Linux-$(dpkg --print-architecture).snap"
           sudo chown -R "$(id -u):$(id -g)" dist
       - if: runner.os == 'Linux' && env.UPLOAD == 'true'
         run: |
-          cp "dist/FluidMessages-Web-${TAG#v}-Linux-amd64.snap" dist/FluidMessages-Web-Linux-amd64.snap
-          gh release upload "$TAG" "dist/FluidMessages-Web-${TAG#v}-Linux-amd64.snap" dist/FluidMessages-Web-Linux-amd64.snap --clobber
+          arch=$(dpkg --print-architecture)
+          cp "dist/FluidMessages-Web-${TAG#v}-Linux-$arch.snap" "dist/FluidMessages-Web-Linux-$arch.snap"
+          gh release upload "$TAG" "dist/FluidMessages-Web-${TAG#v}-Linux-$arch.snap" "dist/FluidMessages-Web-Linux-$arch.snap" --clobber
       # From `snapcraft export-login --snaps=fluidmessages-web --acls=package_access,package_push,package_release -`.
       - if: runner.os == 'Linux' && env.UPLOAD == 'true'
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
           if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then echo "SNAPCRAFT_STORE_CREDENTIALS isn't set, so the Snap wasn't sent to the Snap Store."; exit 0; fi
-          snapcraft upload --release=stable "dist/FluidMessages-Web-${TAG#v}-Linux-amd64.snap"
+          snapcraft upload --release=stable "dist/FluidMessages-Web-${TAG#v}-Linux-$(dpkg --print-architecture).snap"
       # Test runs keep the apps as a downloadable artifact of the run instead.
       - if: env.UPLOAD != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ runner.os }}
+          name: desktop-${{ matrix.os }}
           path: dist/FluidMessages-Web-*

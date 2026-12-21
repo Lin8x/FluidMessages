@@ -22,6 +22,8 @@ grade: stable
 confinement: strict
 architectures:
   - build-on: amd64
+  # Linux phones and ARM computers; built on the ARM64 runner (.github/workflows/desktop.yml).
+  - build-on: arm64
 
 apps:
   fluidmessages-web:

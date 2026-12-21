@@ -5,7 +5,7 @@
 Windows makes FluidMessages-Web-<version>-Windows.exe, a per-user .msi installer (when WiX is installed), a portable
 -Windows-portable.zip, and, for the Microsoft Store, an .msix (unsigned: the Store signs it). macOS makes
 FluidMessages-Web-<version>-macOS.dmg on Apple silicon and -macOS-Intel.dmg on Intel. Linux makes the
--Linux-x86_64.AppImage (when appimagetool is available), a -Linux-x86_64.tar.gz, and a .deb and an .rpm when dpkg-deb and
+-Linux-<arch>.AppImage (when appimagetool is available), a -Linux-<arch>.tar.gz (x86_64 or aarch64), and a .deb and an .rpm when dpkg-deb and
 rpmbuild are installed. Needs
 PyInstaller and Pillow: pip install pyinstaller pillow. GitHub Actions runs this on each system for every release.
 """
@@ -20,6 +20,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Linux builds follow the machine they're built on: x86_64 computers, and ARM64 for Linux phones (PinePhone, Librem 5,
+# postmarketOS) and ARM computers. (uname name, Debian name)
+LINUX_ARCH = {"x86_64": ("x86_64", "amd64"), "aarch64": ("aarch64", "arm64"), "arm64": ("aarch64", "arm64")}.get(
+    platform.machine().lower(), ("x86_64", "amd64"))
 NAME = "FluidMessages Web"
 SERVER_MODULES = ["main", "auth", "accounts", "cloud_backup", "companion_tls", "link_fetch", "protocol_gateway", "irc_client", "matrix_e2ee", "xmpp_client",
                   "xmpp_omemo", "omemo_legacy", "omemo_trust", "updates", "desktop_window", "lan_announce", "nearby_pair",
@@ -65,22 +69,22 @@ def linux(work, version):
     shutil.copy2(work / "icon.png", app / "fluidmessages-web.png")
     (app / "fluidmessages-web.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=FluidMessages Web\nComment=Your texts, calls, and chats from the web\n"
-        "Exec=fluidmessages-web\nIcon=fluidmessages-web\nCategories=Network;Chat;\nTerminal=false\n")
+        "Exec=fluidmessages-web\nIcon=fluidmessages-web\nCategories=Network;Chat;\nTerminal=false\nX-Purism-FormFactor=Workstation;Mobile;\n")
     run = app / "AppRun"
     run.write_text('#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/fluidmessages-web" "$@"\n')
     run.chmod(0o755)
     tool = shutil.which("appimagetool") or os.environ.get("APPIMAGETOOL")
     out = ROOT / "dist"
     # The tarball: the program, its menu entry and icon, for any Linux, unpacked anywhere (no root needed).
-    tarball = out / f"FluidMessages-Web-{version}-Linux-x86_64.tar.gz"
+    tarball = out / f"FluidMessages-Web-{version}-Linux-{LINUX_ARCH[0]}.tar.gz"
     with tarfile.open(tarball, "w:gz", compresslevel=9) as archive:
         archive.add(binary, f"FluidMessages-Web-{version}/fluidmessages-web")
         archive.add(app / "fluidmessages-web.desktop", f"FluidMessages-Web-{version}/fluidmessages-web.desktop")
         archive.add(work / "icon.png", f"FluidMessages-Web-{version}/fluidmessages-web.png")
     print("Built", tarball)
     if tool:
-        target = out / f"FluidMessages-Web-{version}-Linux-x86_64.AppImage"
-        subprocess.run([tool, "--appimage-extract-and-run", str(app), str(target)], check=True, env={**os.environ, "ARCH": "x86_64"})
+        target = out / f"FluidMessages-Web-{version}-Linux-{LINUX_ARCH[0]}.AppImage"
+        subprocess.run([tool, "--appimage-extract-and-run", str(app), str(target)], check=True, env={**os.environ, "ARCH": LINUX_ARCH[0]})
         return target
     return tarball
 
@@ -116,12 +120,12 @@ def linux_deb(work, root, version):
     size = sum(f.stat().st_size for f in package.rglob("*") if f.is_file()) // 1024
     (package / "DEBIAN").mkdir()
     (package / "DEBIAN/control").write_text(
-        f"Package: fluidmessages-web\nVersion: {version}\nArchitecture: amd64\nMaintainer: Lin8x <lin8x.github@gmail.com>\n"
+        f"Package: fluidmessages-web\nVersion: {version}\nArchitecture: {LINUX_ARCH[1]}\nMaintainer: Lin8x <lin8x.github@gmail.com>\n"
         f"Installed-Size: {size}\nDepends: libc6 (>= 2.35)\nRecommends: openssl, xdg-utils\nSection: net\nPriority: optional\n"
         f"Homepage: https://github.com/Lin8x/FluidMessages\nDescription: {SUMMARY}\n"
         " FluidMessages Web runs on your computer and shows your Android phone's texts, calls, and chats in an app\n"
         " window. Your phone pairs with it over your own network; nothing goes through a cloud service.\n")
-    target = ROOT / "dist" / f"FluidMessages-Web-{version}-Linux-amd64.deb"
+    target = ROOT / "dist" / f"FluidMessages-Web-{version}-Linux-{LINUX_ARCH[1]}.deb"
     subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(package), str(target)], check=True)
     return target
 
@@ -143,7 +147,7 @@ Release: 1
 Summary: {SUMMARY}
 License: Apache-2.0
 URL: https://github.com/Lin8x/FluidMessages
-ExclusiveArch: x86_64
+ExclusiveArch: {LINUX_ARCH[0]}
 AutoReqProv: no
 Requires: glibc >= 2.35
 Recommends: openssl
@@ -158,10 +162,10 @@ cp -a {root}/. %{{buildroot}}/
 
 %files
 """ + "\n".join(listed) + "\n")
-    subprocess.run(["rpmbuild", "-bb", "--target", "x86_64", "--define", f"_topdir {top}",
+    subprocess.run(["rpmbuild", "-bb", "--target", LINUX_ARCH[0], "--define", f"_topdir {top}",
                     str(top / "SPECS/fluidmessages-web.spec")], check=True)
-    built = next((top / "RPMS/x86_64").glob("fluidmessages-web-*.rpm"))
-    target = ROOT / "dist" / f"FluidMessages-Web-{version}-Linux-x86_64.rpm"
+    built = next((top / "RPMS" / LINUX_ARCH[0]).glob("fluidmessages-web-*.rpm"))
+    target = ROOT / "dist" / f"FluidMessages-Web-{version}-Linux-{LINUX_ARCH[0]}.rpm"
     shutil.copy2(built, target)
     return target
 

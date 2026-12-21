@@ -7,7 +7,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/Lin8x/FluidMessages/main/install.sh | bash -s -- --uninstall
 #
-# Linux (x86_64): puts the AppImage in ~/.local/share/fluidmessages-web, a `fluidmessages-web` command in
+# Linux (x86_64, or ARM64 for Linux phones and ARM computers): puts the AppImage in ~/.local/share/fluidmessages-web, a `fluidmessages-web` command in
 #   ~/.local/bin, and FluidMessages Web in your app menu. No sudo needed.
 # macOS (Apple silicon): installs FluidMessages Web.app into /Applications (or ~/Applications).
 # Windows: use install.ps1 instead.
@@ -61,10 +61,15 @@ linux() {
     say "Removed $APP. Your messages and settings are still in $dir/$APP; delete that folder to remove them too."
     return
   fi
-  [[ "$(uname -m)" == x86_64 ]] || fail "The Linux app is only built for x86_64 so far. You can run it from source: $REPO/blob/main/docs/building.md"
-  fetch FluidMessages-Web-Linux-x86_64.AppImage
+  local arch
+  case "$(uname -m)" in
+    x86_64) arch=x86_64 ;;
+    aarch64|arm64) arch=aarch64 ;;
+    *) fail "The Linux app is built for x86_64 and ARM64 (aarch64). You can run it from source: $REPO/blob/main/docs/building.md" ;;
+  esac
+  fetch "FluidMessages-Web-Linux-$arch.AppImage"
   mkdir -p "$home" "$bin" "$(dirname "$desktop")" "$(dirname "$icon")"
-  install -m 755 "$TMP/FluidMessages-Web-Linux-x86_64.AppImage" "$home/FluidMessages-Web.AppImage"
+  install -m 755 "$TMP/FluidMessages-Web-Linux-$arch.AppImage" "$home/FluidMessages-Web.AppImage"
   curl -fsSL -o "$icon" "https://raw.githubusercontent.com/Lin8x/FluidMessages/main/server/icons/icon-512.png" || true
   # AppImages need FUSE 2. Without it, the app unpacks itself each time it starts instead, which also works.
   local run="$home/FluidMessages-Web.AppImage"

@@ -1,26 +1,69 @@
 #!/usr/bin/env bash
 # Points the AUR package fluidmessages-web-bin at a released .deb. scripts/release runs it.
 #
-#   ./scripts/update-aur 0.49.0 <sha256 of FluidMessages-Web-0.49.0-Linux-amd64.deb>
+#   ./scripts/update-aur 0.49.0 <sha256 of FluidMessages-Web-0.49.0-Linux-amd64.deb> [<sha256 of the -Linux-arm64.deb>]
 #
 # Updates deploy/aur/PKGBUILD and .SRCINFO (the next release commits them). It pushes them to the AUR only when an
 # AUR SSH key is set up: the file in $AUR_SSH_KEY, or ~/.ssh/aur. Without one it says so and stops, without failing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${1:?usage: update-aur VERSION SHA256}"
-SUM="${2:?usage: update-aur VERSION SHA256}"
+VERSION="${1:?usage: update-aur VERSION SHA256 [ARM64_SHA256]}"
+SUM="${2:?usage: update-aur VERSION SHA256 [ARM64_SHA256]}"
+ARM_SUM="${3:-}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$SUM" =~ ^[0-9a-f]{64}$ ]] || { echo "update-aur: bad version or SHA-256" >&2; exit 2; }
+[[ -z "$ARM_SUM" || "$ARM_SUM" =~ ^[0-9a-f]{64}$ ]] || { echo "update-aur: bad ARM64 SHA-256" >&2; exit 2; }
 DIR=deploy/aur
-OLD=$(sed -n 's/^pkgver=//p' "$DIR/PKGBUILD")
-OLD_SUMS=($(grep -o "[0-9a-f]\{64\}" "$DIR/PKGBUILD"))
 LICENSE_SUM=$(git show "v$VERSION:LICENSE" | sha256sum | awk '{print $1}')
-
-if [[ "$OLD" != "$VERSION" ]]; then
-  for file in "$DIR/PKGBUILD" "$DIR/.SRCINFO"; do
-    sed -i -e "s/^pkgrel=.*/pkgrel=1/" -e "s/^\tpkgrel = .*/\tpkgrel = 1/" \
-      -e "s/${OLD//./\\.}/$VERSION/g" -e "s/${OLD_SUMS[0]}/$SUM/" -e "s/${OLD_SUMS[1]}/$LICENSE_SUM/" "$file"
-  done
-fi
+# Both files are written fresh: x86_64 always, and aarch64 (Linux phones, ARM computers) when that .deb was built.
+python3 - "$VERSION" "$SUM" "$ARM_SUM" "$LICENSE_SUM" "$DIR" <<'PY'
+import pathlib, sys
+version, x86, arm, license_sum, folder = sys.argv[1:6]
+base = "https://github.com/Lin8x/FluidMessages/releases/download/v%s/" % version
+deb = lambda debian: "FluidMessages-Web-%s-Linux-%s.deb" % (version, debian)
+arches = [("x86_64", "amd64", x86)] + ([("aarch64", "arm64", arm)] if arm else [])
+pkg = """# Maintainer: Lin8x <lin8x.github@gmail.com>
+# FluidMessages Web, the computer app, repackaged from the .deb attached to each GitHub release.
+# scripts/update-aur writes this file and .SRCINFO for every release and pushes them to the AUR.
+pkgname=fluidmessages-web-bin
+pkgver=%s
+pkgrel=1
+pkgdesc="Your phone's texts, calls, and chats on your computer (FluidMessages Web)"
+arch=(%s)
+url="https://github.com/Lin8x/FluidMessages"
+license=('Apache-2.0')
+depends=('glibc' 'openssl' 'hicolor-icon-theme')
+optdepends=('xdg-utils: opens FluidMessages in your browser')
+provides=('fluidmessages-web')
+conflicts=('fluidmessages-web')
+# The program unpacks itself when it starts: stripping it would break it.
+options=('!strip' '!debug')
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/Lin8x/FluidMessages/v${pkgver}/LICENSE")
+noextract=("LICENSE-${pkgver}")
+sha256sums=('%s')
+""" % (version, " ".join("'%s'" % a for a, _, _ in arches), license_sum)
+for arch, debian, digest in arches:
+    pkg += 'source_%s=("%s::%s%s")\nsha256sums_%s=(\'%s\')\n' % (arch, deb(debian), base, deb(debian), arch, digest)
+pkg += """
+package() {
+  bsdtar -xf data.tar.xz -C "$pkgdir"
+  install -Dm644 "LICENSE-${pkgver}" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+"""
+info = ["pkgbase = fluidmessages-web-bin",
+        "\tpkgdesc = Your phone's texts, calls, and chats on your computer (FluidMessages Web)",
+        "\tpkgver = %s" % version, "\tpkgrel = 1", "\turl = https://github.com/Lin8x/FluidMessages"]
+info += ["\tarch = %s" % a for a, _, _ in arches]
+info += ["\tlicense = Apache-2.0", "\tdepends = glibc", "\tdepends = openssl", "\tdepends = hicolor-icon-theme",
+         "\toptdepends = xdg-utils: opens FluidMessages in your browser", "\tprovides = fluidmessages-web",
+         "\tconflicts = fluidmessages-web", "\tnoextract = LICENSE-%s" % version, "\toptions = !strip", "\toptions = !debug",
+         "\tsource = LICENSE-%s::https://raw.githubusercontent.com/Lin8x/FluidMessages/v%s/LICENSE" % (version, version),
+         "\tsha256sums = %s" % license_sum]
+for arch, debian, digest in arches:
+    info += ["\tsource_%s = %s::%s%s" % (arch, deb(debian), base, deb(debian)), "\tsha256sums_%s = %s" % (arch, digest)]
+info += ["", "pkgname = fluidmessages-web-bin", ""]
+pathlib.Path(folder, "PKGBUILD").write_text(pkg)
+pathlib.Path(folder, ".SRCINFO").write_text("\n".join(info))
+PY
 grep -q "$SUM" "$DIR/.SRCINFO" && grep -q "pkgver = $VERSION" "$DIR/.SRCINFO" || { echo "update-aur: .SRCINFO didn't update" >&2; exit 1; }
 
 KEY="${AUR_SSH_KEY:-$HOME/.ssh/aur}"

@@ -1,12 +1,18 @@
-# FluidMessages Web for Nix and NixOS, from the release AppImage. scripts/update-packages updates the version and hash.
+# FluidMessages Web for Nix and NixOS, from the release AppImage. scripts/update-packages updates the version and hashes.
 #   nix run github:Lin8x/FluidMessages
-{ lib, appimageTools, fetchurl }:
+{ lib, stdenv, appimageTools, fetchurl }:
 let
   pname = "fluidmessages-web";
   version = "0.75.0";
+  # x86_64 computers, and aarch64 for Linux phones (PinePhone, Librem 5) and ARM computers.
+  hashes = {
+    x86_64-linux = "sha256-EMJk5D+TBBt8KLARJ4mTCjq6S9tLDebKVlN0SSbsZ0M=";
+    aarch64-linux = "";
+  };
+  arch = { x86_64-linux = "x86_64"; aarch64-linux = "aarch64"; }.${stdenv.hostPlatform.system};
   src = fetchurl {
-    url = "https://github.com/Lin8x/FluidMessages/releases/download/v${version}/FluidMessages-Web-${version}-Linux-x86_64.AppImage";
-    hash = "sha256-EMJk5D+TBBt8KLARJ4mTCjq6S9tLDebKVlN0SSbsZ0M=";
+    url = "https://github.com/Lin8x/FluidMessages/releases/download/v${version}/FluidMessages-Web-${version}-Linux-${arch}.AppImage";
+    hash = hashes.${stdenv.hostPlatform.system};
   };
   contents = appimageTools.extractType2 { inherit pname version src; };
 in
@@ -21,6 +27,6 @@ appimageTools.wrapType2 {
     homepage = "https://github.com/Lin8x/FluidMessages";
     license = lib.licenses.asl20;
     mainProgram = "fluidmessages-web";
-    platforms = [ "x86_64-linux" ];
+    platforms = lib.attrNames (lib.filterAttrs (_: hash: hash != "") hashes);
   };
 }

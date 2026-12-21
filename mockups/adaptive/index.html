@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidMessages in every window shape</title>
+<meta name="claude:search" content="A clickable mockup of a messaging app whose layout follows the window: drag the window's corner or pick a shape (phone, tablet, desktop, ultrawide, landscape, split screen) and the app switches between bottom navigation, a side rail, a sidebar, and two or three panes, keeping the open chat and typed text. Like responsive design or window size classes.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>FluidMessages in every window shape</h1>
+    <p>The layout follows the window, not the device. Drag the window's bottom-right corner, or pick a shape. The open chat, the selection, and what you've typed stay put.</p>
+  </div>
+</header>
+<div class="controls">
+  <div class="presets" role="group" aria-label="Window shape" id="presets"></div>
+  <div class="switch" role="group" aria-label="Platform">
+    <button type="button" data-platform="android" aria-pressed="true">Android</button>
+    <button type="button" data-platform="web" aria-pressed="false">Web and desktop</button>
+  </div>
+</div>
+<p class="readout" id="readout" aria-live="polite"></p>
+<main class="desk">
+  <div class="window" id="window" style="width:390px;height:760px">
+    <div class="app" id="app"></div>
+  </div>
+</main>
+<section class="notes">
+  <h2>The sizes, named once</h2>
+  <div class="sizes" id="sizes"></div>
+  <ul>
+    <li><b>Same features everywhere.</b> Every layout can do everything; only the arrangement changes.</li>
+    <li><b>Height counts.</b> Short windows shrink the header and move navigation to the side; very short ones hide the extras first, and everything still scrolls.</li>
+    <li><b>Linux phones</b> get the phone layout automatically, because their window is narrow and tall.</li>
+  </ul>
+</section>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "title": "FluidMessages in every window shape",
+  "artifact": "https://claude.ai/artifact/BvLZp4sPPSPHFPAimtckGd",
+  "approved": null,
+  "version": "0.75.0",
+  "commit": "5e867e6",
+  "mirrors": [
+    "server/style.css",
+    "server/index.html",
+    "server/app.js",
+    "app/src/main/java/org/fluidmessages/MainActivity.java",
+    "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt"
+  ]
+}

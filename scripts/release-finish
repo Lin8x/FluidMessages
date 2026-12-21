@@ -78,7 +78,8 @@ if [[ -n "$DMG_SUM" ]]; then ./scripts/update-homebrew-tap "$VERSION" "$DMG_SUM"
 else echo "release: GitHub didn't report the Mac app's SHA-256, so the Homebrew tap wasn't updated." >&2; fi
 # Point the AUR package at the new .deb (pushed only when an AUR SSH key is set up), and keep deploy/aur in step.
 DEB_SUM=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"FluidMessages-Web-$VERSION-Linux-amd64.deb\") | .digest // \"\"" | sed 's/^sha256://')
-if [[ -n "$DEB_SUM" ]] && ./scripts/update-aur "$VERSION" "$DEB_SUM"; then :
+ARM_DEB_SUM=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"FluidMessages-Web-$VERSION-Linux-arm64.deb\") | .digest // \"\"" | sed 's/^sha256://')
+if [[ -n "$DEB_SUM" ]] && ./scripts/update-aur "$VERSION" "$DEB_SUM" "$ARM_DEB_SUM"; then :
 else echo "release: the AUR package wasn't updated. Run ./scripts/update-aur $VERSION <sha256 of the .deb>" >&2; fi
 # Scoop (pushed to the bucket), Nix and winget, from SHA256SUMS.txt.
 ./scripts/update-packages "$VERSION" || echo "release: couldn't update the package manifests. Run ./scripts/update-packages $VERSION" >&2

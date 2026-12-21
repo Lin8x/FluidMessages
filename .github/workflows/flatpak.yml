@@ -1,7 +1,7 @@
 name: Flatpak
 # Builds the Flathub manifest (deploy/flathub) in Flathub's own build image, checks that the app starts, and runs
 # Flathub's linter. For every published release it builds that release's tag and attaches a single-file bundle,
-# FluidMessages-Web-<version>-Linux-x86_64.flatpak (and FluidMessages-Web-Linux-x86_64.flatpak, so
+# FluidMessages-Web-<version>-Linux-<x86_64|aarch64>.flatpak (and FluidMessages-Web-Linux-<arch>.flatpak, so
 # releases/latest/download links work), and adds it to SHA256SUMS.txt. It never publishes to Flathub itself.
 #   flatpak install --user ./FluidMessages-Web-Linux-x86_64.flatpak
 on:
@@ -21,7 +21,18 @@ permissions:
   contents: write
 jobs:
   flatpak:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # One at a time, so the two don't overwrite each other's lines in SHA256SUMS.txt.
+      max-parallel: 1
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          # Linux phones (PinePhone, Librem 5, postmarketOS) and ARM computers.
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
       options: --privileged
@@ -53,8 +64,8 @@ jobs:
           python3 -c "import json,sys; e=set(json.load(open('lint.json')).get('errors',[]))-{'appstream-external-screenshot-url','appstream-remote-icon-not-mirrored','appstream-screenshots-not-mirrored-in-ostree'}; sys.exit('Lint errors: %s' % sorted(e) if e else 0)"
       # The bundle names Flathub as where its runtime comes from, so flatpak offers to add Flathub when it's missing.
       - run: |
-          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo FluidMessages-Web-Linux-x86_64.flatpak io.github.Lin8x.FluidMessages
-          flatpak install --user -y --noninteractive ./FluidMessages-Web-Linux-x86_64.flatpak
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo FluidMessages-Web-Linux-${{ matrix.arch }}.flatpak io.github.Lin8x.FluidMessages
+          flatpak install --user -y --noninteractive ./FluidMessages-Web-Linux-${{ matrix.arch }}.flatpak
           flatpak info --user io.github.Lin8x.FluidMessages
       # Run from the installed bundle, the way people will.
       - name: The app starts and serves the web app
@@ -62,11 +73,11 @@ jobs:
       - if: env.UPLOAD == 'true'
         run: |
           version="${TAG#v}"
-          cp FluidMessages-Web-Linux-x86_64.flatpak "FluidMessages-Web-$version-Linux-x86_64.flatpak"
-          gh release upload "$TAG" "FluidMessages-Web-$version-Linux-x86_64.flatpak" FluidMessages-Web-Linux-x86_64.flatpak --clobber -R "$GITHUB_REPOSITORY"
+          cp FluidMessages-Web-Linux-${{ matrix.arch }}.flatpak "FluidMessages-Web-$version-Linux-${{ matrix.arch }}.flatpak"
+          gh release upload "$TAG" "FluidMessages-Web-$version-Linux-${{ matrix.arch }}.flatpak" FluidMessages-Web-Linux-${{ matrix.arch }}.flatpak --clobber -R "$GITHUB_REPOSITORY"
           # Add both to SHA256SUMS.txt (scripts/release also adds any it finds attached, so either order works).
           gh release download "$TAG" -p SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --clobber
-          for file in "FluidMessages-Web-$version-Linux-x86_64.flatpak" FluidMessages-Web-Linux-x86_64.flatpak; do
+          for file in "FluidMessages-Web-$version-Linux-${{ matrix.arch }}.flatpak" FluidMessages-Web-Linux-${{ matrix.arch }}.flatpak; do
             grep -v "  $file\$" SHA256SUMS.txt > sums.tmp || true; mv sums.tmp SHA256SUMS.txt
             sha256sum "$file" >> SHA256SUMS.txt
           done
@@ -76,5 +87,5 @@ jobs:
       - if: env.UPLOAD != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: flatpak
-          path: FluidMessages-Web-Linux-x86_64.flatpak
+          name: flatpak-${{ matrix.arch }}
+          path: FluidMessages-Web-Linux-${{ matrix.arch }}.flatpak

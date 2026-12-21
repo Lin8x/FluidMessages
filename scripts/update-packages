@@ -21,10 +21,11 @@ sum() { awk -v name="$1" '$2 == name || $2 == "*" name { print $1 }' "$TMP/SHA25
 PORTABLE=$(sum "FluidMessages-Web-$VERSION-Windows-portable.zip")
 MSI=$(sum "FluidMessages-Web-$VERSION-Windows.msi")
 APPIMAGE=$(sum "FluidMessages-Web-$VERSION-Linux-x86_64.AppImage")
+ARM_APPIMAGE=$(sum "FluidMessages-Web-$VERSION-Linux-aarch64.AppImage")
 
-python3 - "$VERSION" "$PORTABLE" "$MSI" "$APPIMAGE" <<'PY'
+python3 - "$VERSION" "$PORTABLE" "$MSI" "$APPIMAGE" "$ARM_APPIMAGE" <<'PY'
 import base64, json, pathlib, re, sys
-version, portable, msi, appimage = sys.argv[1:5]
+version, portable, msi, appimage, arm_appimage = sys.argv[1:6]
 base = "https://github.com/Lin8x/FluidMessages/releases/download/v%s/" % version
 if portable:
     path = pathlib.Path("deploy/scoop/fluidmessages-web.json")
@@ -37,7 +38,10 @@ if appimage:
     path = pathlib.Path("deploy/nix/package.nix")
     text = path.read_text()
     text = re.sub(r'version = "[^"]*";', 'version = "%s";' % version, text, count=1)
-    text = re.sub(r'hash = "sha256-[^"]*";', 'hash = "sha256-%s";' % base64.b64encode(bytes.fromhex(appimage)).decode(), text, count=1)
+    sri = lambda digest: "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode() if digest else ""
+    text = re.sub(r'x86_64-linux = "[^"]*";', 'x86_64-linux = "%s";' % sri(appimage), text, count=1)
+    # No ARM64 AppImage in this release: the package stays x86_64 only (platforms leaves out an empty hash).
+    text = re.sub(r'aarch64-linux = "[^"]*";', 'aarch64-linux = "%s";' % sri(arm_appimage), text, count=1)
     path.write_text(text)
     print("Nix package: %s" % version)
 if msi:

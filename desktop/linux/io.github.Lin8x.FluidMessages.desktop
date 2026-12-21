@@ -9,3 +9,5 @@ Categories=Network;Chat;InstantMessaging;
 Keywords=SMS;text;messages;chat;Matrix;XMPP;IRC;RCS;
 StartupNotify=true
 Terminal=false
+# Phosh and other Linux phone desktops list only apps that say they fit a phone.
+X-Purism-FormFactor=Workstation;Mobile;
