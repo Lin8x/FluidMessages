@@ -131,7 +131,7 @@ dialog.sheet.editor-sheet > * { margin-inline: 0 !important; }
 .editor-size { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .editor-size label:not(.check) { display: grid; gap: .25rem; width: 7rem; color: var(--ink); font-size: .85rem; }
 .editor-panel textarea { min-height: 44px; }
-@media (max-width: 700px) { .editor-slider { grid-template-columns: 6.5rem 1fr; } .editor-panel { max-height: 42vh; } }
+ :where([data-shape="narrow"]) .editor-slider { grid-template-columns: 6.5rem 1fr; } :where([data-shape="narrow"]) .editor-panel { max-height: 42vh; } 
 @media (forced-colors: active) { .editor-chip.on, .editor-filter.on, .editor-swatch.on { outline: 3px solid Highlight; } }
 @media (prefers-reduced-motion: reduce) { .voice-dot { animation: none; } }
 
@@ -201,10 +201,8 @@ button.member-row:hover { background: color-mix(in srgb, var(--action, var(--acc
 .media-tile { min-width: 0; overflow: hidden; border-radius: 12px; }
 .media-tile img, .media-tile .picture { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
 .button-row.wrap { flex-wrap: wrap; }
-@media (max-width: 700px) {
-  .details-head { padding-top: calc(.6rem + env(safe-area-inset-top)); padding-inline: .6rem; }
-  .details-body { padding-inline: .75rem; }
-}
+  :where([data-shape="narrow"]) .details-head { padding-top: calc(.6rem + env(safe-area-inset-top)); padding-inline: .6rem; }
+  :where([data-shape="narrow"]) .details-body { padding-inline: .75rem; }
 /* Automated senders' inbox tag uses the automated color, like the phone. */
 .tag.automated { color: var(--automated); }
 
@@ -301,11 +299,9 @@ button.member-row:hover { background: color-mix(in srgb, var(--action, var(--acc
 .danger-text { color: #c4141f; font-weight: 650; }
 :root[data-mode="dark"] .danger-text { color: #ff6b66; }
 /* On phones a contact page opened from Calls takes the screen, and Back returns to the list. */
-@media (max-width: 670px) {
-  body[data-section="calls"] .workspace[data-details="true"] .calls-pane { display: none; }
-  body[data-section="calls"] .workspace[data-details="true"] .thread-pane { display: flex; }
-  .phone-title h2 { font-size: 1.75rem; }
-}
+  :where([data-shape="narrow"]) body[data-section="calls"] .workspace[data-details="true"] .calls-pane { display: none; }
+  :where([data-shape="narrow"]) body[data-section="calls"] .workspace[data-details="true"] .thread-pane { display: flex; }
+  :where([data-shape="narrow"]) .phone-title h2 { font-size: 1.75rem; }
 /* Counts on the Calls and Chats tabs: white on red, on the rail and the bottom tabs. */
 .rail button[data-section] { position: relative; }
 .tab-badge { position: absolute; top: 2px; left: calc(50% + 3px); min-width: 19px; height: 19px; padding: 0 5px; box-sizing: border-box;
@@ -447,10 +443,8 @@ button.member-row:hover { background: color-mix(in srgb, var(--action, var(--acc
 .service-row .account-words > span, .directory-row .account-words > span, .directory-other .account-words > span,
 .browse-row .account-words > .browse-detail { white-space: normal; }
 /* On phones a full page opened from the chat list (Add server, Join, Browse) takes the screen; Back returns to the list. */
-@media (max-width: 700px) {
-  .workspace[data-details="true"] .thread-pane { display: flex; }
-  .workspace[data-details="true"] .sidebar { display: none; }
-}
+  :where([data-shape="narrow"]) .workspace[data-details="true"] .thread-pane { display: flex; }
+  :where([data-shape="narrow"]) .workspace[data-details="true"] .sidebar { display: none; }
 
 
 /* Starting something new: New chat, the keypad's Address mode, and New contact or Edit (people.js, companion.js). */

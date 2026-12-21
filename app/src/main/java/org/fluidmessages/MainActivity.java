@@ -32,6 +32,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private LinearLayout root;
+    /** The whole screen: root, or root and the chat list beside it (two panes). Hidden while the app is locked. */
+    private LinearLayout screenFrame;
+    /** The chat list beside an open chat, kept so it stays where you scrolled. */
+    private LinearLayout sideList;
+    /** Which chat page the side list belongs with: "chat" (the inbox) or "sampleChat" (the sample inbox). */
+    private String sidePageFor = "";
+    /** The window's shape the screen was drawn for (WindowShape). */
+    private String drawnShape = "";
     private InboxScreen inboxScreen;
     private ConversationScreen conversationScreen;
     private ContactDirectory contacts;
@@ -57,7 +65,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             invalidateRows();
             // Decoy mode turned on from the quick settings tile: leave the private folder at once.
             if ("inbox".equals(page) && Privacy.decoyMode(prefs) && folder.equals(HIDDEN_FOLDER)) { folder = "Inbox"; inbox(); return; }
-            if ("inbox".equals(page)) refreshVisibleInbox();
+            if (inboxShowing()) refreshVisibleInbox();
             if ("chat".equals(page)) fillChat();
         }
     };
@@ -164,7 +172,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private final ContentObserver observer = new ContentObserver(handler) {
         @Override public void onChange(boolean selfChange) {
             invalidateRows();
-            if (page.equals("inbox")) fillInbox();
+            if (inboxShowing()) fillInbox();
             if (page.equals("chat")) fillChat();
             if (page.equals("phone")) refreshTabBadges();
         }
@@ -195,7 +203,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void refreshVisibleInbox() {
-        if (page.equals("inbox")) fillInbox();
+        if (inboxShowing()) fillInbox();
         if (page.equals("phone")) refreshTabBadges();
     }
 
@@ -596,6 +604,49 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
     private int accent() { return MessageStyle.controls(prefs); }
     private int canvas() { return MessageStyle.canvas(prefs); }
+
+    /** The window's shape now (WindowShape: the same sizes as FluidMessages Web), from the space this window has. */
+    private String windowShape() {
+        var config = getResources().getConfiguration();
+        return WindowShape.of(config.screenWidthDp, config.screenHeightDp);
+    }
+
+    private boolean twoPanes() {
+        var config = getResources().getConfiguration();
+        return WindowShape.twoPanes(config.screenWidthDp, config.screenHeightDp);
+    }
+
+    /** The chat list is on screen: the inbox page, or the list beside an open chat. */
+    private boolean inboxShowing() {
+        return "inbox".equals(page) || ("chat".equals(page) && "chat".equals(sidePageFor) && sideList != null && inboxScreen != null);
+    }
+
+    /**
+     * The window changed size (a foldable unfolded, the phone turned, a split screen dragged): the screen is redrawn
+     * only when its shape changes, keeping the open chat and what's typed in it.
+     */
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (screenFrame == null || windowShape().equals(drawnShape)) return;
+        if ("chat".equals(page) && address != null && activeProtocol != null && conversationScreen != null) {
+            String draft = conversationScreen.getDraft();
+            sideList = null;
+            chat(address, activeProtocol);
+            if (conversationScreen != null) conversationScreen.setDraft(draft);
+        } else if ("sampleChat".equals(page) && sampleOpen != null && conversationScreen != null) {
+            String draft = conversationScreen.getDraft();
+            sideList = null;
+            sampleChat(sampleOpen, sampleOpenFormat);
+            if (conversationScreen != null) conversationScreen.setDraft(draft);
+        } else if ("inbox".equals(page)) {
+            inbox();
+        } else if ("sample".equals(page)) {
+            sampleInbox();
+        } else {
+            drawnShape = windowShape();
+            screenFrame.requestApplyInsets();
+        }
+    }
     private MessageStyle.UiColors uiColors() { return MessageStyle.uiColors(prefs); }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
@@ -648,7 +699,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if ("phone".equals(page) && !"phone".equals(screen)) markPhoneSeen();
         relockFor(screen, null);
         page = screen;
-        inboxScreen = null;
+        // Two panes (WindowShape): an open chat keeps the same chat list beside it, scrolled where it was.
+        boolean listPage = "inbox".equals(screen) || "sample".equals(screen), chatPage = "chat".equals(screen) || "sampleChat".equals(screen);
+        boolean panes = twoPanes() && (listPage || chatPage);
+        // The list beside a chat is the real inbox for a real chat and the sample inbox for a sample one.
+        if (panes && chatPage && sideList != null && !screen.equals(sidePageFor)) sideList = null;
+        InboxScreen keptInbox = panes && chatPage && sideList != null ? inboxScreen : null;
+        if (!panes) sideList = null;
+        inboxScreen = keptInbox;
         conversationScreen = null;
         recipientPicker = null;
         boolean fullWidth = switch (screen) {
@@ -659,18 +717,65 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         int top = dp(fullWidth ? 0 : 10);
         int bottom = dp(fullWidth ? 0 : 12);
         root = column();
+        LinearLayout frame = root;
+        boolean buildList = false;
+        // Opening another chat beside the list swaps only the chat side, so the list stays live and where you scrolled.
+        boolean reuse = panes && keptInbox != null && screenFrame != null && sideList.getParent() == screenFrame
+            && screenFrame.getChildCount() == 3;
+        if (reuse) {
+            frame = screenFrame;
+            LinearLayout pane = column();
+            frame.removeViewAt(2);
+            frame.addView(pane, 2, new LinearLayout.LayoutParams(0, -1, 1f));
+            root = pane;
+        } else if (panes) {
+            frame = new LinearLayout(this);
+            frame.setOrientation(LinearLayout.HORIZONTAL);
+            if (keptInbox == null || listPage) { sideList = column(); buildList = chatPage; inboxScreen = null; }
+            sidePageFor = listPage ? ("inbox".equals(screen) ? "chat" : "sampleChat") : screen;
+            if (sideList.getParent() instanceof ViewGroup parent) parent.removeView(sideList);
+            frame.addView(sideList, new LinearLayout.LayoutParams(dp(WindowShape.listWidth(windowShape())), -1));
+            View divider = new View(this);
+            divider.setBackgroundColor(uiColors().divider());
+            frame.addView(divider, new LinearLayout.LayoutParams(Math.max(1, dp(1) / 2), -1));
+            LinearLayout pane = column();
+            if (listPage) {
+                // No chat open yet: the space beside the list says what goes there.
+                TextView hint = text("Choose a conversation", 16, uiColors().muted());
+                hint.setGravity(Gravity.CENTER);
+                pane.setGravity(Gravity.CENTER);
+                pane.addView(hint);
+                root = sideList;
+            } else {
+                root = pane;
+            }
+            frame.addView(pane, new LinearLayout.LayoutParams(0, -1, 1f));
+        }
         root.setPadding(side, top, side, bottom);
         root.setBackgroundColor(canvas());
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
+        frame.setBackgroundColor(canvas());
+        // Settings and other single-column pages stay a readable width on wide windows, centered.
+        frame.setOnApplyWindowInsetsListener((view, insets) -> {
             var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
-            view.setPadding(side + safe.left, top + safe.top, side + safe.right, bottom + safe.bottom);
+            int extra = fullWidth ? 0 : Math.max(0, (view.getWidth() - safe.left - safe.right - dp(WindowShape.READABLE)) / 2);
+            view.setPadding(side + safe.left + extra, top + safe.top, side + safe.right + extra, bottom + safe.bottom);
             return insets;
         });
+        frame.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) view.requestApplyInsets(); });
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         getWindow().setNavigationBarContrastEnforced(false);
-        setContentView(root);
+        if (!reuse) setContentView(frame);
+        screenFrame = frame;
+        drawnShape = windowShape();
+        if (buildList) {
+            // A chat opened with no list yet (from a notification, say): the list is built beside it.
+            LinearLayout chatPane = root;
+            root = sideList;
+            if ("sampleChat".equals(screen)) buildSampleInbox(); else buildInbox();
+            root = chatPane;
+        }
         recolorWindow(canvas());
-        if (prefs.getBoolean("lock", false) && !unlocked) root.setVisibility(View.INVISIBLE);
+        if (prefs.getBoolean("lock", false) && !unlocked) screenFrame.setVisibility(View.INVISIBLE);
     }
 
     private void recolorWindow(int background) {
@@ -915,6 +1020,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     private void sampleInbox() {
         render("sample");
+        buildSampleInbox();
+    }
+
+    /** The sample chat list, built into root: the whole screen, or beside an open sample chat (two panes). */
+    private void buildSampleInbox() {
         inboxScreen = new InboxScreen(root, prefs, true, false, sampleFolder, sampleSearch,
             query -> { sampleSearch = query; fillSampleInbox(); }, this::settings,
             selected -> { sampleFolder = selected; sampleInbox(); }, this::inbox, this::requestSmsRole, this::openSampleThread, ignored -> {},
@@ -1117,7 +1227,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         sampleChat(contact, MessageProtocol.preferred(prefs, "demo:" + contact[0], routes));
     }
 
+    /** The sample chat on screen, so a change of window shape can draw it again. */
+    private String[] sampleOpen;
+    private MessageProtocol sampleOpenFormat;
+
     private void sampleChat(String[] contact, MessageProtocol format) {
+        sampleOpen = contact;
+        sampleOpenFormat = format;
         render("sampleChat");
         List<ChatLine> replies = sampleReplies.computeIfAbsent(contact[0], ignored -> new ArrayList<>());
         String key = "demo:" + contact[0];
@@ -1513,6 +1629,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if (!folder.equals(HIDDEN_FOLDER) && !InboxFilters.menu(InboxFilters.read(prefs), Set.of("SMS", "MATRIX", "XMPP", "EMAIL", "IRC", "TELEGRAM")).contains(folder)) folder = "Inbox";
         render("inbox");
         prefs.edit().putString("lastTab", "messages").apply();
+        buildInbox();
+    }
+
+    /** The chat list, built into root: the whole screen, or the list beside an open chat when there's room (two panes). */
+    private void buildInbox() {
         // An internet account alone is enough to start chats, with texting off.
         boolean connected = texts() || GatewayClient.hasRoutes(prefs) || !reachableProtocols(true).isEmpty();
         inboxScreen = new InboxScreen(root, prefs, false, connected, folder, filter,
@@ -2296,7 +2417,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             finally {
                 runOnUiThread(() -> {
                     inboxLoading = false;
-                    if (inboxAgain && page.equals("inbox")) fillInbox();
+                    if (inboxAgain && inboxShowing()) fillInbox();
                 });
             }
         });
@@ -3458,7 +3579,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         invalidateRows();
         if (!companion.isEmpty()) GatewayClient.markRead(prefs, companion);
-        runOnUiThread(() -> { if (page.equals("inbox")) fillInbox(); });
+        runOnUiThread(() -> { if (inboxShowing()) fillInbox(); });
     }
 
     private static String messageDay(DateFormat format, long date) {
@@ -6029,7 +6150,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     private void authenticate() {
         if (lockPrompt != null) return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        root.setVisibility(View.INVISIBLE);
+        screenFrame.setVisibility(View.INVISIBLE);
         lockPrompt = new CancellationSignal();
         CancellationSignal prompt = lockPrompt;
         var biometric = new android.hardware.biometrics.BiometricPrompt.Builder(this)
@@ -6045,7 +6166,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 if (page.equals("settings")) settings();
                 if (page.equals("privacy")) privacySettings();
                 if (page.equals("security")) securitySettings();
-                root.setVisibility(View.VISIBLE);
+                screenFrame.setVisibility(View.VISIBLE);
                 checkUpdates(false);
                 promptUpdate();
                 if (pendingInstaller != null && canPromptUpdate()) installUpdate();
@@ -6794,7 +6915,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             runOnUiThread(() -> {
                 invalidateRows();
                 if (CloudBackup.paired(this)) sync(true);
-                if (page.equals("inbox")) fillInbox();
+                if (inboxShowing()) fillInbox();
             });
         }, "fluid-resync").start();
     }
@@ -6811,7 +6932,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 if (updated) runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     if (page.equals("inbox") && !before && GatewayClient.hasRoutes(prefs)) inbox();
-                    else if (page.equals("inbox")) fillInbox();
+                    else if (inboxShowing()) fillInbox();
                     else if (page.equals("chat")) fillChat();
                 });
                 SyncJob.sync(getApplicationContext());
