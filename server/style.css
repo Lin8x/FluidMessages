@@ -127,14 +127,12 @@ dialog .sidebar-head { padding-inline: 0; }
 .job { padding: .7rem; margin-block: .35rem; border-radius: 13px; background: var(--surface); overflow-wrap: anywhere; }
 .job p { margin: .3rem 0; white-space: pre-wrap; }
 .job button { margin-inline-start: .45rem; }
-@media (max-width: 700px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
-  .workspace:not([data-thread="true"]) .thread-pane, .workspace[data-thread="true"] .sidebar { display: none; }
-  #back { display: inline-block; }
-  .workspace .thread-pane, .workspace .sidebar { border: 0; }
-  .topbar { gap: .4rem; padding-inline: .65rem; }
-  .topbar button { padding-inline: .48rem; font-size: .78rem; }
-}
+  :where([data-shape="narrow"]) .workspace { grid-template-columns: minmax(0, 1fr); }
+  :where([data-shape="narrow"]) .workspace:not([data-thread="true"]) .thread-pane, :where([data-shape="narrow"]) .workspace[data-thread="true"] .sidebar { display: none; }
+  :where([data-shape="narrow"]) #back { display: inline-block; }
+  :where([data-shape="narrow"]) .workspace .thread-pane, :where([data-shape="narrow"]) .workspace .sidebar { border: 0; }
+  :where([data-shape="narrow"]) .topbar { gap: .4rem; padding-inline: .65rem; }
+  :where([data-shape="narrow"]) .topbar button { padding-inline: .48rem; font-size: .78rem; }
 
 /* Protocol colors come from the theme (app.js applyAppearance sets them, shaded for white text); these
    fallbacks match the Fluid theme's shaded fills. */
@@ -279,16 +277,14 @@ button.call-row:hover, .call-row:hover { background: var(--surface); }
 .bubble { box-shadow: 0 1px 1px rgb(0 0 0 / .06); }
 .pair { background: var(--canvas); padding: 2rem; border-radius: 28px; box-shadow: 0 10px 40px rgb(0 0 0 / .08); }
 dialog.sheet { border: 0; border-radius: 24px; box-shadow: 0 20px 60px rgb(0 0 0 / .25); }
-@media (max-width: 700px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; height: calc(100dvh - 60px - 64px); }
-  .sidebar, .thread-pane, .calls-pane { border-radius: 0; }
-  .rail { position: fixed; inset: auto 0 0 0; z-index: 6; flex-direction: row; justify-content: space-around; border-radius: 0;
+  :where([data-shape="narrow"]) .workspace { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; height: calc(100dvh - 60px - 64px); }
+  :where([data-shape="narrow"]) .sidebar, :where([data-shape="narrow"]) .thread-pane, :where([data-shape="narrow"]) .calls-pane { border-radius: 0; }
+  :where([data-shape="narrow"]) .rail { position: fixed; inset: auto 0 0 0; z-index: 6; flex-direction: row; justify-content: space-around; border-radius: 0;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  .rail button { flex: 1; }
-  .rail button[data-section="settings"] { margin-top: 0; }
-  body[data-section="calls"] .thread-pane { display: none; }
-}
-@media (max-width: 700px) { .status { display: none; } }
+  :where([data-shape="narrow"]) .rail button { flex: 1; }
+  :where([data-shape="narrow"]) .rail button[data-section="settings"] { margin-top: 0; }
+  :where([data-shape="narrow"]) body[data-section="calls"] .thread-pane { display: none; }
+ :where([data-shape="narrow"]) .status { display: none; } 
 
 .meeting-card { display: flex; align-items: center; gap: .7rem; min-width: 230px; }
 .meeting-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgb(127 127 127 / .2); font-size: 1.1rem; }
@@ -593,27 +589,25 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 .compose-menu button:hover, .compose-menu button:focus-visible { background: color-mix(in srgb, var(--action, var(--accent)) 12%, transparent); }
 .thread time { flex: none; }
 
-@media (max-width: 700px) {
   /* Forms take the whole screen on phones: easy to type in, with Back at the top. */
-  dialog.sheet { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
-  dialog.sheet::backdrop { background: var(--canvas); }
-  .sheet-head { padding-top: calc(.6rem + env(safe-area-inset-top)); }
-  .money-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .money-tile { padding-inline: .25rem; }
-  .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :where([data-shape="narrow"]) dialog.sheet { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+  :where([data-shape="narrow"]) dialog.sheet::backdrop { background: var(--canvas); }
+  :where([data-shape="narrow"]) .sheet-head { padding-top: calc(.6rem + env(safe-area-inset-top)); }
+  :where([data-shape="narrow"]) .money-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :where([data-shape="narrow"]) .money-tile { padding-inline: .25rem; }
+  :where([data-shape="narrow"]) .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* One swipeable row of section links on phones. */
-  .settings-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .settings-nav::-webkit-scrollbar { display: none; }
+  :where([data-shape="narrow"]) .settings-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  :where([data-shape="narrow"]) .settings-nav::-webkit-scrollbar { display: none; }
   /* The chat's name gets the room; its buttons stay compact and on screen. */
-  .thread-head { gap: .45rem; padding-inline: .6rem; }
-  .thread-head #avatar { display: none; }
-  .thread-head > div { flex: 1; min-width: 0; }
-  .thread-head h2 { overflow-wrap: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .thread-head .call-button { flex: none; padding-inline: .7rem; font-size: .88rem; }
-  .thread-head .head-button { width: 38px; height: 38px; min-height: 38px; }
-  .button-row.end { display: grid; grid-template-columns: 1fr 1fr; }
-  .button-row.end button { min-width: 0; }
-}
+  :where([data-shape="narrow"]) .thread-head { gap: .45rem; padding-inline: .6rem; }
+  :where([data-shape="narrow"]) .thread-head #avatar { display: none; }
+  :where([data-shape="narrow"]) .thread-head > div { flex: 1; min-width: 0; }
+  :where([data-shape="narrow"]) .thread-head h2 { overflow-wrap: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :where([data-shape="narrow"]) .thread-head .call-button { flex: none; padding-inline: .7rem; font-size: .88rem; }
+  :where([data-shape="narrow"]) .thread-head .head-button { width: 38px; height: 38px; min-height: 38px; }
+  :where([data-shape="narrow"]) .button-row.end { display: grid; grid-template-columns: 1fr 1fr; }
+  :where([data-shape="narrow"]) .button-row.end button { min-width: 0; }
 @media (forced-colors: active) { .theme-tile:has(input:checked), .choice:has(input:checked), .chip:has(input:checked) { outline: 3px solid Highlight; } }
 .settings-section label.choice { display: flex; }
 .settings-section label.theme-tile { display: grid; }
@@ -803,24 +797,20 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 
 /* First-run setup guide and the phone sync guide: see the block at the end of this file. */
 
-@media (max-width: 700px) {
-  .workspace { height: calc(100dvh - 52px - 64px); }
-  .brand-mark { width: 24px; height: 24px; }
-  .new-chat { padding-inline: .75rem; }
-  .effect-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .compose-menu { width: calc(100vw - 1.6rem); }
-}
+  :where([data-shape="narrow"]) .workspace { height: calc(100dvh - 52px - 64px); }
+  :where([data-shape="narrow"]) .brand-mark { width: 24px; height: 24px; }
+  :where([data-shape="narrow"]) .new-chat { padding-inline: .75rem; }
+  :where([data-shape="narrow"]) .effect-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :where([data-shape="narrow"]) .compose-menu { width: calc(100vw - 1.6rem); }
 @media (prefers-reduced-motion: reduce) {
   .reaction-burst { display: none; }
   .message-tools > summary, .media-download { transition: none; }
 }
 
 /* With no chat open on a wide screen, the pane shows its empty state without a blank header above it. */
-@media (min-width: 701px) {
-  .workspace:not([data-thread="true"]) .thread-head { display: none; }
+  :where(:not([data-shape="narrow"])) .workspace:not([data-thread="true"]) .thread-head { display: none; }
   /* The message pane already offers these buttons beside the list. */
-  .empty-list .button-row { display: none; }
-}
+  :where(:not([data-shape="narrow"])) .empty-list .button-row { display: none; }
 
 /* Typing fields keep a normal weight inside bold labels. */
 .settings-section label :is(input, select, textarea), .sign-in-form label input { font-weight: 400; }
@@ -1168,13 +1158,11 @@ body[data-section="settings"] .sidebar, body[data-section="settings"] .thread-pa
 .erase-list { margin: 0; padding-inline-start: 1.2rem; display: grid; gap: .4rem; line-height: 1.45; }
 .danger-button { background: #c4141f; color: #fff; border-color: transparent; font-weight: 650; min-height: 44px; }
 .danger-button:disabled { opacity: .5; cursor: not-allowed; }
-@media (max-width: 700px) {
-  .settings-pane { grid-column: 1; grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .settings-list, .settings-page { border-radius: 0; }
-  .settings-pane[data-page="true"] .settings-list, .settings-pane:not([data-page="true"]) .settings-page { display: none; }
-  .settings-page-head { padding-inline: .5rem; }
-  .settings-page-body { padding-inline: .7rem; }
-}
+  :where([data-shape="narrow"]) .settings-pane { grid-column: 1; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  :where([data-shape="narrow"]) .settings-list, :where([data-shape="narrow"]) .settings-page { border-radius: 0; }
+  :where([data-shape="narrow"]) .settings-pane[data-page="true"] .settings-list, :where([data-shape="narrow"]) .settings-pane:not([data-page="true"]) .settings-page { display: none; }
+  :where([data-shape="narrow"]) .settings-page-head { padding-inline: .5rem; }
+  :where([data-shape="narrow"]) .settings-page-body { padding-inline: .7rem; }
 
 /* The ⋯ menu floats over the page with measured coordinates (app.js placeMessageMenu), so no scrolling box clips it. */
 .message-tools.floats .message-popover { position: fixed; left: 0; top: 0; right: auto; bottom: auto; z-index: 30; visibility: hidden; }
@@ -1199,7 +1187,7 @@ body[data-section="settings"] .sidebar, body[data-section="settings"] .thread-pa
 .sidebar .sample-banner strong { font-size: .9rem; font-weight: 500; color: var(--muted); }
 .sidebar .sample-banner small { font-size: .78rem; }
 .sidebar .sample-banner button.quiet { min-height: 44px; padding-inline: .6rem; }
-@media (max-width: 700px) { .sidebar .sample-banner small { display: none; } }
+ :where([data-shape="narrow"]) .sidebar .sample-banner small { display: none; } 
 /* The reaction strip scrolls sideways instead of wrapping, as on the phone. */
 #conversation .quick-reactions, .message-tools.floats .quick-reactions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .quick-reactions > button { flex: none; }
@@ -1342,43 +1330,41 @@ body[data-section="settings"] .sidebar, body[data-section="settings"] .thread-pa
 .link-suggestion .person-tag { flex: none; }
 
 /* ==== Phones and narrow windows: no top bar, full-height screens, and tabs at the bottom of the inbox only. ==== */
-@media (max-width: 700px) {
-  .topbar { display: none; }
-  body { background: var(--canvas); overflow: hidden; }
+  :where([data-shape="narrow"]) .topbar { display: none; }
+  :where([data-shape="narrow"]) body { background: var(--canvas); overflow: hidden; }
   /* The app fills what you can see, so the message box stays just above the on-screen keyboard (app.js --view-height). */
-  .workspace { position: fixed; inset-inline: 0; top: var(--view-top, 0px); height: var(--view-height, 100dvh); max-width: none; margin: 0;
+  :where([data-shape="narrow"]) .workspace { position: fixed; inset-inline: 0; top: var(--view-top, 0px); height: var(--view-height, 100dvh); max-width: none; margin: 0;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
     grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
-  .workspace > :not(.rail) { grid-row: 1; grid-column: 1; }
-  .sidebar, .thread-pane, .calls-pane, .settings-list, .settings-page { border-radius: 0; }
+  :where([data-shape="narrow"]) .workspace > :not(.rail) { grid-row: 1; grid-column: 1; }
+  :where([data-shape="narrow"]) .sidebar, :where([data-shape="narrow"]) .thread-pane, :where([data-shape="narrow"]) .calls-pane, :where([data-shape="narrow"]) .settings-list, :where([data-shape="narrow"]) .settings-page { border-radius: 0; }
   /* Tabs like the phone's: a thin line above, the control color and a bolder label for the open tab, no pill. */
-  .rail { grid-row: 2; grid-column: 1; position: static; flex-direction: row; gap: 0; padding: 0 0 env(safe-area-inset-bottom); border-radius: 0;
+  :where([data-shape="narrow"]) .rail { grid-row: 2; grid-column: 1; position: static; flex-direction: row; gap: 0; padding: 0 0 env(safe-area-inset-bottom); border-radius: 0;
     border-top: .5px solid var(--line); background: var(--canvas); }
-  .rail button { flex: 1; min-height: 56px; gap: 2px; padding: 6px 0 4px; border-radius: 0; font-size: 11px; font-weight: 500; background: none; }
-  .rail button svg { width: 24px; height: 24px; }
-  .rail button[aria-current="true"] { background: none; font-weight: 650; }
+  :where([data-shape="narrow"]) .rail button { flex: 1; min-height: 56px; gap: 2px; padding: 6px 0 4px; border-radius: 0; font-size: 11px; font-weight: 500; background: none; }
+  :where([data-shape="narrow"]) .rail button svg { width: 24px; height: 24px; }
+  :where([data-shape="narrow"]) .rail button[aria-current="true"] { background: none; font-weight: 650; }
   /* An open chat takes the whole screen, as on the phone, with Back at the top. */
-  body[data-section="messages"] .workspace[data-thread="true"] .rail { display: none; }
-  body[data-section="messages"] .workspace[data-thread="true"] .composer { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
-  body[data-section="messages"] .workspace[data-thread="true"] .readonly { padding-bottom: calc(.8rem + env(safe-area-inset-bottom)); }
-  #back { display: grid; margin-inline-start: -4px; }
-  .thread-head #avatar { display: grid; }
-  .thread-head { gap: .15rem; padding-inline: 4px 6px; }
-  .thread-head .head-button { width: 44px; height: 44px; min-height: 44px; }
-  .sidebar-head h1 { font-size: 37px; letter-spacing: -.039em; }
-  #threads { padding: 4px 12px 8px 8px; }
-  .search-dock { margin: 6px 14px 10px; }
-  #conversation { padding-inline: 12px; }
-  .settings-list { padding: 8px 14px 1.5rem; }
-  .settings-list > h1 { margin: 4px 4px 0; font-size: 34px; letter-spacing: -.035em; }
-  .settings-page-head { min-height: 56px; }
-  .settings-back { width: 44px; height: 44px; }
-  #later summary { min-height: 44px; margin-block: -8px -10px; }
-  .quick-reactions button { min-width: 44px; min-height: 44px; }
-  .message-menu button, .thread-actions button { min-height: 44px; }
-  .card-actions a, .card-actions button { min-height: 44px; display: inline-flex; align-items: center; }
-  .button-row.center button { min-height: 44px; }
-}
+  :where([data-shape="narrow"]) body[data-section="messages"] .workspace[data-thread="true"] .rail { display: none; }
+  :where([data-shape="narrow"]) body[data-section="messages"] .workspace[data-thread="true"] .composer { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  :where([data-shape="narrow"]) body[data-section="messages"] .workspace[data-thread="true"] .readonly { padding-bottom: calc(.8rem + env(safe-area-inset-bottom)); }
+  :where([data-shape="narrow"]) #back { display: grid; margin-inline-start: -4px; }
+  :where([data-shape="narrow"]) .thread-head #avatar { display: grid; }
+  :where([data-shape="narrow"]) .thread-head { gap: .15rem; padding-inline: 4px 6px; }
+  :where([data-shape="narrow"]) .thread-head .head-button { width: 44px; height: 44px; min-height: 44px; }
+  :where([data-shape="narrow"]) .sidebar-head h1 { font-size: 37px; letter-spacing: -.039em; }
+  :where([data-shape="narrow"]) #threads { padding: 4px 12px 8px 8px; }
+  :where([data-shape="narrow"]) .search-dock { margin: 6px 14px 10px; }
+  :where([data-shape="narrow"]) #conversation { padding-inline: 12px; }
+  :where([data-shape="narrow"]) .settings-list { padding: 8px 14px 1.5rem; }
+  :where([data-shape="narrow"]) .settings-list > h1 { margin: 4px 4px 0; font-size: 34px; letter-spacing: -.035em; }
+  :where([data-shape="narrow"]) .settings-page-head { min-height: 56px; }
+  :where([data-shape="narrow"]) .settings-back { width: 44px; height: 44px; }
+  :where([data-shape="narrow"]) #later summary { min-height: 44px; margin-block: -8px -10px; }
+  :where([data-shape="narrow"]) .quick-reactions button { min-width: 44px; min-height: 44px; }
+  :where([data-shape="narrow"]) .message-menu button, :where([data-shape="narrow"]) .thread-actions button { min-height: 44px; }
+  :where([data-shape="narrow"]) .card-actions a, :where([data-shape="narrow"]) .card-actions button { min-height: 44px; display: inline-flex; align-items: center; }
+  :where([data-shape="narrow"]) .button-row.center button { min-height: 44px; }
 @media (max-width: 380px) {
   .sidebar-head h1 { font-size: 34px; }
 }
@@ -1403,3 +1389,48 @@ body[data-section="settings"] .sidebar, body[data-section="settings"] .thread-pa
   border-radius: 999px; background: transparent; color: var(--accent, inherit); font-size: 13px; cursor: pointer; }
 /* Copy code under a security or sign-in code (one-time-code.js): the meeting chip's look, as a button. */
 .copy-code-chip { border: 0; font: inherit; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
+
+/* Window shapes beyond the phone layout (layout.js sets <html data-shape>; approved in mockups/adaptive). The phone
+   layout is the :where([data-shape="narrow"]) rules above. Every shape keeps every feature; only the arrangement
+   changes. :where() keeps each rule as easy to override as before. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-shape-changing]:not([data-motion="off"]) .workspace { transition: grid-template-columns .22s ease, padding .22s ease, gap .22s ease; }
+}
+/* Medium (small tablets, unfolded foldables, half-screen windows): the side rail, with the list and chat side by side. */
+:where([data-shape="medium"]) .workspace { grid-template-columns: 76px minmax(240px, 300px) minmax(0, 1fr); gap: 10px; padding: 10px; }
+/* Wide and very wide: a labeled sidebar. */
+:where([data-shape="wide"], [data-shape="very-wide"]) .workspace { grid-template-columns: 196px minmax(280px, 360px) minmax(0, 1fr); }
+:where([data-shape="wide"], [data-shape="very-wide"]) .rail { padding: 12px 8px; gap: 4px; }
+:where([data-shape="wide"], [data-shape="very-wide"]) .rail button { display: flex; align-items: center; justify-content: flex-start; gap: 12px;
+  min-height: 48px; padding: .6rem .9rem; font-size: .95rem; text-align: start; }
+/* Very wide (ultrawide monitors, TVs): more room for each pane, the chat's details beside it, and text kept readable. */
+:where([data-shape="very-wide"]) .workspace { max-width: 2000px; grid-template-columns: 220px minmax(320px, 400px) minmax(0, 1fr); }
+:where([data-shape="very-wide"]) .topbar { padding-inline: max(1rem, calc((100% - 2000px) / 2)); }
+:where([data-shape="very-wide"]) #conversation, :where([data-shape="very-wide"]) .composer { width: 100%; max-width: 980px; margin-inline: auto; }
+:root[data-shape="very-wide"] .workspace[data-details="true"][data-thread="true"] .thread-pane {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+:root[data-shape="very-wide"] .workspace[data-details="true"][data-thread="true"] .thread-pane > .thread-head { display: flex !important; grid-column: 1; }
+:root[data-shape="very-wide"] .workspace[data-details="true"][data-thread="true"] .thread-pane > #conversation { display: flex !important; grid-column: 1; overflow-y: auto; }
+:root[data-shape="very-wide"] .workspace[data-details="true"][data-thread="true"] .thread-pane > :is(.composer, .readonly):not([hidden]) { display: grid !important; grid-column: 1; }
+:root[data-shape="very-wide"] .workspace[data-details="true"][data-thread="true"] .thread-pane > .details-page { grid-column: 2; grid-row: 1 / -1;
+  border-inline-start: 1px solid var(--line); }
+/* Short and wide (a phone sideways, a short laptop or docked window): navigation at the side, slim headers, and the
+   messages keep most of the height. */
+:where([data-shape="short-wide"], [data-shape="very-short"]) .topbar { display: none; }
+:where([data-shape="short-wide"]) .workspace { height: 100dvh; padding: 6px; gap: 6px; grid-template-columns: 64px minmax(220px, 300px) minmax(0, 1fr); }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .rail { padding: 6px 4px; gap: 2px; }
+:where([data-shape="short-wide"]) .rail button { padding: .35rem .1rem; font-size: .66rem; gap: 2px; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .sidebar-head { padding: .4rem .6rem; gap: .3rem; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .sidebar-head h1 { font-size: 1.15rem; padding-inline: 4px; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .thread-head { min-height: 44px; padding-block: .2rem; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .composer { padding: .35rem .6rem; gap: .3rem; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) #conversation { padding-block: 8px; }
+/* Very short (split screen top and bottom): decorations and secondary parts go first; the list and chat stay, and
+   everything still scrolls. */
+:where([data-shape="very-short"]) .workspace { height: 100dvh; padding: 0; gap: 0; grid-template-columns: 52px minmax(180px, 280px) minmax(0, 1fr); }
+:where([data-shape="very-short"]) .rail button { padding: .3rem 0; font-size: 0; }
+:where([data-shape="very-short"]) .rail button svg { width: 22px; height: 22px; }
+:where([data-shape="very-short"]) :is(.inbox-status, .sample-banner, #inbox-view, .thread-head #avatar, #later) { display: none !important; }
+:where([data-shape="very-short"]) .sidebar, :where([data-shape="very-short"]) .thread-pane, :where([data-shape="very-short"]) .calls-pane { border-radius: 0; }
+/* Forms open as full-screen pages wherever there's little height, as on phones. */
+:where([data-shape="very-short"]) dialog.sheet { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }

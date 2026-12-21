@@ -1738,11 +1738,14 @@ async function start(message = '') {
 if (window.visualViewport) {
   const fit = () => {
     const view = window.visualViewport;
-    document.documentElement.style.setProperty('--view-height', Math.round(view.height) + 'px');
-    document.documentElement.style.setProperty('--view-top', Math.round(view.offsetTop) + 'px');
+    // A page opened in a background tab can read a height of 0; the window's own height stands in until it's shown.
+    document.documentElement.style.setProperty('--view-height', Math.round(view.height || innerHeight) + 'px');
+    document.documentElement.style.setProperty('--view-top', Math.round(view.height ? view.offsetTop : 0) + 'px');
   };
   visualViewport.addEventListener('resize', fit);
   visualViewport.addEventListener('scroll', fit);
+  addEventListener('resize', fit);
+  document.addEventListener('visibilitychange', fit);
   fit();
 }
 
