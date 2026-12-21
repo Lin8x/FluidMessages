@@ -1,14 +1,14 @@
 {
   "title": "FluidMessages in every window shape",
   "artifact": "https://claude.ai/artifact/BvLZp4sPPSPHFPAimtckGd",
-  "approved": null,
-  "version": "0.75.0",
+  "approved": "2026-12-21",
+  "version": "0.76.0",
   "commit": "5e867e6",
   "mirrors": [
+    "server/layout.js",
     "server/style.css",
-    "server/index.html",
-    "server/app.js",
-    "app/src/main/java/org/fluidmessages/MainActivity.java",
-    "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt"
+    "server/features.css",
+    "app/src/main/kotlin/org/fluidmessages/WindowShape.kt",
+    "app/src/main/java/org/fluidmessages/MainActivity.java"
   ]
 }
