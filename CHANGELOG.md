@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.78.0 (2026-12-29)
+
+One number, one chat: 954 555 0100 and +1 954 555 0100 are now the same conversation, on the phone and FluidMessages Web, so messages and pictures no longer seem to go missing in a second copy. Every picture in a picture message now arrives, senders without a number (businesses, email) come through, and a picture message that can't be opened says so.
+
 ## 0.77.0 (2026-12-29)
 
 Copy someone's number or username from their contact details with one tap. Press and hold a number for Message, Call, Email, or Map. Chats with someone not in your contacts now show their number or username there too.
