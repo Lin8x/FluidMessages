@@ -1,0 +1,1 @@
+Merge chats that are the same person: several numbers, a number and a Matrix, Telegram, or email address, or a chat split by mistake. FluidMessages suggests chats with the same saved name and asks before merging; any chat's details have Merge with another chat and Unmerge. A merged chat replies the way they last wrote, and you can switch it. Merges sync with FluidMessages Web.

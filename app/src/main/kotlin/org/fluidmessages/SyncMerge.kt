@@ -184,6 +184,7 @@ internal object SyncMerge {
             "favorite" -> "Favorites" to person(name)
             "pref" -> "Messaging" to (prefNames[name] ?: name)
             "sender" -> "Automated senders" to person(name)
+            "merge" -> "Merged chats" to person(name)
             "timer" -> "Disappearing messages" to if (name == "*") "Default timer" else person(name)
             "wallpaper" -> "Chat wallpaper" to person(name)
             "sound" -> "Chat sounds" to person(name)
@@ -227,6 +228,7 @@ internal object SyncMerge {
             "muteuntil" -> value?.toLongOrNull()?.let { "Until " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
                 java.text.DateFormat.SHORT).format(java.util.Date(it)) } ?: "Until you unmute"
             "sender" -> when (value) { "automated" -> "Automated"; "person" -> "A person"; else -> "Automatic" }
+            "merge" -> if (value.isNullOrBlank()) "Not merged" else "Merged with $value"
             "request" -> when { value == MessageRequests.ACCEPTED -> "Accepted"; value != null -> "Deleted"; else -> "Waiting in Requests" }
             "requests" -> when (value) {
                 null -> if (name == "texts" || name.startsWith("automated")) "Off" else if (name == "notify") "Quiet" else "On"

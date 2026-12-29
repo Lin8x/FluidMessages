@@ -47,7 +47,7 @@ FOLDERS = ("pinned", "archived", "blocked")
 # tone:<content uri>; web: fluid, pop, tick, ding, bubble, silent).
 CHAT_SOUND = re.compile(r"[a-z]{0,10}(?::[^|\x00-\x1f]{1,200})?\|[a-z]{0,10}(?::[^|\x00-\x1f]{1,200})?")
 # Item groups named after a chat's address, which leave a private chat out of the merge.
-ADDRESSED = ("folder", "muted", "muteuntil", "favorite", "sender", "timer", "wallpaper", "request", "sound")
+ADDRESSED = ("folder", "muted", "muteuntil", "favorite", "sender", "merge", "timer", "wallpaper", "request", "sound")
 # Inbox and messaging choices, "pref:<name>", with the value that means "no item" (the default on both sides):
 # Settings → Messaging → Counts on tabs and Show community chats, the Communities sort, the inbox filter menu (its
 # order, a hidden filter with "-" in front), and Settings → Privacy → Announce setting changes.
@@ -316,6 +316,8 @@ class Merge:
                 items[TIMED + ":" + address] = str(ends)
         for address, kind in (chats.get("senders") or {}).items():
             items["sender:" + address] = kind
+        for address, group in (chats.get("merges") or {}).items():
+            items["merge:" + address] = group
         items.update(message_requests.merge_items(prefs, chats))
         timers = self.gateway.settings(db)["disappearing"]
         if timers.get("default"):
@@ -447,6 +449,13 @@ class Merge:
                 else:
                     until.pop(name, None)  # Muted forever, if still muted.
                 chats["mute_until"] = until
+            elif kind == "merge":
+                merges = dict(chats.get("merges") or {})
+                if value and value != name:
+                    merges[name] = value
+                else:
+                    merges.pop(name, None)
+                chats["merges"] = merges
             elif kind == "sender":
                 senders = dict(chats.get("senders") or {})
                 if value in ("automated", "person"):
@@ -500,7 +509,7 @@ class Merge:
             hooks["save_prefs"](db, prefs)
         if "favorite" in touched and "save_favorites" in hooks:
             hooks["save_favorites"](db, list(dict.fromkeys(favorites)))
-        if touched & {"folder", "muted", TIMED, "sender", "request"}:
+        if touched & {"folder", "muted", TIMED, "sender", "merge", "request"}:
             hooks["save_chats"](db, chats)
         if "timer" in touched:
             self.gateway.save_settings(db, {"disappearing": timers})

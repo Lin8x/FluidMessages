@@ -2491,12 +2491,16 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 var asks = new InboxRequests(this, prefs, contacts, data, this::rowAddress);
                 for (JSONObject message : data) {
                     if (Thread.currentThread().isInterrupted()) return;
-                    String number = identities.computeIfAbsent(message.optString("address"), raw -> rowAddress(message));
+                    String found = identities.computeIfAbsent(message.optString("address"), raw -> rowAddress(message));
+                    // Merged chats (ChatMerges) are one row under their group's address, every service together.
+                    String number = ChatMerges.group(prefs, found);
+                    boolean mergedChat = ChatMerges.isMerged(prefs, found);
                     var format = MessageProtocol.parse(message.optString("protocol"));
                     String family = format.family().name();
+                    if (mergedChat && message.optInt("type") == 1) mergeReplyTo.putIfAbsent(number, found + "\u001f" + format.name());
                     // A deleted request: what came before stays gone, and a newer message makes it a request again.
                     if (asks.gone(number, family, message.optLong("date"))) continue;
-                    String thread = prefs.getBoolean("combineProtocols", false) ? number : number + "\u001f" + format.family().name();
+                    String thread = mergedChat || prefs.getBoolean("combineProtocols", false) ? number : number + "\u001f" + format.family().name();
                     // Private chats only ever show in their own folder, never mixed into the inbox.
                     boolean hiddenChat = Privacy.vaultOpen() && HiddenChats.rowHidden(prefs, message);
                     if (hiddenChat == (scope == InboxFilters.Scope.PRIVATE)) services.add(format.family().name());
@@ -2618,6 +2622,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                         target.setError(null);
                         if (communities) target.setCommunityRows(entries);
                         else target.setThreads(entries);
+                        if (!communities && "Inbox".equals(selectedFolder) && typed.isEmpty()) {
+                            lastInboxRows = entries;
+                            target.setSuggestion(mergeSuggestion(entries));
+                        }
                     }
                 });
                 // The next time the inbox opens, this shows at once while the full list loads.
@@ -2826,8 +2834,86 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         return routes.stream().distinct().toList();
     }
 
+    /** The chat list last shown in the inbox, for merge suggestions and the merge picker. */
+    private List<ThreadRow> lastInboxRows = List.of();
+
+    /** "These look like the same person": chats with the same saved name, not merged or dismissed (ChatMerges). */
+    private MergeSuggestion mergeSuggestion(List<ThreadRow> rows) {
+        if (Privacy.decoyMode(prefs)) return null;
+        List<ChatMerges.Chat> chats = new ArrayList<>();
+        for (var row : rows) {
+            String chatAddress = row.getId().split("\u001f", 2)[0];
+            if (chatAddress.startsWith("demo:") || chatAddress.startsWith("mms:")) continue;
+            chats.add(new ChatMerges.Chat(chatAddress, row.getName()));
+        }
+        var found = ChatMerges.suggest(chats, ChatMerges.read(prefs), ChatMerges.dismissedPairs(prefs));
+        if (found == null) return null;
+        var addresses = found.getAddresses();
+        return new MergeSuggestion("These look like the same person",
+            addresses.size() + " chats with " + found.getName() + " from your contacts. Merge them into one?",
+            () -> mergeConfirm(addresses, this::inbox),
+            () -> { ChatMerges.dismiss(prefs, addresses); SyncJob.syncSoon(this); fillInbox(); });
+    }
+
+    /** Merge with another chat…: every other chat in the inbox, to pick the one that's the same person. */
+    private void mergePick(String key, Runnable back) {
+        render("mergePick");
+        heading("Merge with…", "Back", back);
+        root.addView(text("Pick the other chat for " + threadTitle(key) + ". You'll check both before anything merges.", 15, uiColors().muted()));
+        String group = ChatMerges.group(prefs, key);
+        LinearLayout list = column();
+        for (var row : lastInboxRows) {
+            String other = row.getId().split("\u001f", 2)[0];
+            if (other.startsWith("demo:") || other.startsWith("mms:") || ChatMerges.group(prefs, other).equals(group)) continue;
+            Button pick = button(row.getName() + (row.getName().equals(other) ? "" : "  ·  " + other), false,
+                () -> mergeConfirm(List.of(key, other), () -> mergePick(key, back)));
+            list.addView(pick, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (list.getChildCount() == 0) list.addView(text("Open your inbox first, then come back here.", 15, uiColors().muted()));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    /** Merge into one chat?: both chats side by side, so you check they're the same person first. */
+    private void mergeConfirm(List<String> addresses, Runnable back) {
+        render("mergeConfirm");
+        heading("Merge into one chat?", "Back", back);
+        root.addView(text("Check these are the same person. Their messages show together in one chat. Nothing is deleted, "
+            + "and Unmerge in the chat's details splits them again.", 15, uiColors().muted()));
+        for (String chatAddress : addresses) {
+            String name = threadTitle(chatAddress);
+            root.addView(title(name, 19));
+            root.addView(text(name.equals(chatAddress) ? "Chat address" : chatAddress, 15, uiColors().muted()));
+        }
+        root.addView(text("Your replies go the way they last wrote to you. Reply by, above the message box, switches it.", 14, uiColors().muted()));
+        root.addView(button("Merge", true, () -> {
+            String into = addresses.get(0);
+            for (String other : addresses.subList(1, addresses.size())) ChatMerges.merge(prefs, into, other);
+            SyncJob.syncSoon(this);
+            toast("Merged into one chat");
+            inbox();
+        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        root.addView(button("They're not the same", false, () -> {
+            ChatMerges.dismiss(prefs, addresses);
+            SyncJob.syncSoon(this);
+            back.run();
+        }), new LinearLayout.LayoutParams(-1, dp(52)));
+    }
+
+    /** Who last wrote in each merged chat, "address\u001fPROTOCOL": replies go that way first (Reply by switches). */
+    private final Map<String, String> mergeReplyTo = new java.util.concurrent.ConcurrentHashMap<>();
+
     private void openThread(String key) {
         var parts = key.split("\u001f", 2);
+        if (parts.length == 1 && ChatMerges.isMerged(prefs, parts[0])) {
+            String last = mergeReplyTo.get(parts[0]);
+            if (last != null) {
+                var reply = last.split("\u001f", 2);
+                chat(reply[0], MessageProtocol.parse(reply[1]));
+                return;
+            }
+        }
         var routes = formats(parts[0]);
         if (routes.isEmpty() && parts.length > 1) routes = List.of(MessageProtocol.parse(parts[1]));
         if (routes.isEmpty()) { toast("This conversation has no message route"); return; }
@@ -3128,10 +3214,19 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         String name = threadTitle(number);
         var routes = new ArrayList<>(formats(number));
         if (!routes.contains(format)) routes.add(format);
-        var routing = new ChatRouting(format, routes, prefs.getBoolean("combineProtocols", false) && routes.size() > 1,
+        // A merged chat (ChatMerges): Reply by offers every member's services, and picking one writes from that member.
+        boolean mergedChat = ChatMerges.isMerged(prefs, number);
+        Map<MessageProtocol, String> routeOwner = new LinkedHashMap<>();
+        for (var route : routes) routeOwner.put(route, number);
+        if (mergedChat) {
+            for (String member : ChatMerges.members(prefs, ChatMerges.group(prefs, number))) {
+                for (var route : formats(member)) if (routeOwner.putIfAbsent(route, member) == null) routes.add(route);
+            }
+        }
+        var routing = new ChatRouting(format, routes, (mergedChat || prefs.getBoolean("combineProtocols", false)) && routes.size() > 1,
             next -> {
                 String draft = conversationScreen.getDraft();
-                chat(number, next);
+                chat(routeOwner.getOrDefault(next, number), next);
                 conversationScreen.setDraft(draft);
             }, next -> {
                 prefs.edit().putString("protocolRoute." + number, next.name()).apply();
@@ -3435,7 +3530,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         int version = ++chatVersion;
         String chatAddress = address;
         var chatProtocol = activeProtocol;
-        boolean combined = prefs.getBoolean("combineProtocols", false);
+        String chatGroup = ChatMerges.group(prefs, chatAddress);
+        boolean combined = prefs.getBoolean("combineProtocols", false) || ChatMerges.isMerged(prefs, chatAddress);
         boolean looking = resumed;
         chatLoad = chatWorker.submit(() -> {
             try {
@@ -3449,7 +3545,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 for (int i = all.size() - 1; i >= 0; i--) {
                     if (Thread.currentThread().isInterrupted()) return;
                     JSONObject entry = all.get(i);
-                    if (!chatAddress.equals(rowAddress(entry))) continue;
+                    if (!chatGroup.equals(ChatMerges.group(prefs, rowAddress(entry)))) continue;
                     var format = MessageProtocol.parse(entry.optString("protocol"));
                     if (!combined && chatProtocol.family() != format.family()) continue;
                     if (PhoneChat.hidden(prefs, entry)) continue; // Joins and leaves, while hidden.
@@ -3767,6 +3863,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             }));
             // This chat's own send and new-message sounds (ChatSounds), when it should sound different.
             actions.add(action("Sounds", chatSoundsLabel(key), () -> chatSounds(key, returnToDetails)));
+            // One person on several numbers or apps, or a chat split by mistake (ChatMerges).
+            if (!sample && members.isEmpty() && !key.startsWith(Privacy.DECOY)) {
+                String mergeGroup = ChatMerges.group(prefs, key);
+                if (ChatMerges.isMerged(prefs, key)) {
+                    int count = ChatMerges.members(prefs, mergeGroup).size();
+                    actions.add(action("Unmerge", "Split back into " + count + " separate chats", () -> {
+                        ChatMerges.unmerge(prefs, mergeGroup);
+                        mergeReplyTo.remove(mergeGroup);
+                        SyncJob.syncSoon(this);
+                        toast("Unmerged");
+                        inbox();
+                    }));
+                }
+                actions.add(action("Merge with another chat…", "For the same person on another number or app", () -> mergePick(key, returnToDetails)));
+            }
             for (String setting : List.of("pinned", "archived")) {
                 boolean active = list(setting).contains(key);
                 String label = setting.equals("pinned") ? "Pin conversation" : "Archive conversation";
@@ -3883,6 +3994,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             String shown = phone ? key : key.replaceFirst("^[a-z]+:", "");
             String label = phone ? "Phone number" : activeProtocol != null ? activeProtocol.label + " address" : "Address";
             info.add(new SettingsAction(label, shown, () -> copyToClipboard(label, shown)));
+        }
+        // A merged chat lists every address in it, each one tap to copy (ChatMerges).
+        if (!sample && ChatMerges.isMerged(prefs, key)) {
+            for (String member : ChatMerges.members(prefs, ChatMerges.group(prefs, key))) {
+                if (member.equals(key)) continue;
+                String shownMember = member.replaceFirst("^[a-z]+:", "");
+                String memberLabel = SmsStore.validRecipient(member) ? "Phone number" : "Also merged here";
+                info.add(new SettingsAction(memberLabel, shownMember, () -> copyToClipboard(memberLabel, shownMember)));
+            }
         }
         BlockChoice block = group || key.startsWith(Privacy.DECOY) ? null : sample
             ? new BlockChoice(name, sampleBlocked(original), on -> setSampleBlocked(original, on))

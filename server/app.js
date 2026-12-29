@@ -350,6 +350,8 @@ function fold(history) {
 }
 
 function threadKey(message) {
+  // A merged chat (merges.js) is one chat for every service in it.
+  if (message.mergedFrom || (typeof isMergedGroup === 'function' && isMergedGroup(message.address))) return message.address;
   return appearance.combineProtocols ? message.address : message.address + '\u001f' + family(message.protocol);
 }
 
@@ -391,13 +393,18 @@ function samePhoneAddress(address) {
 function rebuildThreads() {
   threads = new Map();
   phoneForms = new Map();
+  // Each message keeps the address it came with, so a merge or an unmerge always starts from it again.
   for (const message of inbox) {
-    const tail = phoneTail(message.address);
-    if (tail && message.address.startsWith('+') && !phoneForms.has(tail)) phoneForms.set(tail, message.address);
+    if (message.originalAddress === undefined) message.originalAddress = message.address;
+    const tail = phoneTail(message.originalAddress);
+    if (tail && message.originalAddress.startsWith('+') && !phoneForms.has(tail)) phoneForms.set(tail, message.originalAddress);
   }
   const now = Date.now();
   for (const message of inbox) {
-    if (phoneTail(message.address)) message.address = samePhoneAddress(message.address);
+    const own = phoneTail(message.originalAddress) ? samePhoneAddress(message.originalAddress) : message.originalAddress;
+    const group = typeof mergeGroupOf === 'function' ? mergeGroupOf(own) : own;
+    message.address = group;
+    if (group !== own) message.mergedFrom = own; else delete message.mergedFrom;
     // Disappearing messages leave the screen when their time is up, before the next sync deletes them.
     if (message.expires && message.expires <= now) continue;
     const key = threadKey(message);
@@ -1286,6 +1293,7 @@ function showThreads() {
   }
   // Unread and missed counts on the tabs, the app icon, and the title (people.js).
   if (typeof updateTabBadges === 'function') updateTabBadges();
+  if (typeof showMergeSuggestion === 'function') showMergeSuggestion();
 }
 
 /**
@@ -1428,11 +1436,15 @@ async function send(body, text, relation, due = Date.now(), attachment) {
   // Replying to a message request accepts it (requests.js).
   if (typeof acceptOnReply === 'function') acceptOnReply(active);
   if (typeof sampleSend === 'function' && sampleSend(body, attachment)) return;
-  const protocol = threadProtocol(active);
-  if (!internet(protocol)) return queueSms(body, threadAddress(active), due);
+  let protocol = threadProtocol(active);
+  // A merged chat replies the way the person last wrote (merges.js).
+  const merged = typeof isMergedGroup === 'function' && isMergedGroup(threadAddress(active)) ? mergeReplyTarget(active) : null;
+  if (merged) protocol = merged.protocol;
+  const to = merged ? merged.address : threadAddress(active);
+  if (!internet(protocol)) return queueSms(body, to, due);
   const currentSession = session;
   const request = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
-  await api('protocols/send', {address: threadAddress(active), protocol, body, text: text || body, request,
+  await api('protocols/send', {address: to, protocol, body, text: text || body, request,
     relation: relation && relation.target ? relation : undefined, due: due > Date.now() + 30000 ? due : undefined,
     attachment: attachment || undefined, literal: sendLiteral || undefined});
   if (currentSession !== session) return;

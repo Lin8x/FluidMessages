@@ -1,14 +1,16 @@
 {
   "title": "Merging chats that are the same person",
   "artifact": "https://claude.ai/artifact/CgVCNQMt8G8gEjmm18jXGt",
-  "approved": null,
-  "version": "0.77.0",
+  "approved": "2026-12-29",
+  "version": "0.79.0",
   "commit": "1a9344f",
   "mirrors": [
+    "app/src/main/kotlin/org/fluidmessages/ChatMerges.kt",
     "app/src/main/java/org/fluidmessages/MainActivity.java",
-    "app/src/main/kotlin/org/fluidmessages/ProfileEditor.kt",
-    "app/src/main/java/org/fluidmessages/GatewayClient.java",
-    "server/companion.js",
-    "server/app.js"
-  ]
+    "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt",
+    "server/merges.js",
+    "server/app.js",
+    "server/sync_merge.py"
+  ],
+  "note": "Approved with one change the user asked about: no 'Send new messages from' question; a merged chat replies the way the person last wrote, and Reply by switches it."
 }

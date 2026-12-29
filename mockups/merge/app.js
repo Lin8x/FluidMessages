@@ -2,7 +2,7 @@
 // A clickable mockup only. Fictional people and numbers.
 {
   const phone = document.getElementById('phone');
-  const state = {start: 'suggest', screen: 'inbox', merged: false, dismissed: false, picked: '', sendFrom: 'number'};
+  const state = {start: 'suggest', screen: 'inbox', merged: false, dismissed: false, picked: '', replyBy: 'matrix'};
   const CHATS = [
     {id: 'jordan-sms', name: 'Jordan Ellis', sub: 'Text · +1 954 555 0173', last: 'Running 5 min late', color: '#e8590c'},
     {id: 'jordan-mx', name: 'Jordan Ellis', sub: 'Matrix · @jordan:example.org', last: 'Sent a photo', color: '#e8590c'},
@@ -22,6 +22,18 @@
       </div>` : '';
     return `<h3>Messages</h3>${suggestion}<div class="list">${list.map((c) => `<button type="button" data-open="${c.id}">${avatar(c)}<span><b>${c.name}</b><small>${state.merged && c.id === 'jordan-sms' ? 'Text and Matrix · ' + c.last : c.last}</small></span></button>`).join('')}</div>
       ${state.merged ? '<p class="muted" role="status">Merged. Jordan Ellis is one chat now. Undo from the chat’s details.</p>' : ''}`;
+  }
+  function chat() {
+    const c = CHATS[0];
+    return `<button class="btn ghost" data-act="back" style="align-self:flex-start">‹ Back</button>
+      <div class="row">${avatar(c, 36)}<h3>${c.name}</h3></div>
+      <div class="card" style="gap:6px"><p class="muted">Text · Running 5 min late</p><p class="muted">Matrix · Sent a photo</p></div>
+      <div style="margin-top:auto;display:grid;gap:6px">
+        <div class="row" role="group" aria-label="Reply by"><span class="muted">Reply by</span>
+          <button class="btn ${state.replyBy === 'text' ? '' : 'ghost'}" data-reply="text">Text</button>
+          <button class="btn ${state.replyBy === 'matrix' ? '' : 'ghost'}" data-reply="matrix">Matrix</button></div>
+        <input class="type" style="font-size:16px;letter-spacing:0;text-transform:none;text-align:start" placeholder="${state.replyBy === 'matrix' ? 'Matrix message' : 'Text message'}" aria-label="Message">
+      </div>`;
   }
   function details() {
     const c = CHATS[0];
@@ -44,14 +56,11 @@
       <h3>Merge into one chat?</h3>
       <p class="muted">Check these are the same person. Their messages show together, newest last. Nothing is deleted, and you can unmerge later.</p>
       <div class="card">${row(a, a.sub + ' · “' + a.last + '”')}${row(b, b.sub + ' · “' + b.last + '”')}</div>
-      <div class="card"><h4>Send new messages from</h4>
-        <label class="row"><input type="radio" name="from" ${state.sendFrom === 'number' ? 'checked' : ''} data-from="number"> <span>Text · +1 954 555 0173</span></label>
-        <label class="row"><input type="radio" name="from" ${state.sendFrom === 'other' ? 'checked' : ''} data-from="other"> <span>${b.sub}</span></label>
-      </div>
+      <p class="muted">Your replies go the way they last wrote to you. Reply by, above the message box, switches it.</p>
       <button class="btn wide" data-act="merge">Merge</button><button class="btn ghost wide" data-act="back">They’re not the same</button>`;
   }
   function draw() {
-    phone.innerHTML = {inbox, details, pick, confirm}[state.screen]();
+    phone.innerHTML = {inbox, details, pick, confirm, chat}[state.screen]();
   }
   document.addEventListener('click', (event) => {
     const t = event.target;
@@ -61,17 +70,18 @@
       Object.assign(state, {start: start.dataset.start, screen: 'inbox', merged: false, dismissed: false, picked: ''});
       return draw();
     }
-    const from = t.closest('[data-from]');
-    if (from) { state.sendFrom = from.dataset.from; return; }
     const pickId = t.closest('[data-pick]')?.dataset.pick;
     if (pickId) { state.picked = pickId; state.screen = 'confirm'; return draw(); }
     const open = t.closest('[data-open]')?.dataset.open;
-    if (open) { if (open.startsWith('jordan')) state.screen = 'details'; return draw(); }
+    if (open) { if (open.startsWith('jordan')) state.screen = state.merged ? 'chat' : 'details'; return draw(); }
+    const reply = t.closest('[data-reply]')?.dataset.reply;
+    if (reply) { state.replyBy = reply; return draw(); }
     const act = t.closest('[data-act]')?.dataset.act;
     if (!act) return;
     if (act === 'review') state.screen = 'confirm';
     else if (act === 'dismiss') state.dismissed = true;
     else if (act === 'back') state.screen = state.screen === 'confirm' && state.start === 'manual' ? 'pick' : state.screen === 'pick' ? 'details' : 'inbox';
+    else if (act === 'details') state.screen = 'details';
     else if (act === 'pick') state.screen = 'pick';
     else if (act === 'merge') { state.merged = true; state.screen = 'inbox'; }
     else if (act === 'unmerge') { state.merged = false; state.dismissed = true; state.screen = 'inbox'; }

@@ -89,6 +89,8 @@ internal object PhoneSyncItems {
             for (address in MainActivity.addressList(prefs, folder)) places.getOrPut(address) { mutableSetOf() } += folder
         }
         for ((address, set) in places) SyncMerge.folderValue(set)?.let { chat("folder", address, it) }
+        // Merged chats: each member and the group it's merged into (ChatMerges).
+        for ((member, group) in ChatMerges.read(prefs)) chat("merge", member, group)
         // Muted stays "on" for every version, timed or not; how long is its own item (SyncMergeRun.TIMED), only for a
         // FluidMessages Web that understands it. Mutes whose time is up are no item at all, so both sides unmute.
         for ((key, end) in Mutes.active(prefs)) {
@@ -157,6 +159,8 @@ internal object PhoneSyncItems {
         val folders = listOf("pinned", "archived", "blocked", "muted").associateWith { MainActivity.addressList(prefs, it).toMutableSet() }
         val muteEnds = Mutes.until(prefs).toMutableMap()
         var foldersChanged = false
+        val merges = ChatMerges.read(prefs).toMutableMap()
+        var mergesChanged = false
         var timers = false
         val favorites = linkedMapOf<String, Boolean>()
         val afterwards = mutableListOf<() -> Unit>()
@@ -210,6 +214,10 @@ internal object PhoneSyncItems {
                 }
                 "requests" -> MessageRequests.applySync(edit, "requests", name, value)
                 "request" -> if (!privateChat(prefs, name)) MessageRequests.applySync(edit, "request", name, value)
+                "merge" -> if (!privateChat(prefs, name)) {
+                    if (value.isNullOrBlank() || value == name) merges.remove(name) else merges[name] = value
+                    mergesChanged = true
+                }
                 "sender" -> if (!privateChat(prefs, name)) {
                     if (value == "automated" || value == "person") edit.putString("senderType.$name", value) else edit.remove("senderType.$name")
                 }
@@ -249,6 +257,7 @@ internal object PhoneSyncItems {
                 "protocol" -> internet.firstOrNull { it.name.lowercase(Locale.ROOT) == name }?.let { edit.putBoolean(it.key(), value != "off") }
             }
         }
+        if (mergesChanged) edit.putString(ChatMerges.KEY, JSONObject(merges as Map<*, *>).toString())
         if (foldersChanged) {
             for ((folder, values) in folders) if (folder != "muted") edit.putString(folder, JSONArray(values).toString())
             Mutes.write(edit, folders.getValue("muted") to muteEnds.filterKeys { it in folders.getValue("muted") })
@@ -503,7 +512,7 @@ object SyncMergeRun {
     }
 
     private fun chatKeyPrivate(prefs: SharedPreferences, key: String) =
-        SyncMerge.group(key) in setOf("folder", "muted", TIMED, "favorite", "sender", "timer", "wallpaper", "request") && SyncMerge.name(key) != "*" &&
+        SyncMerge.group(key) in setOf("folder", "muted", TIMED, "favorite", "sender", "merge", "timer", "wallpaper", "request") && SyncMerge.name(key) != "*" &&
             PhoneSyncItems.privateChat(prefs, SyncMerge.name(key))
 
     /** When each item last changed on this phone, as far as merges noticed. */

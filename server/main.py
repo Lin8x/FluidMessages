@@ -65,6 +65,7 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/editor.js": ("editor.js", "text/javascript"), "/media.js": ("media.js", "text/javascript"), "/devices.js": ("devices.js", "text/javascript"),
          "/sync-memory.js": ("sync-memory.js", "text/javascript"),
          "/layout.js": ("layout.js", "text/javascript"),
+         "/merges.js": ("merges.js", "text/javascript"),
          "/one-time-code.js": ("one-time-code.js", "text/javascript"),
          "/chats.js": ("chats.js", "text/javascript"), "/look.js": ("look.js", "text/javascript"),
          "/features.css": ("features.css", "text/css"), "/settings.js": ("settings.js", "text/javascript"),
@@ -422,6 +423,19 @@ def clean_web_chats(value):
     if senders:
         # Automated sender or person, per chat, as the phone sets it (combined by the merge).
         clean["senders"] = dict(senders)
+    # Merged chats (the phone's ChatMerges): each member's address and the group's address it's merged into.
+    merges = value.get("merges", {})
+    if not isinstance(merges, dict) or len(merges) > 2000 or any(
+            not isinstance(key, str) or not isinstance(group, str) or not 0 < len(key) < 200 or not 0 < len(group) < 200
+            or key == group for key, group in merges.items()):
+        raise ValueError("Invalid chat settings")
+    if merges:
+        clean["merges"] = dict(merges)
+    dismissed = value.get("mergeDismissed", [])
+    if not isinstance(dismissed, list) or len(dismissed) > 2000 or any(not isinstance(pair, str) or len(pair) >= 400 for pair in dismissed):
+        raise ValueError("Invalid chat settings")
+    if dismissed:
+        clean["mergeDismissed"] = list(dict.fromkeys(dismissed))
     return clean
 
 

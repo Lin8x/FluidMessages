@@ -234,6 +234,8 @@ internal class InboxScreen(
     /** Decoy mode only: holding the title asks for the passcode to show the real inbox. Nothing on screen hints at it. */
     var titleHold: Runnable? = null
     var error by mutableStateOf<String?>(null)
+    /** "These look like the same person" (ChatMerges): shown above the chats until you review or dismiss it. */
+    var suggestion by mutableStateOf<MergeSuggestion?>(null)
     /** Messages → Chats | Communities shows (the live inbox, not decoy mode or the private folder). */
     var communitiesOffered by mutableStateOf(false)
     /** Communities is the side showing. */
@@ -380,6 +382,7 @@ internal class InboxScreen(
                                     bottom = if (dock) 87.dp else 16.dp),
                                 overscrollEffect = stretch,
                             ) {
+                                suggestion?.let { offer -> item(key = "merge-suggestion") { MergeSuggestionCard(offer, palette) } }
                                 itemsIndexed(threads, key = { _, thread -> thread.id }) { index, thread ->
                                     Box(Modifier.elasticRow(stretch, listState, index)) {
                                         ConversationRow(thread, palette, showTags, { open.accept(thread.id) }, { details.accept(thread.id) },
@@ -2193,5 +2196,24 @@ private fun ChannelEvent(line: ChatLine, palette: Palette, tint: Color) {
         Text(text + if (line.time.isNotEmpty()) " · " + line.time else "",
             Modifier.border(1.dp, ink.copy(alpha = .7f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
             color = ink, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+/** Two or more chats that look like the same person, offered for merging (ChatMerges). */
+internal data class MergeSuggestion(val title: String, val detail: String, val review: Runnable, val dismiss: Runnable)
+
+@Composable
+private fun MergeSuggestionCard(offer: MergeSuggestion, palette: Palette) {
+    Column(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 10.dp)
+        .border(1.5.dp, palette.inboxAction, RoundedCornerShape(18.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(offer.title, color = palette.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Text(offer.detail, color = palette.muted, fontSize = 14.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = offer.review::run, colors = ButtonDefaults.buttonColors(containerColor = palette.inboxAction,
+                contentColor = Color(MessageStyle.textOn(palette.inboxAction.toArgb())))) { Text("Review") }
+            OutlinedButton(onClick = offer.dismiss::run) { Text("Not the same", color = palette.ink) }
+        }
     }
 }

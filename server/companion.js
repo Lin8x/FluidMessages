@@ -1511,6 +1511,8 @@ async function openDetails({back} = {}) {
   }
   // Leave a channel or room on its server (servers.js).
   if (typeof leaveSection === 'function' && !sampleOn) nodes.push(leaveSection(route));
+  // Same person: Merge with another chat…, and Unmerge (merges.js).
+  if (typeof mergeSection === 'function') nodes.push(mergeSection(key));
   nodes.push(...conversationSettings(key, settings));
   detailsPage('Conversation details', nodes, back);
 }

@@ -829,3 +829,10 @@ button.mute-mark:hover { background: color-mix(in srgb, var(--action, var(--acce
 .interval-custom { display: flex; align-items: center; gap: .5rem; margin: -.25rem 0 .75rem; }
 .interval-custom input { width: 6rem; }
 .interval-custom select { width: auto; }
+
+/* "These look like the same person" above the chat list, and the merge picker (merges.js). */
+.merge-suggestion { display: grid; gap: .45rem; margin: .4rem .75rem .6rem; padding: .85rem 1rem; border-radius: 18px;
+  border: 1.5px solid var(--action, var(--accent)); background: var(--canvas); }
+.merge-suggestion p { margin: 0; font-size: .9rem; }
+.merge-pick { display: grid; text-align: start; gap: .1rem; }
+.merge-pick small { color: var(--muted); }
