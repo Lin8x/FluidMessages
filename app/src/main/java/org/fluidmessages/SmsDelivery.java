@@ -49,7 +49,7 @@ public final class SmsDelivery extends BroadcastReceiver {
      */
     private static String alertChannel(Context context, NotificationManager manager, SharedPreferences preferences, String address) {
         if (Mutes.isMuted(preferences, address)) return null;
-        if (!address.isEmpty() && MainActivity.addressList(preferences, "blocked").contains(address)) return null;
+        if (!address.isEmpty() && PhoneKeys.listed(context, MainActivity.addressList(preferences, "blocked"), address)) return null;
         var alert = MessageRequests.alertFor(context, preferences, address);
         if (alert == MessageRequests.Alert.NONE) return null;
         return alert == MessageRequests.Alert.QUIET ? quietChannel(manager)

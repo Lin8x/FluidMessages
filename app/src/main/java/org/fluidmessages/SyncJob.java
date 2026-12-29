@@ -505,6 +505,10 @@ public final class SyncJob extends JobService {
         for (int i = 0; i < all.length(); i++) {
             var row = all.getJSONObject(i);
             if (HiddenChats.rowHidden(prefs, row)) continue;
+            // The web groups chats the same way as this phone: one phone number, one key (PhoneKeys).
+            String raw = row.optString("address");
+            String phoneKey = PhoneKeys.canonical(context, raw);
+            if (phoneKey != null && !phoneKey.equals(raw)) row.put("address", phoneKey);
             String address = row.optString("address");
             if (!row.has("title") && contacts.allowed() && !Privacy.decoyMode(prefs) && SmsStore.validRecipient(address)) {
                 String name = names.computeIfAbsent(address, key -> { var match = contacts.find(key); return match == null ? "" : match.name(); });

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merging chats that are the same person</title>
+<meta name="claude:search" content="A clickable mockup of a messaging app suggesting that two chats are the same person and asking before merging them, with a way to merge any two chats by hand and to undo. A phone frame shows the inbox suggestion, a confirmation page comparing both chats, and the result. Like contact merging or duplicate detection.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Same person, one chat</h1>
+    <p>The same number written two ways (954 555 0100 and +1 954 555 0100) is now always one chat. When two chats only might be the same person, FluidMessages asks first. You can also merge any two chats yourself, and undo it.</p>
+  </div>
+  <div class="switch" role="group" aria-label="Start from">
+    <button type="button" data-start="suggest" aria-pressed="true">A suggestion</button>
+    <button type="button" data-start="manual" aria-pressed="false">Merge by hand</button>
+  </div>
+</header>
+<main class="stage" style="grid-template-columns:minmax(0,400px)">
+  <section class="side" aria-label="Phone">
+    <h2 class="side-title">Phone · FluidMessages (the web works the same way)</h2>
+    <div class="phone"><div class="screen" id="phone"></div></div>
+  </section>
+</main>
+<aside class="notes">
+  <h2>What it does</h2>
+  <ul>
+    <li><b>Certain: merged by itself.</b> One phone number in any form is one chat, on the phone and the web.</li>
+    <li><b>Likely: asks first.</b> Two chats with the same saved contact, or a number and a chat address linked to the same person, show a suggestion. Nothing merges until you say so.</li>
+    <li><b>Any two, by hand.</b> A chat's details have Merge with another chat…</li>
+    <li><b>Nothing is lost.</b> Merging shows both chats' messages together and sends from the address you pick. Unmerge splits them again.</li>
+  </ul>
+</aside>
+<script src="app.js"></script>
+</body>
+</html>

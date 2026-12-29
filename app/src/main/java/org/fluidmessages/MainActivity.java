@@ -337,6 +337,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        PhoneKeys.migrate(this, getSharedPreferences("fluid", MODE_PRIVATE));
         prefs = getSharedPreferences("fluid", MODE_PRIVATE);
         // A fresh install starts in the phone's light or dark mode; after that the choice is the user's.
         if (!prefs.contains("dark") && !prefs.getBoolean("onboarded", false)) {
@@ -2704,7 +2705,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private String rowAddress(JSONObject row) {
-        return GatewayClient.identity(prefs, row.optString("address"), contacts);
+        // One phone number, one chat, however the carrier wrote it (PhoneKeys).
+        return GatewayClient.identity(prefs, PhoneKeys.canonical(this, row.optString("address")), contacts);
     }
 
     private void invalidateRows() {
@@ -3107,8 +3109,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         else if (chat != null) lockOwner = chat;
     }
 
-    private void chat(String number, MessageProtocol format) {
+    private void chat(String given, MessageProtocol format) {
         if (textingGated()) return;
+        // A number from a notification, a link, or the keypad opens the same chat however it's written.
+        String number = PhoneKeys.canonical(this, given);
         relockFor("chat", number);
         var scopes = Privacy.lockedScopes(prefs, number, format);
         if (!scopes.isEmpty()) {

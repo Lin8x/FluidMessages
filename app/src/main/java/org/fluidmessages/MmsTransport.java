@@ -161,6 +161,9 @@ final class MmsTransport {
                 if (record != null) {
                     store.put(record);
                     SmsDelivery.notify(context, "New MMS message", record.getString("address"));
+                } else {
+                    // Never silently: say a picture message came but couldn't be read.
+                    SmsDelivery.notify(context, "A picture message couldn’t be opened", "");
                 }
             } else {
                 var record = store.find(id);
@@ -180,11 +183,13 @@ final class MmsTransport {
     static JSONObject decode(Context context, String id, byte[] data, int sim) throws Exception {
         if (!(new PduParser(data, false).parse() instanceof RetrieveConf message) || message.getFrom() == null) return null;
         String sender = address(message.getFrom());
-        if (!SmsStore.validRecipient(sender)) return null;
+        // Businesses and email gateways send from a name or an address, not a number: those still arrive.
+        if (sender == null || sender.isBlank()) return null;
+        boolean numbered = SmsStore.validRecipient(sender);
         var contacts = new ContactDirectory(context);
         var prefs = context.getSharedPreferences("fluid", Context.MODE_PRIVATE);
         String own = ownNumber(context, sim, prefs, contacts);
-        String senderKey = contacts.key(sender);
+        String senderKey = numbered ? contacts.key(sender) : sender;
         // Everyone the message was addressed to except the sender. Your own number is always among them.
         Map<String, String> recipients = new LinkedHashMap<>();
         for (var addresses : new EncodedStringValue[][]{message.getTo(), message.getCc()}) {
@@ -210,6 +215,8 @@ final class MmsTransport {
         var body = message.getBody();
         var text = new StringBuilder();
         byte[] image = null;
+        // Every picture comes through: the first on the message, each other one as a message right after it.
+        List<byte[]> moreImages = new java.util.ArrayList<>();
         byte[] other = null;
         String otherType = "", otherName = "";
         if (body != null) for (int i = 0; i < body.getPartsNum(); i++) {
@@ -220,8 +227,8 @@ final class MmsTransport {
             if (type.equals("text/plain") && text.length() < 2000) {
                 if (!text.isEmpty()) text.append('\n');
                 text.append(new EncodedStringValue(part.getCharset(), partData).getString());
-            } else if (image == null && type.startsWith("image/")) {
-                image = partData;
+            } else if (type.startsWith("image/")) {
+                if (image == null) image = partData; else if (moreImages.size() < 20) moreImages.add(partData);
             } else if (other == null && !type.equals("application/smil") && !type.startsWith("text/plain")) {
                 // Video, audio, contact cards, and other files arrive as one attachment, like a photo.
                 other = partData;
@@ -233,6 +240,13 @@ final class MmsTransport {
         var record = record(context, id, List.copyOf(members.values()), sender, text.toString(), false,
             System.currentTimeMillis(), image != null);
         if (image != null) ProtocolStore.get(context).putPhoto(id, image);
+        long when = record.optLong("date");
+        for (int i = 0; i < moreImages.size(); i++) {
+            String extraId = id + "-" + (i + 2);
+            var extra = record(context, extraId, List.copyOf(members.values()), sender, "", false, when + i + 1, true);
+            ProtocolStore.get(context).putPhoto(extraId, moreImages.get(i));
+            ProtocolStore.get(context).put(extra);
+        }
         if (other != null) {
             var kind = Attachment.kindFor(otherType);
             if (otherName.isEmpty() || otherName.equals("attachment")) otherName = kind.getLabel();

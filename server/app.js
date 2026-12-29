@@ -374,10 +374,30 @@ function automatedThread(key) {
 }
 function internet(protocol) { return !['sms', 'mms', 'rcs', undefined, ''].includes(protocol); }
 
+// One phone number, one chat (the phone's PhoneKeys): a number written without its country code joins the chat for
+// its "+" form when the last ten digits match, so "954 555 0100" and "+1 954 555 0100" are one conversation.
+const PHONE_LIKE = /^[+0-9().\s-]{7,}$/;
+function phoneTail(address) {
+  if (!PHONE_LIKE.test(address || '') || /[*#]/.test(address)) return '';
+  const digits = address.replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : '';
+}
+let phoneForms = new Map();
+function samePhoneAddress(address) {
+  const tail = phoneTail(address);
+  return (tail && phoneForms.get(tail)) || address;
+}
+
 function rebuildThreads() {
   threads = new Map();
+  phoneForms = new Map();
+  for (const message of inbox) {
+    const tail = phoneTail(message.address);
+    if (tail && message.address.startsWith('+') && !phoneForms.has(tail)) phoneForms.set(tail, message.address);
+  }
   const now = Date.now();
   for (const message of inbox) {
+    if (phoneTail(message.address)) message.address = samePhoneAddress(message.address);
     // Disappearing messages leave the screen when their time is up, before the next sync deletes them.
     if (message.expires && message.expires <= now) continue;
     const key = threadKey(message);
@@ -1064,6 +1084,12 @@ function emptyActions(list) {
 }
 
 function select(key) {
+  // A number typed in another form opens the chat that already has it.
+  if (key && !threads.has(key)) {
+    const [address, rest] = key.split('\u001f');
+    const same = samePhoneAddress(address);
+    if (same !== address) key = rest === undefined ? same : same + '\u001f' + rest;
+  }
   if (typeof closeDetailsPage === 'function') closeDetailsPage(false);
   if (!get('schedule').hidden) drafts.set(active, get('body').value);
   active = key;
