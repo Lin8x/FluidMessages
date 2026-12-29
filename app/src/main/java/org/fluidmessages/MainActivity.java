@@ -3868,9 +3868,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         String subtitle = irc ? (topic.isEmpty() ? "IRC channel" : "Topic: " + topic) + " · " + (members.size() + (channel == null ? 1 : 0)) + " people"
             : members.isEmpty() ? (sample ? "Sample contact" : phone ? key : "Conversation")
             : (sample ? "Sample group · " : "") + (members.size() + 1) + " members including you";
+        // Contact info: a tap copies it; a long press offers Message, Call, Email, or Map, where they apply.
         List<SettingsAction> info = new ArrayList<>();
         if (phone && contact != null) {
-            for (var field : ContactFields.forNumber(this, key)) info.add(action(field.getLabel(), field.getValue(), () -> useContactField(field, name)));
+            for (var field : ContactFields.forNumber(this, key)) info.add(new SettingsAction(field.getLabel(), field.getValue(),
+                () -> copyToClipboard(field.getLabel(), field.getValue()), false, null, null, null, () -> useContactField(field, name), "More options"));
+        }
+        if (info.isEmpty() && members.isEmpty() && !sample && !key.startsWith(Privacy.DECOY)) {
+            // A number that isn't in Contacts, or a username on Matrix, XMPP, Telegram, IRC, or Email: still one tap to copy.
+            String shown = phone ? key : key.replaceFirst("^[a-z]+:", "");
+            String label = phone ? "Phone number" : activeProtocol != null ? activeProtocol.label + " address" : "Address";
+            info.add(new SettingsAction(label, shown, () -> copyToClipboard(label, shown)));
         }
         BlockChoice block = group || key.startsWith(Privacy.DECOY) ? null : sample
             ? new BlockChoice(name, sampleBlocked(original), on -> setSampleBlocked(original, on))

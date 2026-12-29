@@ -41,7 +41,9 @@ data class SettingsAction @JvmOverloads constructor(val label: String, val detai
                                                     /** On or off for a switch row; null for rows that open something. */
                                                     val toggle: Boolean? = null,
                                                     /** A SettingsIcons name, shown beside the row like the web's categories. */
-                                                    val icon: String? = null)
+                                                    val icon: String? = null,
+                                                    /** What a long press does, with what it's called for TalkBack; null for none. */
+                                                    val longPress: Runnable? = null, val longPressLabel: String? = null)
 data class SettingsSection(val label: String, val entries: List<SettingsAction>)
 
 /**

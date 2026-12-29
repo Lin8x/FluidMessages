@@ -882,19 +882,40 @@ function detailsHero(name, line, lock) {
 }
 
 /** One labelled row with a value and Copy, for addresses and numbers. */
+/** Puts [text] on the clipboard: the browser's clipboard where it's allowed, else the older copy command (plain http). */
+async function copyPlainText(text) {
+  try {
+    if (navigator.clipboard?.writeText && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (error) { /* falls back below */ }
+  const field = Object.assign(document.createElement('textarea'), {value: text, readOnly: true});
+  field.style.cssText = 'position:fixed;inset-inline-start:-9999px;top:0;opacity:0';
+  document.body.append(field);
+  field.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
+  field.remove();
+  return copied;
+}
+
+/** A number, username, or address on a details or contact page: a tap anywhere on it copies it. */
 function detailRow(label, value, extra) {
   const row = element('div', '', 'detail-row');
-  const words = element('span', '', 'detail-words');
+  const words = element('button', '', 'detail-words detail-copy');
+  words.type = 'button';
+  words.setAttribute('aria-label', 'Copy ' + label + ': ' + value);
   words.append(element('strong', value), element('small', label));
+  const hint = element('span', 'Copy', 'detail-copy-hint');
+  hint.setAttribute('aria-hidden', 'true');
+  words.addEventListener('click', async () => {
+    const copied = await copyPlainText(value);
+    hint.textContent = copied ? 'Copied' : 'Select to copy';
+    if (typeof say === 'function') say(copied ? 'Copied ' + value + '.' : 'Couldn’t copy. Press and hold it to select it.', !copied);
+    clearTimeout(words.reset);
+    words.reset = setTimeout(() => { hint.textContent = 'Copy'; }, 1800);
+  });
   row.append(words);
   if (extra) row.append(extra);
-  if (navigator.clipboard?.writeText) {
-    const copy = element('button', 'Copy', 'quiet small-button');
-    copy.type = 'button';
-    copy.setAttribute('aria-label', 'Copy ' + value);
-    copy.addEventListener('click', () => navigator.clipboard.writeText(value).then(() => { copy.textContent = 'Copied'; }).catch(() => {}));
-    row.append(copy);
-  }
+  row.append(hint);
   return row;
 }
 

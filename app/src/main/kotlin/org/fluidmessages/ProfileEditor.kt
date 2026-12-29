@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -249,6 +250,7 @@ private fun WaysToReach(name: String, ways: List<SettingsAction>, addWay: Runnab
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun DetailGroup(title: String, actions: List<SettingsAction>) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -274,8 +276,12 @@ private fun DetailGroup(title: String, actions: List<SettingsAction>) {
                         }
                         return@forEachIndexed
                     }
+                    val long = action.longPress
                     Row(Modifier.fillMaxWidth()
-                        .then(if (action.info) Modifier else Modifier.clickable(role = Role.Button, onClick = action.action::run))
+                        .then(if (action.info) Modifier
+                            else if (long != null) Modifier.combinedClickable(role = Role.Button, onClickLabel = "Copy",
+                                onLongClickLabel = action.longPressLabel, onLongClick = long::run, onClick = action.action::run)
+                            else Modifier.clickable(role = Role.Button, onClick = action.action::run))
                         .heightIn(min = 62.dp).padding(horizontal = 15.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

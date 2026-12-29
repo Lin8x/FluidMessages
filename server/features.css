@@ -189,6 +189,11 @@ dialog.sheet.editor-sheet > * { margin-inline: 0 !important; }
 .detail-words { display: grid; flex: 1; min-width: 0; gap: .1rem; text-align: start; }
 .detail-words strong { font-weight: 600; overflow-wrap: anywhere; }
 .detail-words small { color: var(--muted); font-size: .8rem; line-height: 1.35; }
+/* Contact info copies on a tap (chats.js detailRow): the whole number or address is the button. */
+button.detail-copy { border: 0; background: none; padding: .35rem 0; color: inherit; font: inherit; cursor: pointer; border-radius: 10px; user-select: text; }
+button.detail-copy:hover strong { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+button.detail-copy:focus-visible { outline: 2px solid var(--action, var(--accent)); outline-offset: 2px; }
+.detail-copy-hint { flex: none; color: var(--action, var(--accent)); font-size: .82rem; font-weight: 600; }
 .small-button { min-height: 34px; padding: .2rem .6rem; font-size: .84rem; }
 .member-list { display: grid; }
 .member-row { width: 100%; padding: .35rem 0; border: 0; border-radius: 0; background: none; }
