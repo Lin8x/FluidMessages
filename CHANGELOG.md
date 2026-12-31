@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.82.1 (2026-12-30)
+
+Chats and Communities are back as a switch right under search, where they were, instead of tucked in the Filters menu.
+
 ## 0.82.0 (2026-12-30)
 
 Looks and feels much more like iOS Messages: the Inter typeface with Apple's spacing, iOS sizes for bubbles, rows, the search field, and the message box, a cleaner inbox (search right under the title, Chats and Communities in Filters), a header with just the photo and name, group names above the bubbles, frameless photos, and Send later and the send method in the + menu. Every feature is still there.
