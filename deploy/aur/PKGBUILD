@@ -2,7 +2,7 @@
 # FluidMessages Web, the computer app, repackaged from the .deb attached to each GitHub release.
 # scripts/update-aur writes this file and .SRCINFO for every release and pushes them to the AUR.
 pkgname=fluidmessages-web-bin
-pkgver=0.82.1
+pkgver=0.82.2
 pkgrel=1
 pkgdesc="Your phone's texts, calls, and chats on your computer (FluidMessages Web)"
 arch=('x86_64' 'aarch64')
@@ -17,10 +17,10 @@ options=('!strip' '!debug')
 source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/Lin8x/FluidMessages/v${pkgver}/LICENSE")
 noextract=("LICENSE-${pkgver}")
 sha256sums=('cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30')
-source_x86_64=("FluidMessages-Web-0.82.1-Linux-amd64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.82.1/FluidMessages-Web-0.82.1-Linux-amd64.deb")
-sha256sums_x86_64=('813c90b98a096c10130cf4254588ba608d6099569a4f78811a0a878ed1c38cdf')
-source_aarch64=("FluidMessages-Web-0.82.1-Linux-arm64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.82.1/FluidMessages-Web-0.82.1-Linux-arm64.deb")
-sha256sums_aarch64=('a359035668cf9f50594bffa170e433c40590045496e16f6bd09c97ad090ed03c')
+source_x86_64=("FluidMessages-Web-0.82.2-Linux-amd64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.82.2/FluidMessages-Web-0.82.2-Linux-amd64.deb")
+sha256sums_x86_64=('a9e98e8cb2b03cbef0af8d5b2285b8d4f796776caf747e9c664eb6bdad150139')
+source_aarch64=("FluidMessages-Web-0.82.2-Linux-arm64.deb::https://github.com/Lin8x/FluidMessages/releases/download/v0.82.2/FluidMessages-Web-0.82.2-Linux-arm64.deb")
+sha256sums_aarch64=('896e4a2d125fc3220f1e2056743f381a3994aae448bc603a9e56aaa06f598452')
 
 package() {
   bsdtar -xf data.tar.xz -C "$pkgdir"
