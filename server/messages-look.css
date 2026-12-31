@@ -616,3 +616,9 @@ body { letter-spacing: -.08px; }
   letter-spacing: -.15px; min-height: 32px; padding-block: 6px; }
 .thread[data-unread="true"] .thread-copy > strong, .thread-copy > strong { font-weight: 600; }
 .thread-head h2 { letter-spacing: -.08px; }
+
+/* A link card runs to the bubble's bottom edge on every window shape (the wide padding rule above would leave a strip). */
+#conversation > .message .bubble:has(> .link-preview:last-child) { padding-bottom: 0; }
+/* Tapbacks sit out on the bubble's corner, over the edge rather than the first word, as on iOS. */
+#conversation > .message .ml-tapback { top: -20px; inset-inline-end: -18px; }
+#conversation > .message.out .ml-tapback { inset-inline-end: auto; inset-inline-start: -18px; }
