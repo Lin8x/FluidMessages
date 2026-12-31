@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.82.3 (2026-12-31)
+
+Back to the 0.81 layout on the phone and the web, now in Inter: full-size Chats and Communities, the service and lock under each chat's name, the via chip over the box, and the roomier inbox rows.
+
 ## 0.82.2 (2026-12-31)
 
 The service, members, lock, connection, and Tor marks are back under the chat's name, the "via RCS" chip is back over the message box, and inbox rows list every service a chat uses again.

@@ -74,11 +74,20 @@ internal fun GroupAvatar(members: List<GroupMember>, size: Int, ring: Color) {
 
 /** Inbox tags: small outlined labels in each protocol's color, shaded so they stay readable on the inbox background. */
 @Composable
-internal fun ProtocolTags(thread: ThreadRow, appearance: Appearance, mutedColor: Color = Color.Gray) {
-    // Quiet gray words, the way a familiar messages app names a chat's service; bubble colors still tell them apart.
-    Row(Modifier.padding(top = 2.dp, bottom = 1.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+internal fun ProtocolTags(thread: ThreadRow, appearance: Appearance, mutedColor: Color = Color.Gray, marks: Boolean = true) {
+    val labels = thread.protocol.ifBlank { "SMS" }.split(" · ")
+    Row(Modifier.padding(top = 3.dp, bottom = 1.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(protocolTagText(thread), color = mutedColor, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        for (label in labels) {
+            val format = MessageProtocol.values().firstOrNull { it.label == label }
+            val automated = thread.automated && (format == null || format == MessageProtocol.SMS || format == MessageProtocol.MMS)
+            val base = if (automated) Color(appearance.automated) else format?.tint(appearance) ?: Color(appearance.accent)
+            val ink = if (appearance.dark) base else accessibleBubbleFill(base)
+            Text(if (automated) "Automated" else label, Modifier.border(1.dp, ink.copy(alpha = .75f), RoundedCornerShape(5.dp))
+                .padding(horizontal = 5.dp), color = ink, fontSize = 11.sp, lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        if (!marks) return@Row
         // An IRC, Matrix, or XMPP chat's connection, right beside its tag.
         if (thread.connection.isNotEmpty()) ConnectionMark(thread.connection, appearance, mutedColor)
         // Through Tor right now: the onion, right after the plug (TorChat).

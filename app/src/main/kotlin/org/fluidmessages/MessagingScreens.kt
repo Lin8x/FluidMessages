@@ -593,18 +593,9 @@ internal fun ConversationRow(thread: ThreadRow, palette: Palette, showProtocol: 
                     Spacer(Modifier.width(5.dp))
                     DrawGlyph(Glyph.Forward, palette.muted.copy(alpha = .7f), Modifier.size(11.dp))
                 }
-                val preview = remember(thread.preview, thread.protocol, thread.automated, showProtocol) {
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        if (showProtocol) {
-                            pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium))
-                            append(protocolTagText(thread))
-                            pop()
-                            if (thread.preview.isNotEmpty()) append(" · ")
-                        }
-                        append(thread.preview)
-                    }
-                }
-                Text(preview, Modifier.padding(top = 2.dp), color = palette.muted,
+                // The services, as small outlined tags in each one's color (the marks already sit by the name).
+                if (showProtocol) ProtocolTags(thread, palette.appearance, palette.muted, marks = false)
+                Text(thread.preview, Modifier.padding(top = 2.dp), color = palette.muted,
                     fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
