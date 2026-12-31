@@ -546,4 +546,3 @@ new MutationObserver(() => {
     send.addEventListener('click', (event) => { if (timer === -1) { event.preventDefault(); event.stopImmediatePropagation(); timer = 0; } }, true);
   }
 })();
-
