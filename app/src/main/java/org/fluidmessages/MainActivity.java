@@ -3695,8 +3695,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         MessageFeedback.play(this, prefs, ChatSounds.send(prefs, address), false);
     }
 
-    private static final String[] TONE_VALUES = {"", MessageFeedback.FLUID, MessageFeedback.DEFAULT, MessageFeedback.SILENT};
-    private static final String[] TONE_LABELS = {"The usual sound", "Fluid", "Device default", "Silent"};
+    private static final String[] TONE_VALUES = {"", MessageFeedback.FLUID, MessageFeedback.CLASSIC, MessageFeedback.DEFAULT, MessageFeedback.SILENT};
+    private static final String[] TONE_LABELS = {"The usual sound", "Soft", "Classic", "Device default", "Silent"};
 
     private static String toneLabel(String value) {
         if (value == null || value.isEmpty()) return "Usual";

@@ -383,7 +383,11 @@ internal class InboxScreen(
                                 overscrollEffect = stretch,
                             ) {
                                 suggestion?.let { offer -> item(key = "merge-suggestion") { MergeSuggestionCard(offer, palette) } }
-                                itemsIndexed(threads, key = { _, thread -> thread.id }) { index, thread ->
+                                // The Messages look: pinned chats as circles above the list (not while searching).
+                                val pins = if (search.isEmpty()) threads.filter { it.pinned }.take(9) else emptyList()
+                                if (pins.isNotEmpty()) item(key = "pinned") { PinnedCircles(pins, palette) { open.accept(it) } }
+                                val listed = if (pins.isEmpty()) threads else threads.filterNot { pin -> pins.any { it.id == pin.id } }
+                                itemsIndexed(listed, key = { _, thread -> thread.id }) { index, thread ->
                                     Box(Modifier.elasticRow(stretch, listState, index)) {
                                         ConversationRow(thread, palette, showTags, { open.accept(thread.id) }, { details.accept(thread.id) },
                                             if (sample) null else ({ more.accept(thread.id) }))
@@ -478,8 +482,8 @@ internal fun ConversationRow(thread: ThreadRow, palette: Palette, showProtocol: 
                 .padding(horizontal = 5.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.width(10.dp)) {
-                if (thread.unread) Box(Modifier.size(6.dp).background(palette.inboxAction, CircleShape))
+            Box(Modifier.width(14.dp)) {
+                if (thread.unread) Box(Modifier.size(10.dp).background(palette.inboxAction, CircleShape))
             }
             Box(Modifier.clip(CircleShape).clickable(onClick = details).semantics {
                 contentDescription = "Contact info for ${thread.name}"
@@ -801,13 +805,14 @@ internal class ConversationScreen @JvmOverloads constructor(
                         .padding(start = 7.dp, end = 10.dp, top = 2.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         ActionIcon("Back to messages", Glyph.Back, palette.toolbarAction) { back.run() }
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                        // The Messages look: the photo with the name under it, centered; tapping opens the details.
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                             .clickable(onClickLabel = "Conversation details") { details.run() },
-                            verticalAlignment = Alignment.CenterVertically) {
-                            if (headerMembers.size > 1) GroupAvatar(headerMembers, 39, palette.toolbar)
-                            else Avatar(initials, name, 39, photo, photoUri)
-                            Column(Modifier.padding(start = 10.dp)) {
-                            Text(name, fontSize = 17.sp, color = chromeInk, fontWeight = FontWeight.SemiBold,
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (headerMembers.size > 1) GroupAvatar(headerMembers, 34, palette.toolbar)
+                            else Avatar(initials, name, 34, photo, photoUri)
+                            Column(Modifier.padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$name ›", fontSize = 13.sp, color = chromeInk, fontWeight = FontWeight.Medium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val mode = when {
                                 sample && group -> "Sample group · ${sampleMembers.size + 1} members"
@@ -1264,7 +1269,9 @@ private fun MessageBubble(
     val motion = palette.appearance.speed
     val entrance = remember { Animatable(if (animate && motion > 0) 0f else 1f) }
     LaunchedEffect(animate) {
-        if (animate && motion > 0 && entrance.value < 1f) entrance.animateTo(1f, tween(motion))
+        // The Messages look: a spring with a little overshoot, yours rising from the message box, theirs popping in.
+        if (animate && motion > 0 && entrance.value < 1f) entrance.animateTo(1f,
+            androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
     }
     val round = palette.appearance.radius.dp
     val inner = minOf(round, 7.dp)
@@ -1340,12 +1347,14 @@ private fun MessageBubble(
         val bubbleWidth = minOf(maxWidth * .80f, 460.dp)
         Column(Modifier.align(if (line.outgoing) Alignment.CenterEnd else Alignment.CenterStart)
             .graphicsLayer {
-                alpha = entrance.value
-                translationY = (1 - entrance.value) * 10.dp.toPx()
+                alpha = entrance.value.coerceIn(0f, 1f)
+                translationY = (1 - entrance.value) * (if (line.outgoing) 36 else 8).dp.toPx()
                 translationX = drag
+                val arrive = .75f + .25f * entrance.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (line.outgoing) 1f else 0f, 1f)
                 val (effectScale, effectTurn) = bubbleEffectScale(effect?.second, effectProgress.value)
                 val moved = reactionBubbleMotion(reactionMotion, reactionProgress.value)
-                scaleX = effectScale * moved.scale; scaleY = effectScale * moved.scale; rotationZ = effectTurn + moved.rotation
+                scaleX = arrive * effectScale * moved.scale; scaleY = arrive * effectScale * moved.scale; rotationZ = effectTurn + moved.rotation
                 translationX += moved.dx.dp.toPx(); translationY += moved.dy.dp.toPx()
             }, horizontalAlignment = if (line.outgoing) Alignment.End else Alignment.Start) {
             Box(Modifier.onGloballyPositioned { coordinates ->
@@ -1757,10 +1766,10 @@ private fun Composer(
             DrawGlyph(Glyph.Plus, palette.toolbarAction, Modifier.size(24.dp))
         }
         Surface(
-            Modifier.weight(1f), color = palette.toolbar, shape = RoundedCornerShape(24.dp),
+            Modifier.weight(1f), color = palette.toolbar, shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, palette.edge),
         ) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 13.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(start = 13.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
                 verticalAlignment = Alignment.Bottom) {
                 // The text lives in a TextFieldState so keyboards can insert GIFs and stickers straight into the chat.
                 val field = androidx.compose.foundation.text.input.rememberTextFieldState(draft)
@@ -1811,7 +1820,7 @@ private fun Composer(
                     onLongClick = longSend, onClick = send)
                     .semantics { contentDescription = "Send message" }, contentAlignment = Alignment.Center) {
                     val color = if (ready) Color(MessageStyle.filledControl(sendColor.toArgb())) else palette.wash
-                    Box(Modifier.size(33.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(30.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
                         DrawGlyph(Glyph.Send, if (ready) Color(MessageStyle.filledControlInk(sendColor.toArgb()))
                             else palette.toolbarInk.copy(alpha = .65f), Modifier.size(18.dp))
                     }
@@ -2214,6 +2223,27 @@ private fun MergeSuggestionCard(offer: MergeSuggestion, palette: Palette) {
             Button(onClick = offer.review::run, colors = ButtonDefaults.buttonColors(containerColor = palette.inboxAction,
                 contentColor = Color(MessageStyle.textOn(palette.inboxAction.toArgb())))) { Text("Review") }
             OutlinedButton(onClick = offer.dismiss::run) { Text("Not the same", color = palette.ink) }
+        }
+    }
+}
+
+
+/** Pinned chats as large circles with first names, three to a row, above the chat list (the Messages look). */
+@Composable
+private fun PinnedCircles(pins: List<ThreadRow>, palette: Palette, open: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (row in pins.chunked(3)) Row(Modifier.fillMaxWidth()) {
+            for (pin in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${pin.name}") { open(pin.id) }
+                .padding(vertical = 4.dp).semantics { contentDescription = pin.name + if (pin.unread) ", unread" else "" },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box {
+                    if (pin.members.size > 1 && pin.photo == 0 && pin.photoUri == null) GroupAvatar(pin.members, 70, palette.bg)
+                    else Avatar(pin.initials, pin.name, 70, pin.photo, pin.photoUri, pin.photoRevision)
+                    if (pin.unread) Box(Modifier.align(Alignment.TopStart).size(14.dp).background(palette.inboxAction, CircleShape))
+                }
+                Text(pin.name.substringBefore(' '), color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

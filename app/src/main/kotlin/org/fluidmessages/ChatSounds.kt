@@ -48,7 +48,7 @@ object ChatSounds {
 
     /** Whether this phone can play [value]; FluidMessages Web's own sounds (pop, ding…) play the usual sound here. */
     @JvmStatic
-    fun playable(value: String?) = value == "fluid" || value == "default" || value == "silent" || value?.startsWith("tone:") == true
+    fun playable(value: String?) = value == "fluid" || value == "classic" || value == "default" || value == "silent" || value?.startsWith("tone:") == true
 
     /** The sound sending in [address] plays: its own, or the usual one. */
     @JvmStatic

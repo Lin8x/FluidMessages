@@ -75,7 +75,8 @@ internal fun ToneChooser(prefs: SharedPreferences, receive: Boolean, motion: Int
         if (usualLabel != null) add(Choice("", usualLabel))
         add(Choice(MessageFeedback.SILENT, "Silent"))
         add(Choice(MessageFeedback.DEFAULT, "Device default"))
-        add(Choice(MessageFeedback.FLUID, if (receive) "Fluid receive chime" else "Fluid send sound"))
+        add(Choice(MessageFeedback.FLUID, if (receive) "Soft chime" else "Soft swoosh"))
+        add(Choice(MessageFeedback.CLASSIC, if (receive) "Classic chime" else "Classic swish"))
         add(Choice("picker", "Choose a device tone or file"))
     }
     // A tone from the device, or a FluidMessages Web sound (pop, ding…) chosen on a computer, which plays the usual sound here.

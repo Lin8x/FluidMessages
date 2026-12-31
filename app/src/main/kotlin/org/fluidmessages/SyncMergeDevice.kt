@@ -27,7 +27,7 @@ internal object PhoneSyncItems {
     /** Appearance item → phone setting and its default. */
     private val ints = mapOf("radius" to ("radius" to 18), "size" to ("size" to 16), "padding" to ("padding" to 12),
         "chromeOpacity" to ("chromeOpacity" to 84), "speed" to ("speed" to 220))
-    private val strings = mapOf("wallpaper" to ("wallpaper" to "none"), "searchPosition" to ("searchPosition" to "bottom"),
+    private val strings = mapOf("wallpaper" to ("wallpaper" to "none"), "searchPosition" to ("searchPosition" to "top"),
         "toolbarFinish" to ("toolbarFinish" to "plain"), "density" to ("inboxDensity" to "standard"))
     private val bools = mapOf("tails" to "bubbleTails", "exactTimes" to "exactTimes", "combineProtocols" to "combineProtocols")
     private val modes = mapOf("tagMode" to DisplayRules.TAGS, "encryptionMode" to DisplayRules.ENCRYPTION)
@@ -63,7 +63,12 @@ internal object PhoneSyncItems {
             if (item == "wallpaper" && WallpaperPhotos.isPhoto(value)) value = "photo"
             if (value != setting.second) items["look:$item"] = value
         }
-        for ((item, setting) in bools) if (prefs.getBoolean(setting, false)) items["look:$item"] = "true"
+        // Bubble tails are on unless turned off (the Messages look); the others are off unless turned on.
+        for ((item, setting) in bools) {
+            val usual = item == "tails"
+            val value = prefs.getBoolean(setting, usual)
+            if (value != usual) items["look:$item"] = value.toString()
+        }
         for ((item, setting) in modes) DisplayRules.mode(prefs, setting).takeIf { it != "auto" }?.let { items["look:$item"] = it }
         runCatching { JSONObject(prefs.getString("chatProfiles", "{}") ?: "{}") }.getOrNull()?.let { profiles ->
             for (address in profiles.keys()) {
@@ -176,7 +181,7 @@ internal object PhoneSyncItems {
                     name in strings -> strings.getValue(name).let { (setting, _) ->
                         if (value == null) edit.remove(setting) else if (value != "photo") edit.putString(setting, value)
                     }
-                    name in bools -> edit.putBoolean(bools.getValue(name), value == "true")
+                    name in bools -> edit.putBoolean(bools.getValue(name), value?.let { it == "true" } ?: (name == "tails"))
                     name in modes -> if (value == null) edit.putString(modes.getValue(name), "auto") else edit.putString(modes.getValue(name), value)
                 }
                 "wallpaper" -> if (!privateChat(prefs, name) && value != "photo") afterwards += {

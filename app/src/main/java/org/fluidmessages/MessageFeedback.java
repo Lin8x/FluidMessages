@@ -14,7 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 final class MessageFeedback {
-    static final String FLUID = "fluid", DEFAULT = "default", SILENT = "silent";
+    /** "fluid": the soft swoosh and two-note chime of the Messages look; "classic": the earlier swish and chime. */
+    static final String FLUID = "fluid", CLASSIC = "classic", DEFAULT = "default", SILENT = "silent";
     private static final String DEVICE_TONE = "tone:";
     /** The notification channel's sound always plays as a notification; in-app sounds follow {@link SoundPrefs#STREAM}. */
     private static final AudioAttributes AUDIO = new AudioAttributes.Builder()
@@ -27,7 +28,7 @@ final class MessageFeedback {
 
     static String selection(SharedPreferences prefs, boolean receive) {
         String saved = prefs.getString(toneKey(receive), "");
-        if (saved.equals(FLUID) || saved.equals(DEFAULT) || saved.equals(SILENT) || deviceTone(saved) != null) return saved;
+        if (saved.equals(FLUID) || saved.equals(CLASSIC) || saved.equals(DEFAULT) || saved.equals(SILENT) || deviceTone(saved) != null) return saved;
         // Fluid sounds are the default. Someone who switched the old on/off sound setting off keeps their choice.
         String legacy = receive ? "receiveSound" : "sound";
         if (prefs.contains(legacy)) return prefs.getBoolean(legacy, false) ? FLUID : (receive ? DEFAULT : SILENT);
@@ -48,8 +49,8 @@ final class MessageFeedback {
 
     static Uri toneUri(Context context, String choice, boolean receive) {
         if (choice.equals(SILENT)) return null;
-        if (choice.equals(FLUID)) return Uri.parse("android.resource://" + context.getPackageName()
-            + "/raw/" + (receive ? "message_receive" : "message_send"));
+        if (choice.equals(FLUID) || choice.equals(CLASSIC)) return Uri.parse("android.resource://" + context.getPackageName()
+            + "/raw/" + (receive ? "message_receive" : "message_send") + (choice.equals(CLASSIC) ? "_classic" : ""));
         Uri device = deviceTone(choice);
         return device == null ? Settings.System.DEFAULT_NOTIFICATION_URI : device;
     }
@@ -97,7 +98,8 @@ final class MessageFeedback {
     private static String channelId(String choice) {
         return switch (choice) {
             case DEFAULT -> "messages";
-            case FLUID -> "fluid_chime";
+            case FLUID -> "soft_chime";
+            case CLASSIC -> "fluid_chime";
             case SILENT -> "messages_silent";
             default -> "messages_tone_" + UUID.nameUUIDFromBytes(choice.getBytes(StandardCharsets.UTF_8));
         };
@@ -109,7 +111,8 @@ final class MessageFeedback {
         String id = channelId(choice);
         String name = switch (choice) {
             case DEFAULT -> "Messages";
-            case FLUID -> "Messages with Fluid chime";
+            case FLUID -> "Messages with Soft chime";
+            case CLASSIC -> "Messages with Classic chime";
             case SILENT -> "Messages without sound";
             default -> "Messages with a device tone";
         };

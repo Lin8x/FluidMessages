@@ -536,7 +536,7 @@ function lookExtras({themes, colorsBox, bubbles, refresh}) {
   const opacity = lookSlider('Toolbar opacity', webLook.chromeOpacity ?? 84, 25, 100, '%', (value) => saveWebLook({...webLook, chromeOpacity: value}));
   opacity.hidden = (webLook.toolbarFinish || 'plain') !== 'floating';
   inbox.append(
-    lookChoice('Search position', webLook.searchPosition || 'bottom', [['top', 'Top search bar'], ['bottom', 'Bottom dock']],
+    lookChoice('Search position', webLook.searchPosition || 'top', [['top', 'Top search bar'], ['bottom', 'Bottom dock']],
       (value) => saveWebLook({...webLook, searchPosition: value}, true)),
     lookChoice('Toolbar finish', webLook.toolbarFinish || 'plain', [['plain', 'Plain'], ['tinted', 'Tinted'], ['floating', 'Floating translucent']],
       (value) => { opacity.hidden = value !== 'floating'; saveWebLook({...webLook, toolbarFinish: value}, true); }),
@@ -544,7 +544,7 @@ function lookExtras({themes, colorsBox, bubbles, refresh}) {
     lookChoice('Inbox density', webLook.density || 'standard', [['compact', 'Compact'], ['standard', 'Standard'], ['roomy', 'Roomy']],
       (value) => saveWebLook({...webLook, density: value}, true)));
 
-  bubbles.querySelector('summary').after(checkbox('Bubble tails', !!webLook.tails, (value) => saveWebLook({...webLook, tails: value}, true),
+  bubbles.querySelector('summary').after(checkbox('Bubble tails', webLook.tails !== false, (value) => saveWebLook({...webLook, tails: value}, true),
     'A small tail on the last bubble in each run.'));
 
   // Haptics and motion belong to this browser's choices, so they apply even while colors follow the phone. Sounds

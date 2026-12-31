@@ -1,16 +1,16 @@
 {
   "title": "FluidMessages, Messages-style",
   "artifact": "https://claude.ai/artifact/NifudPAVzUqpzEzLvSATPC",
-  "approved": null,
-  "version": "0.79.0",
+  "approved": "2026-12-30",
+  "version": "0.80.0",
   "commit": "833169c",
   "mirrors": [
-    "server/style.css",
-    "server/features.css",
-    "server/chat-features.css",
-    "server/app.js",
+    "server/messages-look.css",
+    "server/messages-look.js",
+    "server/look.js",
     "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt",
-    "app/src/main/kotlin/org/fluidmessages/AppTheme.kt",
-    "app/src/main/kotlin/org/fluidmessages/ChatSounds.kt"
+    "app/src/main/java/org/fluidmessages/MessageFeedback.java",
+    "app/src/main/res/raw/message_send.wav",
+    "app/src/main/res/raw/message_receive.wav"
   ]
 }

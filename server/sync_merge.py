@@ -34,8 +34,8 @@ MAX_ITEMS, MAX_VALUE = 20_000, 2_000
 THEMES = ("fluid", "midnight", "lavender", "evergreen", "tideline", "ember", "love", "rosewater")
 WALLPAPERS = ("none", "horizon", "aurora", "love", "orchard")
 # Web appearance keys, as items, with the default that means "no item".
-LOOK = {"theme": "fluid", "radius": "18", "size": "16", "padding": "12", "wallpaper": "none", "searchPosition": "bottom",
-        "toolbarFinish": "plain", "density": "standard", "tails": "false", "chromeOpacity": "84", "speed": "220",
+LOOK = {"theme": "fluid", "radius": "18", "size": "16", "padding": "12", "wallpaper": "none", "searchPosition": "top",
+        "toolbarFinish": "plain", "density": "standard", "tails": "true", "chromeOpacity": "84", "speed": "220",
         "exactTimes": "false", "combineProtocols": "false", "tagMode": "auto", "encryptionMode": "auto"}
 INTS = {"radius", "size", "padding", "chromeOpacity", "speed"}
 BOOLS = {"tails", "exactTimes", "combineProtocols"}
