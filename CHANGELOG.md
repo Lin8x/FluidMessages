@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.80.0 (2026-12-30)
+
+A fresh look with the feel of Messages: pinned chats as big circles above your chats, a centered chat header, bubble tails at the end of each run, a slimmer message box, and new messages that spring in. New soft sounds: a gentle swoosh when you send and a two-note chime when a message arrives (the earlier ones stay as Classic). Every feature is still here.
+
 ## 0.79.0 (2026-12-30)
 
 Merge chats that are the same person: several numbers, a number and a Matrix, Telegram, or email address, or a chat split by mistake. FluidMessages suggests chats with the same saved name and asks before merging; any chat's details have Merge with another chat and Unmerge. A merged chat replies the way they last wrote, and you can switch it. Merges sync with FluidMessages Web.
