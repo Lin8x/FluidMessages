@@ -56,6 +56,7 @@ The things below stand in the way of Option B today. Check them first.
 
 - **License:** Apache-2.0 (`LICENSE`).
 - **No closed parts:** no Google Play Services, Firebase, or other closed libraries, and no prebuilt `.jar`, `.aar`, or `.so` files besides Gradle's own wrapper. All libraries come from Google's Maven (AndroidX) and Maven Central: Compose and AndroidX, PdfBox-Android, JavaMail for Android, Smack (with MiniDNS, jxmpp, PGPainless, and BouncyCastle), JSch, Apache Commons Net, and Kotlin.
+- **Bundled font:** `app/src/main/res/font/inter_*.ttf` is Inter 4.1 by The Inter Project Authors (SIL Open Font License 1.1), the static Regular, Medium, SemiBold, and Bold cuts from [rsms/inter](https://github.com/rsms/inter). Its license ships at `app/src/main/assets/licenses/Inter-OFL.txt`.
 - **Bundled JavaScript:** `app/src/main/assets/jssip.min.js` is JsSIP 3.11.1 (MIT), already minified. Reviewers sometimes ask for the source of minified files. Point them to [jssip.net](https://jssip.net) and the version in the file header.
 - **No self-updates:** the `fdroid` flag turns off the GitHub update check and download.
 - **Anti-features:** the recipe flags `NonFreeNet`, because optional GIF search uses GIPHY and Tenor. Reviewers decide the final list.

@@ -470,6 +470,7 @@ wait_visible "Forwarded from Jordan Ellis" || fail "The forwarded text did not r
 if [[ "$("${device[@]}" shell dumpsys input_method)" == *"mInputShown=true"* ]]; then
     "${device[@]}" shell input keyevent KEYCODE_BACK
 fi
+tap_label "Change sender. Sending as you" || fail "Could not open the sample sender menu."
 tap_label "Send as Maya Chen" || fail "Could not select the sample contact as sender."
 tap_label "Message from Maya Chen" || fail "Could not switch the sample composer to the contact."
 "${device[@]}" shell input text 'Incoming%sfixture'
@@ -493,6 +494,7 @@ for _ in 1 2 3; do
     if ui | find_label "🎉" >/dev/null; then custom_seen=true; break; fi
 done
 "$custom_seen" || fail "The custom reaction did not appear on your own message."
+tap_label "Change sender. Sending as you" || fail "Could not open the sample group's sender menu."
 tap_label "Send as Jordan Ellis" || fail "Could not choose a group member as sender."
 tap_label "Message from Jordan Ellis" || fail "The group composer did not switch senders."
 "${device[@]}" shell input text 'Group%sfixture'

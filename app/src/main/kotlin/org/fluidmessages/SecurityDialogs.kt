@@ -615,7 +615,7 @@ object DecoyEditor {
                             val ink = bubbleTextColor(fill)
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = if (line.outgoing) Alignment.End else Alignment.Start) {
                                 BasicTextField(line.text, { lines[index] = line.copy(text = it.take(500)); problem = null },
-                                    textStyle = TextStyle(color = ink, fontSize = appearance.size.sp), cursorBrush = SolidColor(ink),
+                                    textStyle = TextStyle(color = ink, fontSize = appearance.size.sp, fontFamily = Inter), cursorBrush = SolidColor(ink),
                                     modifier = Modifier.widthIn(min = 80.dp, max = 280.dp).background(fill, RoundedCornerShape(18.dp))
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                     decorationBox = { field ->
