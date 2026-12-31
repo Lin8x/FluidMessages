@@ -3011,7 +3011,11 @@ def sign_in_test():
         check(call("/api/inbox", cookie=cookie)[0] == 200, "The session cookie didn't open the inbox")
         with closing(sqlite3.connect(request.directory / "demo.sqlite")) as db:
             stored = json.dumps(db.execute("SELECT * FROM auth_state").fetchall() + db.execute("SELECT * FROM auth_sessions").fetchall())
-        check(password not in stored and cookie.split("=", 1)[1] not in stored and "argon2id" in stored,
+        # Argon2id where this Python's cryptography has it (fluid_crypto.Argon2id), else the scrypt fallback (CI runners).
+        sys.path.insert(0, str(ROOT / "server"))
+        import fluid_crypto
+        scheme = "argon2id" if fluid_crypto.Argon2id is not None else "scrypt"
+        check(password not in stored and cookie.split("=", 1)[1] not in stored and f'"scheme": "{scheme}"' in stored.replace('\\"', '"'),
               "The password and session must only be stored as hashes")
 
         change = {"follow_phone": False, "web_appearance": {"theme": "ember", "mode": "dark", "radius": 99,
