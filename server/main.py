@@ -90,6 +90,8 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/samples/maya.webp": ("samples/maya.webp", "image/webp"), "/samples/jordan.webp": ("samples/jordan.webp", "image/webp"),
          # And the photo in the sample Photo Walk group (sample_lakeside.webp).
          "/samples/lakeside.webp": ("samples/lakeside.webp", "image/webp"),
+         # Inter (rsms/inter 4.1, SIL Open Font License: fonts/LICENSE-Inter.txt), the face on computers without Apple's.
+         "/fonts/InterVariable.woff2": ("fonts/InterVariable.woff2", "font/woff2"),
          "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"), "/sw.js": ("sw.js", "text/javascript"),
          "/favicon.ico": ("icons/favicon.ico", "image/x-icon"), "/icons/favicon-32.png": ("icons/favicon-32.png", "image/png"),
          "/icons/favicon-dark-32.png": ("icons/favicon-dark-32.png", "image/png"),

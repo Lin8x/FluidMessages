@@ -1120,9 +1120,9 @@ function select(key) {
   get('readonly').textContent = off ? (labels[protocol] || 'This protocol') + ' is turned off on your phone. This conversation is read-only.' : '';
   get('schedule').hidden = off || !!address && !senderAddress(address) && !internet(protocol);
   get('send').setAttribute('aria-label', internet(protocol) ? 'Send ' + labels[protocol] + ' message' : 'Send text message');
-  get('body').placeholder = internet(protocol) ? labels[protocol] + ' message' : phonePaired() ? 'Text message'
-    // A phone-sized window has room for about 30 letters in the box.
-    : matchMedia('(max-width: 520px)').matches ? 'Text · waits for your phone' : 'Text message · sends when your phone connects';
+  // The box names how it sends, like "Text Message · SMS" (about 30 letters fit on a phone).
+  get('body').placeholder = internet(protocol) ? labels[protocol] + ' message'
+    : 'Text Message · ' + (!phonePaired() ? 'waits for phone' : protocol === 'rcs' ? 'RCS preview' : automatedThread(key) ? 'SMS' : labels[protocol] || 'SMS');
   get('later').hidden = false;  // Internet chats schedule on FluidMessages Web; texts wait on the phone.
   // Click-to-call: your phone shows a "Tap to call" notification with the number ready to dial.
   get('call').hidden = !key || !phonePaired() || internet(protocol) || !senderAddress(address) || automatedThread(key);
@@ -1299,6 +1299,8 @@ function showThreads() {
   if (typeof updateTabBadges === 'function') updateTabBadges();
   if (typeof showMergeSuggestion === 'function') showMergeSuggestion();
   if (typeof showPinnedCircles === 'function') showPinnedCircles();
+  // Each row's service folds into its preview, and its marks sit by the time (messages-look.js).
+  if (typeof mlTidyRows === 'function') mlTidyRows();
 }
 
 /**
