@@ -3770,7 +3770,11 @@ def web_privacy_test():
         check(call("/api/auth/password", {"current": password, "password": distress}, cookie=real)[0] == 400,
               "The password could be changed to the emergency passcode")
         saved = stored()
-        check(all(value not in saved for value in (password, decoy, code, distress)) and saved.count("argon2id") >= 4,
+        sys.path.insert(0, str(ROOT / "server"))
+        import fluid_crypto
+        # Argon2id where this Python's cryptography has it, else the scrypt fallback (CI runners).
+        scheme = "argon2id" if fluid_crypto.Argon2id is not None else "scrypt"
+        check(all(value not in saved for value in (password, decoy, code, distress)) and saved.count(scheme) >= 4,
               "A password or passcode is stored in the clear")
 
         # Wrong codes count toward the sign-in rate limit, from one address.
