@@ -7559,7 +7559,7 @@ def multi_photo_test():
           and "set = setLines," in screens and "index in inSet" in screens,
           "The phone should show photos and videos from the same minute as one set, in a normal message bubble")
     # Holding a photo, video, or set opens the same menu as text, and a set shown one by one can go back together.
-    check("LocalBubbleHold provides { menu = true }" in screens and viewer.count("onLongClick = LocalBubbleHold.current") == 1
+    check("LocalBubbleHold provides { openMenu() }" in screens and "onLongClick = { openMenu() }" in screens and viewer.count("onLongClick = LocalBubbleHold.current") == 1
           and "onLongClick = LocalBubbleHold.current" in ui and '"Show as a set"' in screens and "setActions?.deleteAll?.invoke() ?: delete()" in screens,
           "Holding a photo, video, or set on the phone should open the message menu")
     check("'Show as a set'" in chats and "deleteAllForMe(set)" in chats and "function forwardMedia(" in media and "takeForwardedMedia()" in (ROOT / "server/companion.js").read_text()
