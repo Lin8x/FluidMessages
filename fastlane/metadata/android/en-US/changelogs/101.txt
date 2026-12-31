@@ -1,0 +1,1 @@
+Service tags are colored again: small outlined labels in each service's color (RCS, SMS, Matrix, XMPP, Email, IRC, Automated), the same on the phone and the web.

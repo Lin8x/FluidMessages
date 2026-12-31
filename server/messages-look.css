@@ -151,8 +151,8 @@ body, button, input, select, textarea { font-family: var(--ml-font); -webkit-fon
 :where(:root:not([data-shape="narrow"])) .thread[aria-current="true"] + .thread::before { opacity: 0; }
 
 /* Service tags stay, as quiet gray words. */
-.tags .tag { border: 0 !important; background: none !important; padding: 0; color: var(--muted) !important; font-size: 12px; font-weight: 500; letter-spacing: .01em; line-height: 16px; }
-.tags .tag + .tag::before { content: "· "; }
+/* Service tags: small outlined labels in each service's color (style.css), as on the phone. */
+.tags .tag { font-size: 11px; font-weight: 500; line-height: 15px; letter-spacing: 0; }
 
 /* ==== The chat header: a translucent bar with the photo and "Name ›" centered, the service under it, the call,
    video, and details buttons at the end, and Back with the unread count on phones. ==== */
