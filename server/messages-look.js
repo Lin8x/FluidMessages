@@ -210,6 +210,8 @@ function mlDecorate() {
       const wrap = node.querySelector('.bubble-wrap');
       if (chips && wrap) {
         chips.classList.add('ml-tapback');
+        // Yours is drawn in the accent color, theirs in gray, as on the phone.
+        if (messages.get(node.dataset.id)?.reactions?.has?.('me')) chips.classList.add('ml-mine');
         wrap.append(chips);
         const before = reactions.get(node.dataset.id);
         if (!firstChat && before !== chips.textContent) chips.classList.add('ml-pop');

@@ -163,7 +163,7 @@ body, button, input, select, textarea { font-family: var(--ml-font); -webkit-fon
 .thread-head .thread-title { display: block; padding: 0; min-width: 0; max-width: 100%; overflow: hidden; text-align: center; white-space: nowrap; line-height: 13px; }
 .thread-head h2 { display: block; font-size: 12px; font-weight: 500; line-height: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .thread-head .thread-title > :not(h2) { display: inline-block; vertical-align: middle; margin-inline: 1px; }
-.thread-head .thread-title > #transport { max-width: calc(100% - 64px); overflow: hidden; text-overflow: ellipsis; }
+.thread-head .thread-title > #transport { max-width: min(calc(54vw - 90px), 340px); overflow: hidden; text-overflow: ellipsis; }
 .thread-head h2::after { content: " ›"; color: var(--muted); font-weight: 400; }
 .thread-head #transport { font-size: 11px; line-height: 13px; color: var(--muted); }
 .thread-head .head-button, .thread-head #call { width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 50%; background: none;
@@ -240,6 +240,7 @@ body, button, input, select, textarea { font-family: var(--ml-font); -webkit-fon
   color: var(--incoming-ink); font-size: 15px; line-height: 1; letter-spacing: 1px; box-shadow: 0 1px 2px rgb(0 0 0 / .12); white-space: nowrap; }
 .ml-tapback::after { content: ""; position: absolute; bottom: -5px; inset-inline-start: 4px; width: 7px; height: 7px; border-radius: 50%;
   background: inherit; border: 2px solid var(--canvas); }
+.ml-tapback.ml-mine { background: var(--action, var(--accent)); color: #fff; }
 .message.out .ml-tapback { inset-inline-end: auto; inset-inline-start: -12px; }
 .message.out .ml-tapback::after { inset-inline-start: auto; inset-inline-end: 4px; }
 
