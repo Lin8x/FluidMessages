@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.82.4 (2026-12-31)
+
+Service tags are colored again: small outlined labels in each service's color (RCS, SMS, Matrix, XMPP, Email, IRC, Automated), the same on the phone and the web.
+
 ## 0.82.3 (2026-12-31)
 
 Back to the 0.81 layout on the phone and the web, now in Inter: full-size Chats and Communities, the service and lock under each chat's name, the via chip over the box, and the roomier inbox rows.
