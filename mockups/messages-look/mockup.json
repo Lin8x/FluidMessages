@@ -1,0 +1,16 @@
+{
+  "title": "FluidMessages, Messages-style",
+  "artifact": "https://claude.ai/artifact/NifudPAVzUqpzEzLvSATPC",
+  "approved": null,
+  "version": "0.79.0",
+  "commit": "833169c",
+  "mirrors": [
+    "server/style.css",
+    "server/features.css",
+    "server/chat-features.css",
+    "server/app.js",
+    "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt",
+    "app/src/main/kotlin/org/fluidmessages/AppTheme.kt",
+    "app/src/main/kotlin/org/fluidmessages/ChatSounds.kt"
+  ]
+}

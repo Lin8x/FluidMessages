@@ -316,8 +316,8 @@ class Merge:
                 items[TIMED + ":" + address] = str(ends)
         for address, kind in (chats.get("senders") or {}).items():
             items["sender:" + address] = kind
-        for address, group in (chats.get("merges") or {}).items():
-            items["merge:" + address] = group
+        for address, into in (chats.get("merges") or {}).items():
+            items["merge:" + address] = into
         items.update(message_requests.merge_items(prefs, chats))
         timers = self.gateway.settings(db)["disappearing"]
         if timers.get("default"):

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidMessages, Messages-style</title>
+<meta name="claude:search" content="A clickable mockup of a messaging app restyled to feel like a familiar phone messages app: a large title inbox with pinned contacts, centered chat header, tailed bubbles, a reaction bar on long press, springy send and receive animations, a typing indicator, and soft original send and receive sounds. Shows a phone and a desktop window, in light and dark.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>FluidMessages, with the feel of Messages</h1>
+    <p>Every feature stays. Tap a chat, type and send, press and hold a bubble for reactions, and wait a moment for a reply. Sounds are original and soft; turn them on to hear them.</p>
+  </div>
+  <div class="controls">
+    <div class="switch" role="group" aria-label="Device">
+      <button type="button" data-device="phone" aria-pressed="true">Phone</button>
+      <button type="button" data-device="web" aria-pressed="false">Web and desktop</button>
+    </div>
+    <div class="switch" role="group" aria-label="Appearance">
+      <button type="button" data-mode="light" aria-pressed="true">Light</button>
+      <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
+    </div>
+    <button type="button" class="sound" data-sound aria-pressed="false">Sounds off</button>
+  </div>
+</header>
+<main class="stage" id="stage"></main>
+<section class="notes">
+  <h2>What changes, and what stays</h2>
+  <ul>
+    <li><b>Feel:</b> one calm surface, big title, pinned chats as circles, centered chat header, bubble tails only at the end of a run, Delivered and Read under your last message, springy motion that turns off with Reduce motion.</li>
+    <li><b>Sounds:</b> a soft rising swoosh when you send and a gentle two-note chime when a message comes in. Original, not copied.</li>
+    <li><b>Stays exactly:</b> your RCS and SMS bubble colors, service tags (now quiet gray), filters at the top right, Calls, Communities, effects, link previews, disappearing-message notes, and every menu.</li>
+  </ul>
+</section>
+<script src="app.js"></script>
+</body>
+</html>
