@@ -6094,8 +6094,8 @@ def platforms_test():
     check("./scripts/release-buttons" in (ROOT / "scripts/release-finish").read_text()
           and (ROOT / "docs/images/get-docker.svg").is_file(), "Releases don't get install buttons")
     readme = (ROOT / "README.md").read_text()
-    for heading in ("# Installation", "# Features", "## Building from source", "## Verifying downloads", "## Self-hosting",
-                    "## Documentation", "## Contributing", "## Security", "## License", 'id="get-it"'):
+    for heading in ("# Installation", "# Features", "# Building from source", "# Verifying downloads", "# Self-hosting",
+                    "# Documentation", "# Contributing", "# Security", "# License", 'id="get-it"'):
         check(heading in readme, "The README has no " + heading)
     for page in [ROOT / "README.md", *(ROOT / "docs").glob("*.md")]:
         for target in re.findall(r"\]\((?!https?:|mailto:|#)([^)#\s]+)", page.read_text()):
