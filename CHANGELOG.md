@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.82.0 (2026-12-30)
+
+Looks and feels much more like iOS Messages: the Inter typeface with Apple's spacing, iOS sizes for bubbles, rows, the search field, and the message box, a cleaner inbox (search right under the title, Chats and Communities in Filters), a header with just the photo and name, group names above the bubbles, frameless photos, and Send later and the send method in the + menu. Every feature is still there.
+
 ## 0.81.0 (2026-12-30)
 
 Even closer to iOS Messages, with every feature kept: press and hold a message to blur the chat and react or pick an action, swipe right to reply and left to see times, replies drawn as quoted bubbles, iOS-style bubble tails, a title that folds as you scroll, inbox swipes to pin, mute, archive, or mark read, chats that slide in and out, and a cleaner message box.
