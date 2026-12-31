@@ -66,6 +66,8 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/sync-memory.js": ("sync-memory.js", "text/javascript"),
          "/layout.js": ("layout.js", "text/javascript"),
          "/merges.js": ("merges.js", "text/javascript"),
+         "/messages-look.js": ("messages-look.js", "text/javascript"),
+         "/messages-look.css": ("messages-look.css", "text/css"),
          "/one-time-code.js": ("one-time-code.js", "text/javascript"),
          "/chats.js": ("chats.js", "text/javascript"), "/look.js": ("look.js", "text/javascript"),
          "/features.css": ("features.css", "text/css"), "/settings.js": ("settings.js", "text/javascript"),

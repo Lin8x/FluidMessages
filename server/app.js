@@ -900,6 +900,7 @@ function showMessages(preserve = false) {
     }
     const protocolClass = ' p-' + (message.protocol || 'sms');
     const row = element('div', '', (outgoing ? 'message out' + (automatedThread(active) ? ' automated' : '') : 'message') + protocolClass);
+    if (message.id) row.dataset.id = message.id;
     const before = history[position - 1], after = history[position + (set ? set.length : 1)];
     const sameDay = (other) => other && day(timeOf(other)) === messageDay;
     if (sameDay(before) && sender(before) === sender(message)) row.classList.add('joins-prev');
@@ -1186,6 +1187,7 @@ function threadButton(key, messages, showTags) {
   const message = messages.at(-1) || {body: 'No messages yet', protocol: threadProtocol(key), type: 2, read: 1, date: 0, empty: true};
   const button = element('button', '', 'thread');
   button.type = 'button';
+  button.dataset.key = key;
   button.setAttribute('aria-current', String(address === active));
   button.dataset.unread = String(message.type === 1 && message.read === 0 || markedUnread.has(key));
   const copy = element('span', '', 'thread-copy');
@@ -1294,6 +1296,7 @@ function showThreads() {
   // Unread and missed counts on the tabs, the app icon, and the title (people.js).
   if (typeof updateTabBadges === 'function') updateTabBadges();
   if (typeof showMergeSuggestion === 'function') showMergeSuggestion();
+  if (typeof showPinnedCircles === 'function') showPinnedCircles();
 }
 
 /**

@@ -197,9 +197,10 @@ function openChatAppearance(key, back) {
 function applyLookExtras() {
   const root = document.documentElement;
   const look = ownLook();
-  root.dataset.search = look.searchPosition || 'bottom';
+  // The Messages look (messages-look.css): search at the top and bubble tails, unless you picked otherwise.
+  root.dataset.search = look.searchPosition || 'top';
   root.dataset.density = look.density || 'standard';
-  root.dataset.tails = String(!!look.tails);
+  root.dataset.tails = String(look.tails !== false);
   root.dataset.toolbar = look.toolbarFinish || 'plain';
   root.style.setProperty('--chrome-opacity', (look.chromeOpacity ?? 84) + '%');
   // Motion follows this browser's own choice, like sounds, even while colors follow the phone.
@@ -215,8 +216,9 @@ function applyLookExtras() {
 
 let audioContext = null;
 // [key, label] for each direction. "fluid" is FluidMessages' own: the swish going out, the chime coming in.
-const SEND_SOUNDS = [['fluid', 'Fluid swish'], ['pop', 'Pop'], ['tick', 'Soft tick'], ['silent', 'Silent']];
-const RECEIVE_SOUNDS = [['fluid', 'Fluid chime'], ['ding', 'Ding'], ['bubble', 'Bubble'], ['silent', 'Silent']];
+// "fluid" is the soft swoosh and two-note chime of the Messages look; "classic" keeps the earlier swish and chime.
+const SEND_SOUNDS = [['fluid', 'Soft swoosh'], ['classic', 'Classic swish'], ['pop', 'Pop'], ['tick', 'Soft tick'], ['silent', 'Silent']];
+const RECEIVE_SOUNDS = [['fluid', 'Soft chime'], ['classic', 'Classic chime'], ['ding', 'Ding'], ['bubble', 'Bubble'], ['silent', 'Silent']];
 
 /** The sound volume, 0 to 100 percent (webLook.soundVolume). */
 const soundVolume = () => Number.isInteger(webLook.soundVolume) ? Math.max(0, Math.min(100, webLook.soundVolume)) : 100;
@@ -268,10 +270,13 @@ function playTone(receive, choice) {
       // E6, G6, C7: short bell-like notes.
       if (choice === 'ding') bell(out, now, 1760, .6);
       else if (choice === 'bubble') { glide(out, now, 520, 1250, .12); glide(out, now + .13, 700, 1600, .12); }
-      else [1318.5, 1568, 2093].forEach((frequency, index) => bell(out, now + index * .09, frequency, .32));
+      else if (choice === 'classic') [1318.5, 1568, 2093].forEach((frequency, index) => bell(out, now + index * .09, frequency, .32));
+      // Soft chime: two gentle notes, E6 then A6, a little apart.
+      else { bell(out, now, 1318.5, .5, .75); bell(out, now + .11, 1760, .55, .7); }
     } else if (choice === 'pop') glide(out, now, 900, 260, .09, 'triangle');
     else if (choice === 'tick') bell(out, now, 3200, .05, .6);
     else {
+      const soft = choice !== 'classic';
       // A swish: a burst of noise swept through a band-pass filter.
       const length = Math.round(audioContext.sampleRate * .22);
       const buffer = audioContext.createBuffer(1, length, audioContext.sampleRate);
@@ -283,9 +288,11 @@ function playTone(receive, choice) {
       band.type = 'bandpass';
       band.Q.value = 1.4;
       band.frequency.setValueAtTime(700, now);
-      band.frequency.exponentialRampToValueAtTime(4200, now + .2);
+      band.frequency.exponentialRampToValueAtTime(soft ? 3800 : 4200, now + .2);
       noise.connect(band).connect(out);
       noise.start(now);
+      // Soft swoosh ends on a small bright pop, as the bubble lands.
+      if (soft) glide(out, now + .17, 1500, 2300, .09, 'sine', .45);
     }
     return audioContext.state === 'running';
   } catch (error) { return false; /* no sound on this browser */ }
@@ -458,7 +465,7 @@ function inboxPreview() {
     row.append(avatar, text, side);
     list.append(row);
   }
-  return (look.searchPosition || 'bottom') === 'top' ? [head, search, list] : [head, list, search];
+  return (look.searchPosition || 'top') === 'top' ? [head, search, list] : [head, list, search];
 }
 
 /**

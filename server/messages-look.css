@@ -1,0 +1,96 @@
+/* The Messages look (approved in mockups/messages-look): one calm surface, a big title over search and pinned chats,
+   a centered chat header, tailed bubbles, a composer with the send arrow inside, and springy motion that turns off
+   with Reduce motion or Motion off. Loaded last, so it restyles without changing what anything does. The bubble
+   colors (RCS, SMS, and the rest) stay the theme's own. */
+:root {
+  --ml-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", Inter, sans-serif;
+  --ml-gray: #e9e9eb;
+  --ml-gray-ink: #0b0b0c;
+  --ml-hair: color-mix(in srgb, var(--ink) 14%, transparent);
+  --ml-spring: cubic-bezier(.2, .9, .3, 1);
+  --ml-pop: cubic-bezier(.3, 1.45, .5, 1);
+}
+:root[data-mode="dark"] { --ml-gray: #26252a; --ml-gray-ink: #f4f4f6; }
+body, button, input, select, textarea { font-family: var(--ml-font); -webkit-font-smoothing: antialiased; }
+
+/* One surface: no floating cards, hairlines between the parts. */
+.topbar { min-height: 40px; padding-block: .3rem; background: color-mix(in srgb, var(--canvas) 80%, transparent); border-bottom: .5px solid var(--ml-hair); }
+.brand { font-size: .95rem; font-weight: 600; }
+.brand-mark { width: 22px; height: 22px; border-radius: 6px; }
+:where(:not([data-shape="narrow"])) .workspace { gap: 0; padding: 0; max-width: none; height: calc(100dvh - 40px); }
+:where(:not([data-shape="narrow"])) :is(.sidebar, .thread-pane, .calls-pane, .settings-list, .settings-page) { border-radius: 0; }
+:where(:not([data-shape="narrow"])) .rail { border-radius: 0; background: color-mix(in srgb, var(--surface) 70%, var(--canvas)); border-inline-end: .5px solid var(--ml-hair); }
+:where(:not([data-shape="narrow"])) .sidebar { background: color-mix(in srgb, var(--surface) 55%, var(--canvas)); border-inline-end: .5px solid var(--ml-hair);
+  backdrop-filter: saturate(1.4) blur(24px); }
+.thread-pane { background: var(--canvas); }
+
+/* The chat list: a big title, search right under it, pinned chats as circles, quiet rows. */
+.sidebar-head h1 { font-size: 30px; font-weight: 700; letter-spacing: .005em; }
+.search-dock input { border-radius: 10px; background: color-mix(in srgb, var(--ink) 7%, transparent); border: 0; }
+.ml-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 4px; padding: 6px 10px 10px; }
+.ml-pins:empty { display: none; }
+.ml-pin { display: grid; justify-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font-size: .76rem; padding: 2px; border-radius: 14px; }
+.ml-pin .avatar { width: 62px; height: 62px; font-size: 1.4rem; }
+.ml-pin[aria-current="true"] { color: var(--action, var(--accent)); }
+.ml-pin[aria-current="true"] .avatar { box-shadow: 0 0 0 3px var(--canvas), 0 0 0 5px var(--action, var(--accent)); }
+.ml-pin span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-pin .ml-badge { position: absolute; }
+.thread { border-radius: 10px; }
+.thread + .thread::before { content: ""; position: absolute; inset: -1px 0 auto 74px; border-top: .5px solid var(--ml-hair); }
+.thread { position: relative; }
+:where(:not([data-shape="narrow"])) .thread[aria-current="true"] { background: var(--action, var(--accent)); }
+:where(:not([data-shape="narrow"])) .thread[aria-current="true"] :is(strong, small, span, time, .preview, .thread-copy *) { color: #fff !important; }
+
+/* Service tags stay, as quiet gray words. */
+.tags .tag { border: 0 !important; background: none !important; padding: 0; color: var(--muted) !important; font-size: .72rem; font-weight: 500; letter-spacing: .02em; }
+.tags .tag + .tag::before { content: "· "; }
+
+/* The chat header: the person's photo with their name under it, centered. */
+.thread-head { position: relative; justify-content: space-between; min-height: 64px; padding-block: .35rem;
+  background: color-mix(in srgb, var(--canvas) 82%, transparent); backdrop-filter: saturate(1.4) blur(20px); border-bottom: .5px solid var(--ml-hair); }
+.thread-head .head-info { position: absolute; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; text-align: center; max-width: 55%; }
+.thread-head .head-info .avatar { width: 34px; height: 34px; font-size: .95rem; display: grid !important; }
+.thread-head .thread-title { display: grid; justify-items: center; }
+.thread-head h2 { font-size: .8rem; font-weight: 500; }
+.thread-head h2::after { content: " ›"; color: var(--muted); }
+.thread-head #transport { font-size: .68rem; color: var(--muted); }
+
+/* Bubbles: 18px corners, the tail only where a run ends, gray for theirs, the theme's color for yours. */
+#conversation { padding-inline: 14px; }
+#conversation > .message .bubble { border-radius: 19px; font-size: 1.02rem; line-height: 1.3; box-shadow: none; }
+#conversation > .message:not(.out) .bubble { background: var(--ml-gray); color: var(--ml-gray-ink); }
+#conversation > .message.out.joins-next .bubble { border-bottom-right-radius: 19px; }
+#conversation > .message.joins-prev { margin-top: 2px; }
+#conversation > .day { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; background: none; }
+.ml-status { align-self: flex-end; margin: 3px 6px 2px; color: var(--muted); font-size: 11px; font-weight: 500; }
+
+/* The composer: a round + on the left, a rounded field with the send arrow inside it. */
+.composer { background: color-mix(in srgb, var(--canvas) 85%, transparent); backdrop-filter: saturate(1.4) blur(20px); border-top: 0; }
+.compose-row { position: relative; align-items: flex-end; }
+.compose-row textarea { border-radius: 19px; background: transparent; border: 1px solid var(--ml-hair); padding-inline-end: 44px; min-height: 38px; font-size: 1.02rem; }
+.compose-row .send-button { position: absolute; inset-inline-end: 4px; bottom: 4px; width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; transition: transform .15s var(--ml-pop), opacity .15s; }
+.compose-row .send-button svg { width: 16px; height: 16px; }
+.compose-row textarea:placeholder-shown ~ .send-button { opacity: .35; }
+:is(.compose-more, .compose-plus, #compose-menu-button, .attach-button) { border-radius: 50%; }
+
+/* Reactions bar: pops in, larger emoji. */
+.quick-reactions { border-radius: 999px; box-shadow: 0 8px 28px rgb(0 0 0 / .18); }
+.quick-reactions button { transition: transform .14s var(--ml-pop); }
+.quick-reactions button:hover { transform: scale(1.22); }
+
+/* Motion: your message rises from the box, theirs pops in, reactions spring. */
+@keyframes ml-rise { 0% { transform: translateY(36px) scale(.75); opacity: 0; } 70% { transform: translateY(-3px) scale(1.02); opacity: 1; } 100% { transform: none; } }
+@keyframes ml-pop { 0% { transform: scale(.45); opacity: 0; } 70% { transform: scale(1.05); opacity: 1; } 100% { transform: none; } }
+:root:not([data-motion="off"]) #conversation > .message.ml-new.out .bubble { animation: ml-rise .42s var(--ml-spring); transform-origin: bottom right; }
+:root:not([data-motion="off"]) #conversation > .message.ml-new:not(.out) .bubble { animation: ml-pop .34s var(--ml-pop); transform-origin: bottom left; }
+:root:not([data-motion="off"]) .quick-reactions { animation: ml-pop .3s var(--ml-pop); }
+@media (prefers-reduced-motion: reduce) { #conversation > .message .bubble, .quick-reactions { animation: none !important; } }
+/* Header buttons stay on the right; Back stays left; room for the photo. */
+.thread-head { justify-content: flex-end; min-height: 74px; }
+.thread-head #back { margin-inline-end: auto; }
+.thread-head .head-info { top: 5px; }
+/* Room on the left of each row for the unread dot. */
+.thread { padding-inline-start: 18px; }
+/* Notes in the chat (disappearing messages, joins) are quiet centered words, not boxes. */
+#conversation > .event.notice { border: 0 !important; background: none !important; color: var(--muted) !important; font-size: 12px; }
