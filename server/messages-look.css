@@ -35,43 +35,42 @@
 }
 body, button, input, select, textarea { font-family: var(--ml-font); -webkit-font-smoothing: antialiased; }
 
-/* ==== Wide windows: a desktop split view. No top bar; the toolbar (Calls, Messages, Settings, and the sync line)
-   sits at the top of the sidebar, and the sidebar, Calls, or Settings' list sits under it. ==== */
+/* ==== Wide windows: a desktop split view. No top bar; the sidebar (chats, Calls, or Settings' list) fills the left
+   column, and under it the same tab bar as the phone app (Calls, Messages, Settings: icons over their names), with the
+   sync line just above it. ==== */
 :where(:root:not([data-shape="narrow"])) body:has(#workspace:not([hidden])) .topbar { display: none; }
-:where(:root:not([data-shape="narrow"])) .workspace { grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+:where(:root:not([data-shape="narrow"])) .workspace { grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
   gap: 0; padding: 0; margin: 0; max-width: none; height: 100dvh; }
 :where([data-shape="very-wide"]) .workspace { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
 :where([data-shape="medium"], [data-shape="very-short"]) .workspace { grid-template-columns: minmax(220px, 290px) minmax(0, 1fr); }
-:where(:root:not([data-shape="narrow"])) .workspace > .rail { grid-row: 1; grid-column: 1; }
-:where(:root:not([data-shape="narrow"])) .workspace > :is(.sidebar, .calls-pane) { grid-row: 2; grid-column: 1; }
+:where(:root:not([data-shape="narrow"])) .workspace > .rail { grid-row: 2; grid-column: 1; }
+:where(:root:not([data-shape="narrow"])) .workspace > :is(.sidebar, .calls-pane) { grid-row: 1; grid-column: 1; }
 :where(:root:not([data-shape="narrow"])) .workspace > .thread-pane { grid-row: 1 / -1; grid-column: 2; }
 :where(:root:not([data-shape="narrow"])) body[data-section="settings"] .settings-pane { display: contents; }
-:where(:root:not([data-shape="narrow"])) .settings-list { grid-row: 2; grid-column: 1; }
+:where(:root:not([data-shape="narrow"])) .settings-list { grid-row: 1; grid-column: 1; }
 :where(:root:not([data-shape="narrow"])) .settings-page { grid-row: 1 / -1; grid-column: 2; }
 :where(:root:not([data-shape="narrow"])) :is(.rail, .sidebar, .calls-pane, .settings-list) { border-radius: 0; border: 0; background: var(--ml-side);
   border-inline-end: .5px solid var(--ml-hair); }
 :where(:root:not([data-shape="narrow"])) :is(.thread-pane, .settings-page) { border-radius: 0; border: 0; background: var(--canvas); }
-/* The toolbar: three small icon buttons (their names show on hover and for screen readers), then the sync line. */
-:where(:root:not([data-shape="narrow"])) .rail { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px;
-  padding: 10px 10px 4px; }
-:where(:root:not([data-shape="narrow"])) .rail button { position: relative; display: grid; place-items: center; width: 46px; height: 30px; min-height: 0;
-  margin: 0; padding: 0; border: 2px solid transparent; border-radius: 0; color: var(--muted); font-size: 0;
-  background: linear-gradient(var(--ml-fill), var(--ml-fill)) border-box; }
-:where(:root:not([data-shape="narrow"])) .rail button:first-of-type { border-start-start-radius: 9px; border-end-start-radius: 9px; }
-:where(:root:not([data-shape="narrow"])) .rail button[data-section="settings"] { border-start-end-radius: 9px; border-end-end-radius: 9px; }
-:where(:root:not([data-shape="narrow"])) .rail button svg { width: 19px; height: 19px; }
-:where(:root:not([data-shape="narrow"])) .rail button > span:not(.tab-badge) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-:where(:root:not([data-shape="narrow"])) .rail button:hover { color: var(--ink); }
-:where(:root:not([data-shape="narrow"])) .rail button[aria-current="true"] { border-radius: 9px; color: var(--action, var(--accent));
-  background: linear-gradient(var(--ml-seg), var(--ml-seg)) padding-box, linear-gradient(var(--ml-fill), var(--ml-fill)) border-box;
-  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .04); }
-:where(:root:not([data-shape="narrow"])) .rail button[aria-current="true"] svg { filter: drop-shadow(0 .5px .5px rgb(0 0 0 / .08)); }
+/* The tab bar: three equal tabs, each an icon with its name under it, the current one in the action color. */
+:where(:root:not([data-shape="narrow"])) .rail { display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 0;
+  padding: 0 0 4px; border-top: .5px solid var(--ml-hair); background: var(--ml-bar); backdrop-filter: saturate(1.8) blur(20px); }
+:where(:root:not([data-shape="narrow"])) .rail button { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px;
+  min-width: 0; min-height: 50px; margin: 0; padding: 6px 0 2px; border: 0; border-radius: 0; background: none;
+  color: var(--muted); font-size: 10px; font-weight: 500; line-height: 12px; }
+:where(:root:not([data-shape="narrow"])) .rail button svg { width: 24px; height: 24px; }
+:where(:root:not([data-shape="narrow"])) .rail button:hover { color: var(--ink); background: none; }
+:where(:root:not([data-shape="narrow"])) .rail button[aria-current="true"] { color: var(--action, var(--accent)); background: none; }
 :where(:root:not([data-shape="narrow"])) .settings-list > h1, :where(:root:not([data-shape="narrow"])) .phone-title h2 { font-size: 22px; line-height: 30px; letter-spacing: 0; }
 :where(:root:not([data-shape="narrow"])) .rail button[data-section="settings"] { margin-top: 0; }
-:where(:root:not([data-shape="narrow"])) .rail .tab-badge { top: -3px; left: auto; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px;
-  line-height: 16px; box-shadow: 0 0 0 2px var(--ml-side); }
-:where(:root:not([data-shape="narrow"])) .rail .status { flex: 1; margin: 0 0 0 8px; min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.25;
-  text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The count sits on the icon's corner, as on the phone. */
+:where(:root:not([data-shape="narrow"])) .rail .tab-badge { top: 3px; left: calc(50% + 5px); right: auto; translate: none; min-width: 17px; height: 17px; padding: 0 5px;
+  font-size: 11px; line-height: 17px; box-shadow: 0 0 0 2px var(--ml-side); }
+/* The sync line: one quiet line across the top of the tab bar. */
+:where(:root:not([data-shape="narrow"])) .rail .status { order: -1; flex: 1 0 100%; margin: 0; padding: 4px 12px 0; min-width: 0; color: var(--muted);
+  font-size: 11px; line-height: 1.25; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(:root:not([data-shape="narrow"])) .rail .status:empty { display: none; }
 :where(:root:not([data-shape="narrow"])) .sidebar { backdrop-filter: saturate(1.6) blur(30px); }
 
 /* ==== The chat list ==== */

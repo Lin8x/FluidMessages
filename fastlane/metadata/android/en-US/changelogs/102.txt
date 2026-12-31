@@ -1,0 +1,1 @@
+FluidMessages Web on a computer has the phone app's tab bar under the chat list: Calls, Messages, and Settings with their names under the icons, instead of three tiny buttons at the top.
