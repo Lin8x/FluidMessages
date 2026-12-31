@@ -181,7 +181,12 @@ final class MessageStyle {
     }
 
     static int incoming(SharedPreferences prefs) {
-        return resolve(prefs, "incoming", swatch(prefs, Swatch.GRAY_5));
+        return resolve(prefs, "incoming", messagesGray(prefs.getBoolean("dark", false), prefs.getBoolean("contrastColors", false)));
+    }
+
+    /** The incoming bubble's soft gray in the Messages look: a touch lighter than Gray 5 in light mode, warmer in dark. */
+    static int messagesGray(boolean dark, boolean contrast) {
+        return 0xff000000 | (contrast ? (dark ? 0x363539 : 0xdcdce0) : (dark ? 0x26252a : 0xe9e9eb));
     }
 
     static int controls(SharedPreferences prefs) {

@@ -25,7 +25,7 @@ internal object PhoneSyncItems {
     private val funKeys = mapOf("effects" to "fun.effects", "reactions" to "fun.reactions", "games" to "fun.games",
         "random" to "fun.random", "gifs" to "gifs", "linkPreviews" to "linkPreviews")
     /** Appearance item → phone setting and its default. */
-    private val ints = mapOf("radius" to ("radius" to 18), "size" to ("size" to 16), "padding" to ("padding" to 12),
+    private val ints = mapOf("radius" to ("radius" to 18), "size" to ("size" to 17), "padding" to ("padding" to 12),
         "chromeOpacity" to ("chromeOpacity" to 84), "speed" to ("speed" to 220))
     private val strings = mapOf("wallpaper" to ("wallpaper" to "none"), "searchPosition" to ("searchPosition" to "top"),
         "toolbarFinish" to ("toolbarFinish" to "plain"), "density" to ("inboxDensity" to "standard"))
