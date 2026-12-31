@@ -3,11 +3,11 @@
 { lib, stdenv, appimageTools, fetchurl }:
 let
   pname = "fluidmessages-web";
-  version = "0.81.0";
+  version = "0.82.0";
   # x86_64 computers, and aarch64 for Linux phones (PinePhone, Librem 5) and ARM computers.
   hashes = {
-    x86_64-linux = "sha256-SqItk6WZpmVHYOCUgxPG3g9lBKiITNeEjO7FJbhV8Bs=";
-    aarch64-linux = "sha256-2zLmuHb/HuIYqZgmssmiI7Ne1GAU/Jg4PKGu78uLZHE=";
+    x86_64-linux = "sha256-dCcAr/o3bRYkYvGUza8/KlrnG5MGthu0+fpRgLa83hU=";
+    aarch64-linux = "sha256-8wRjcZSXZsTn79ZksWLQSZj7OdcHkbjNjuAN7Q0ZpPA=";
   };
   arch = { x86_64-linux = "x86_64"; aarch64-linux = "aarch64"; }.${stdenv.hostPlatform.system};
   src = fetchurl {
