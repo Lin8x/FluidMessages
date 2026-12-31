@@ -13,6 +13,7 @@ COPY shared/ ./shared/
 COPY icons/ ./icons/
 COPY samples/ ./samples/
 COPY vendor/ ./vendor/
+COPY fonts/ ./fonts/
 USER fluid
 ENV FLUID_BIND=0.0.0.0 FLUID_DB=/data/fluid.sqlite
 # 8080 is the web app; 8081 is HTTPS for phones, with the certificate made on first start (FLUID_TLS_PORT).
