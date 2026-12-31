@@ -4104,8 +4104,8 @@ def merge_items_test():
         # Each item type written by the phone's merge reads back the same from the web's own stores.
         soon = int(time.time() * 1000) + 7_200_000
         every = {"look:theme": "midnight", "look:mode": "dark", "look:radius": "22", "look:size": "18", "look:padding": "14",
-                 "look:wallpaper": "aurora", "look:searchPosition": "top", "look:toolbarFinish": "tinted", "look:density": "compact",
-                 "look:tails": "true", "look:chromeOpacity": "70", "look:speed": "320", "look:exactTimes": "true",
+                 "look:wallpaper": "aurora", "look:searchPosition": "bottom", "look:toolbarFinish": "tinted", "look:density": "compact",
+                 "look:tails": "false", "look:chromeOpacity": "70", "look:speed": "320", "look:exactTimes": "true",
                  "look:combineProtocols": "true", "look:tagMode": "always", "look:encryptionMode": "off",
                  "wallpaper:+12025550161": "orchard", "fun:effects": "off", "fun:reactions": "off", "fun:games": "off",
                  "fun:random": "off", "fun:gifs": "off", "fun:linkPreviews": "off",
