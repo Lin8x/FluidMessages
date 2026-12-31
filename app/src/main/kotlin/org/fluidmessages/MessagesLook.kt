@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -81,6 +82,36 @@ import kotlin.math.roundToInt
  * blurred chat), the swipe-left timestamps, inbox row swipe actions, and the curled bubble tail. Everything here is an
  * original drawing; motion follows the app's motion speed and Android's Remove animations.
  */
+
+/**
+ * The Messages look's type scale, in the system sans: the sizes, weights, line heights, and tracking of a familiar phone's
+ * text styles (large title, headline, body, subheadline, footnote, captions). Shared by the inbox, chat, and composer.
+ */
+internal object AppleText {
+    private fun style(size: Float, line: Float, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontFamily = Inter, fontSize = (size * appleScale).sp, lineHeight = (line * appleScale).sp, fontWeight = weight,
+            letterSpacing = appleTracking(size).sp)
+    val largeTitle get() = style(34f, 41f, FontWeight.Bold)
+    val title3 get() = style(20f, 25f, FontWeight.SemiBold)
+    val headline get() = style(17f, 22f, FontWeight.SemiBold)
+    val body get() = style(17f, 22f)
+    val callout get() = style(16f, 21f)
+    val subheadline get() = style(15f, 20f)
+    val footnote get() = style(13f, 18f)
+    val caption1 get() = style(12f, 16f)
+    val caption2 get() = style(11f, 13f)
+}
+
+/**
+ * How much bigger this screen is than the familiar 393-point phone the Messages look's measurements come from, so
+ * text and bubbles take the same share of the width (1.046 on a 411 dp screen). Set by AppTheme from the window width;
+ * text stays in sp, so Android's font size and display size settings still scale everything on top.
+ */
+internal var appleScale = 1f
+
+/** A familiar phone's point value, scaled to this screen's width. */
+internal fun ios(points: Float) = (points * appleScale).dp
+internal fun ios(points: Int) = (points * appleScale).dp
 
 /** Motion is on: the app's motion speed isn't off, and Android's animator scale isn't zero (Remove animations). */
 @Composable
@@ -354,19 +385,24 @@ internal fun DrawScope.drawMessagesTail(fill: Color, outgoing: Boolean, radius: 
     val right = outgoing == (layoutDirection == LayoutDirection.Ltr)
     val edge = if (right) size.width else 0f
     val direction = if (right) 1f else -1f
-    fun x(distance: Float) = edge + direction * distance.dp.toPx()
+    val unit = appleScale.dp.toPx()
+    fun x(distance: Float) = edge + direction * distance * unit
     val bottom = size.height
-    // The square fill covers the rounded corner, at least as tall as the corner itself.
-    val rise = minOf(bottom, maxOf(22.dp.toPx(), radius + 4.dp.toPx()))
+    fun y(rise: Float) = bottom - rise * unit
+    // The corner the tail grows from, squared off as tall as the bubble's own rounding (never taller than the bubble).
+    val corner = minOf(radius / unit + 1f, bottom / unit)
     val path = Path().apply {
-        moveTo(x(-20f), bottom - rise)
-        lineTo(x(0f), bottom - rise)
-        lineTo(x(0f), bottom - 11.dp.toPx())
-        // The curl: down and out to the point, then back along the bottom.
-        cubicTo(x(0f), bottom - 4.5f.dp.toPx(), x(2.6f), bottom - 1.2f.dp.toPx(), x(6.5f), bottom)
-        cubicTo(x(2.5f), bottom + .9f.dp.toPx(), x(-1.8f), bottom - .2f.dp.toPx(), x(-4.5f), bottom - 1.6f.dp.toPx())
-        cubicTo(x(-7f), bottom - .6f.dp.toPx(), x(-10f), bottom, x(-14f), bottom)
-        lineTo(x(-20f), bottom)
+        moveTo(x(-corner), y(corner))
+        lineTo(x(0f), y(corner))
+        // Down the bubble's side, then the curl sweeps out to a point just past the bottom corner...
+        lineTo(x(0f), y(11f))
+        cubicTo(x(0f), y(1f), x(4.6f), y(0f), x(4.6f), y(0f))
+        // ...and back in along the bottom, sweeping up into the bubble's own rounded lower edge, where it ends.
+        val r = radius / unit
+        val meet = 8f.coerceAtMost(r)
+        val arc = r - kotlin.math.sqrt(maxOf(0f, r * r - (r - meet) * (r - meet)))
+        cubicTo(x(.8f), y(-.4f), x(-3.8f), y(arc * .35f), x(-meet), y(arc + .3f))
+        lineTo(x(-meet), y(corner))
         close()
     }
     drawPath(path, fill)
