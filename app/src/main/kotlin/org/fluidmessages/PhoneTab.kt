@@ -75,7 +75,8 @@ internal fun MainTabBar(palette: Palette, phoneSelected: Boolean, phone: Runnabl
     val surface = if (palette.appearance.toolbarFinish == "plain") palette.bg else palette.toolbar
     Column(Modifier.fillMaxWidth().background(surface)) {
         HorizontalDivider(color = palette.edge, thickness = .5.dp)
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The Messages look: icon above a small label, the selected tab in the action color.
+        Row(Modifier.fillMaxWidth().height(54.dp).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             for (index in 0..1) {
                 val isPhone = index == 0
                 val selected = isPhone == phoneSelected
@@ -91,8 +92,8 @@ internal fun MainTabBar(palette: Palette, phoneSelected: Boolean, phone: Runnabl
                         TabBadge(count, palette, surface.compositeOver(palette.bg), Modifier.align(Alignment.TopStart)
                             .offset(x = 13.dp, y = (-7).dp).wrapContentSize(Alignment.TopStart, unbounded = true))
                     }
-                    Text(if (isPhone) "Phone" else "Messages", color = tint, fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                    Text(if (isPhone) "Phone" else "Messages", Modifier.padding(top = 2.dp), color = tint, fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium)
                 }
             }
         }

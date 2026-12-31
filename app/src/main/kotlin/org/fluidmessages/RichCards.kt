@@ -634,7 +634,7 @@ internal fun LinkPreviewCard(url: String, foreground: Color) {
     val context = LocalContext.current
     val preview by produceState(LinkPreviews.cachedOnly(url), url) { value = withContext(Dispatchers.IO) { LinkPreviews.fetch(context, url) } }
     val item = preview ?: return
-    Column(Modifier.padding(top = 6.dp, bottom = 2.dp).widthIn(max = 280.dp).clip(RoundedCornerShape(12.dp))
+    Column(Modifier.padding(top = 6.dp, bottom = 2.dp).widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp))
         .background(foreground.copy(alpha = .1f))
         .clickable(onClickLabel = "Open ${item.site}") {
             if (LinkPreviews.isSample(url)) android.widget.Toast.makeText(context, "Sample link: nothing is opened", android.widget.Toast.LENGTH_SHORT).show()
@@ -654,11 +654,14 @@ internal fun LinkPreviewCard(url: String, foreground: Color) {
                     contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 20.sp) }
             }
         }
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(item.site, color = foreground.copy(alpha = .75f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(item.title, color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.description.isNotEmpty()) Text(item.description, color = foreground.copy(alpha = .85f), fontSize = 12.sp,
-                maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+        // The Messages look: the title first, a line of description, then the site, small and quiet.
+        Column(Modifier.fillMaxWidth().background(foreground.copy(alpha = .06f)).padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(item.title, color = foreground, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            if (item.description.isNotEmpty()) Text(item.description, color = foreground.copy(alpha = .8f), fontSize = 13.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+            Text(item.site, color = foreground.copy(alpha = .62f), fontSize = 12.sp, maxLines = 1)
         }
     }
 }
