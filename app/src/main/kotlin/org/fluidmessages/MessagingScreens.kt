@@ -342,24 +342,7 @@ internal class InboxScreen(
                             var expanded by remember { mutableStateOf(false) }
                             Box {
                                 ActionIcon("Filters", Glyph.Filter, palette.inboxAction) { expanded = true }
-                                // Unread in Communities while Chats shows: a small dot on the filters, where Communities is.
-                                if (communitiesOffered && !inCommunities && communityUnread > 0) Box(Modifier.align(Alignment.TopEnd)
-                                    .padding(top = 9.dp, end = 8.dp).size(9.dp).background(palette.inboxAction, CircleShape))
                                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, shape = RoundedCornerShape(14.dp)) {
-                                    // Chats | Communities: the phone has no room for a third tab, so Communities lives here.
-                                    if (communitiesOffered && (sample || connected)) {
-                                        for (side in listOf(false, true)) {
-                                            val label = if (side) "Communities" else "Chats"
-                                            val count = if (side) communityUnread else 0
-                                            DropdownMenuItem(
-                                                text = { Text(label + if (count > 0) "  ·  ${TabBadges.label(count)} unread" else "") },
-                                                modifier = Modifier.semantics { contentDescription = label + if (count > 0) ", $count unread" else "" },
-                                                trailingIcon = if (side == inCommunities) ({ Text("✓", color = palette.inboxAction) }) else null,
-                                                onClick = { expanded = false; if (side != inCommunities) pickSide(side) },
-                                            )
-                                        }
-                                        HorizontalDivider()
-                                    }
                                     // Inside the open private folder, its own filters come first; any other filter leaves it.
                                     privateFilter?.let { current ->
                                         Text("In the private folder", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -417,6 +400,10 @@ internal class InboxScreen(
                             // The familiar order: the large title, then search, then the list. Both fold away as it scrolls.
                             if (!dock && (sample || connected)) SearchBox(search, palette,
                                 placeholder = if (inCommunities) "Search communities" else "Search", change = editSearch)
+                            // Chats | Communities, right under search, where it always was: the phone has no room for a third tab.
+                            if (communitiesOffered && (sample || connected)) Box(Modifier.padding(top = 8.dp)) {
+                                InboxSwitch(palette, inCommunities, communityUnread) { side -> if (side != inCommunities) pickSide(side) }
+                            }
                         }
                     }
                     if (!sample) NearbyOnlyBanner(prefs, palette.ink, palette.muted, palette.action)

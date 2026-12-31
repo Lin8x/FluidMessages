@@ -1,0 +1,1 @@
+Chats and Communities are back as a switch right under search, where they were, instead of tucked in the Filters menu.
