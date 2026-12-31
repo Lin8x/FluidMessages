@@ -137,39 +137,6 @@ function showPinnedCircles() {
   }));
 }
 
-/** Rows read like Messages: the name with the time (and any muted or connection mark beside it) on the first line,
- * then the services line and the gray preview (app.js showThreads calls this). */
-function mlTidyRows() {
-  for (const row of get('threads')?.querySelectorAll('.thread[data-key]') || []) {
-    const copy = row.querySelector('.thread-copy'), tags = copy?.querySelector(':scope > .tags'), preview = copy?.querySelector(':scope > small');
-    if (!copy || row.dataset.mlRow) continue;
-    row.dataset.mlRow = 'done';
-    const time = row.querySelector('time');
-    const marks = [...copy.querySelectorAll('.connection-mark, .mute-mark')];
-    if (marks.length && time) {
-      const holder = element('span', '', 'ml-row-marks');
-      holder.append(...marks);
-      time.prepend(holder);
-    }
-  }
-}
-
-// Chats | Communities moves under search as a small switch, and the sample inbox notice into a slim line at the foot
-// of the list (their own code still draws and runs them).
-(() => {
-  const sidebar = document.querySelector('.sidebar');
-  if (!sidebar) return;
-  const dock = sidebar.querySelector('.search-dock'), view = get('inbox-view');
-  if (dock && view) dock.after(view);
-  new MutationObserver(() => {
-    const banner = get('sample-banner');
-    if (banner && !banner.classList.contains('ml-foot')) {
-      banner.classList.add('ml-foot');
-      sidebar.append(banner);
-    }
-  }).observe(sidebar, {childList: true});
-})();
-
 // ---- The chat ----
 
 /** The message a drawn row stands for. */
@@ -269,40 +236,8 @@ function mlDecorate() {
         quote.remove();
         node.classList.add('ml-has-reply');
       }
-      // A photo or video with words: the picture fills its own rounded shape and the words follow in a bubble of
-      // their own under it, as on the phone.
-      const media = bubble?.querySelector(':scope > .media:is(:has(> .picture), :has(> video))');
-      if (media && !bubble.querySelector(':scope > :is(.link-preview, .event-card, .quote)')) {
-        const rest = [...bubble.childNodes].filter((child) => child !== media);
-        if (rest.some((child) => child.textContent.trim())) {
-          const caption = element('div', '', 'bubble ml-caption');
-          caption.append(...rest);
-          bubble.after(caption);
-          node.classList.add('ml-split');
-        }
-      }
     }
     previous = node;
-  }
-  mlGroupFaces(conversation, messages);
-}
-
-/** In a group, a small photo of who wrote beside the last bubble of each of their runs, as on the phone. */
-function mlGroupFaces(conversation, messages) {
-  const group = typeof threadIsGroup === 'function' && active && threadIsGroup(active);
-  conversation.classList.toggle('ml-group', !!group);
-  if (!group) return;
-  for (const row of conversation.querySelectorAll(':scope > .message[data-id]:not(.out)')) {
-    const last = !row.classList.contains('joins-next');
-    const face = row.querySelector(':scope > .bubble-line > .ml-face');
-    if (!last) { face?.remove(); continue; }
-    if (face) continue;
-    const name = messages.get(row.dataset.id)?.author || row.querySelector('.author')?.textContent || '';
-    if (!name) continue;
-    const photo = setAvatar(element('span', '', 'avatar ml-face'), name);
-    if (typeof paintAvatar === 'function') paintAvatar(photo, name);
-    photo.setAttribute('aria-hidden', 'true');
-    row.querySelector('.bubble-line')?.prepend(photo);
   }
 }
 
@@ -496,53 +431,3 @@ document.addEventListener('toggle', (event) => {
 }, true);
 // A chat redrawn under an open menu (a sync) lets it go.
 new MutationObserver(() => { if (mlLift && !mlLift.menu.isConnected) mlCloseLift(); }).observe(get('conversation') || document.body, {childList: true});
-
-// The touch-screen tip ("Swipe a message right to reply…") shows once as a small note that fades away by itself.
-new MutationObserver(() => {
-  const hint = document.querySelector('#conversation > .press-hint:not(.ml-hint)');
-  if (!hint) return;
-  hint.classList.add('ml-hint');
-  setTimeout(() => {
-    try { localStorage.setItem('pressHint', 'seen'); } catch (error) { /* private mode */ }
-    hint.classList.add('ml-hint-out');
-    setTimeout(() => hint.remove(), mlMoving() ? 400 : 0);
-  }, 6000);
-}).observe(get('conversation') || document.body, {childList: true});
-
-// Send later lives in the + menu (and on right-click or touch and hold of the send arrow); choosing it opens the
-// time field above the box, with × to send right away again.
-(() => {
-  const later = get('later'), due = get('due'), more = document.querySelector('.compose-more'), send = get('send');
-  const grid = document.querySelector('#compose-menu .menu-grid');
-  if (!later || !due) return;
-  const open = () => {
-    if (later.hidden) return;
-    later.open = true;
-    due.focus();
-    try { due.showPicker?.(); } catch (error) { /* needs a click in some browsers */ }
-  };
-  const close = element('button', '×', 'icon-button small ml-later-close');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Send now instead');
-  close.addEventListener('click', () => { due.value = ''; later.open = false; get('body').focus(); });
-  later.append(close);
-  if (grid && more) {
-    const item = element('button', '');
-    item.type = 'button';
-    item.className = 'ml-later-item';
-    item.append(Object.assign(element('span', '🕓', 'menu-emoji'), {ariaHidden: 'true'}), element('span', 'Send later'));
-    item.addEventListener('click', () => { if (more.getAttribute('aria-expanded') === 'true') more.click(); open(); });
-    grid.append(item);
-    more.addEventListener('click', () => { item.hidden = later.hidden; }, true);
-  }
-  if (send) {
-    send.addEventListener('contextmenu', (event) => { event.preventDefault(); open(); });
-    let timer = 0;
-    send.addEventListener('pointerdown', (event) => {
-      if (event.pointerType !== 'touch') return;
-      timer = setTimeout(() => { timer = -1; navigator.vibrate?.(8); open(); }, 550);
-    });
-    for (const name of ['pointerup', 'pointerleave', 'pointercancel']) send.addEventListener(name, () => { if (timer > 0) clearTimeout(timer); });
-    send.addEventListener('click', (event) => { if (timer === -1) { event.preventDefault(); event.stopImmediatePropagation(); timer = 0; } }, true);
-  }
-})();

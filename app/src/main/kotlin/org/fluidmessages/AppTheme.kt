@@ -34,8 +34,6 @@ internal val LocalAppearance = staticCompositionLocalOf<Appearance?> { null }
 @Composable
 internal fun AppTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val palette = remember(appearance) { appearance.uiColors }
-    // The Messages look's measurements are a 393-point phone's; this screen's width scales them (MessagesLook).
-    appleScale = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 393f).coerceIn(.9f, 1.12f)
     val canvas = Color(appearance.canvas)
     val ink = Color(palette.ink())
     val muted = Color(palette.muted())

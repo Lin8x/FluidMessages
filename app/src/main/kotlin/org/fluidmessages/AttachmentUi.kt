@@ -39,8 +39,6 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AttachmentSheet(sources: List<AttachmentSource>, accent: Color, note: String, dismiss: () -> Unit,
-                             /** The service the next message goes with, when there's a choice: a "Send with" row at the top. */
-                             service: String? = null, chooseService: (() -> Unit)? = null,
                              pick: (AttachmentSource) -> Unit) {
     ModalBottomSheet(onDismissRequest = dismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())
@@ -48,15 +46,6 @@ internal fun AttachmentSheet(sources: List<AttachmentSource>, accent: Color, not
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val fill = accessibleBubbleFill(accent)
             val ink = bubbleTextColor(accent)
-            if (service != null && chooseService != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)).heightIn(min = 52.dp)
-                .clickable(onClickLabel = "Choose how to send") { chooseService() }
-                .semantics(mergeDescendants = true) { contentDescription = "Send with $service. Choose how to send" }
-                .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Send with", Modifier.weight(1f), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(service, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DrawGlyph(Glyph.Forward, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(start = 6.dp).size(width = 10.dp, height = 15.dp))
-            }
             // Grouped, so a long list of choices reads as three short ones.
             val groups = listOf(
                 "Share" to listOf(AttachmentSource.GALLERY, AttachmentSource.CAMERA, AttachmentSource.DOCUMENT, AttachmentSource.AUDIO,

@@ -43,8 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.ComposeView
@@ -72,20 +70,13 @@ private val MissedRed = Color(0xFFFF3B30)
  * The two main tabs: Phone on the left, Messages on the right. counts adds missed calls and unread chats as
  * badges, unless "Show counts on tabs" is off in Settings → Sounds and notifications → App badges.
  */
-/** The tab bar's height (dp) with its hairline, for lists that scroll under it. */
-internal const val TAB_BAR_HEIGHT = 50
-
 @Composable
 internal fun MainTabBar(palette: Palette, phoneSelected: Boolean, phone: Runnable, messages: Runnable, counts: TabCounts? = null) {
-    val opaque = if (palette.appearance.toolbarFinish == "plain") palette.bg else palette.toolbar.compositeOver(palette.bg)
-    // A translucent bar, like a familiar tab bar's material: the list shows faintly through it as it scrolls under.
-    val surface = opaque.copy(alpha = .96f)
-    Column(Modifier.fillMaxWidth().height(TAB_BAR_HEIGHT.dp).background(surface)
-        // Taps that miss the tabs stay on the bar instead of reaching the list behind it.
-        .pointerInput(Unit) { detectTapGestures { } }) {
+    val surface = if (palette.appearance.toolbarFinish == "plain") palette.bg else palette.toolbar
+    Column(Modifier.fillMaxWidth().background(surface)) {
         HorizontalDivider(color = palette.edge, thickness = .5.dp)
         // The Messages look: icon above a small label, the selected tab in the action color.
-        Row(Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(54.dp).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             for (index in 0..1) {
                 val isPhone = index == 0
                 val selected = isPhone == phoneSelected
@@ -96,13 +87,13 @@ internal fun MainTabBar(palette: Palette, phoneSelected: Boolean, phone: Runnabl
                     .semantics { contentDescription = TabBadges.description(isPhone, count) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     // The badge overlaps the icon's upper corner without moving the icon or label.
-                    Box(Modifier.size(25.dp)) {
-                        if (isPhone) HandsetGlyph(tint, Modifier.size(25.dp), filled = selected) else ChatGlyph(tint, selected)
+                    Box(Modifier.size(23.dp)) {
+                        if (isPhone) HandsetGlyph(tint, Modifier.size(23.dp), filled = selected) else ChatGlyph(tint, selected)
                         TabBadge(count, palette, surface.compositeOver(palette.bg), Modifier.align(Alignment.TopStart)
                             .offset(x = 13.dp, y = (-7).dp).wrapContentSize(Alignment.TopStart, unbounded = true))
                     }
-                    Text(if (isPhone) "Phone" else "Messages", Modifier.padding(top = 1.dp), color = tint, fontSize = 10.sp,
-                        lineHeight = 12.sp, letterSpacing = .1.sp, fontWeight = FontWeight.Medium)
+                    Text(if (isPhone) "Phone" else "Messages", Modifier.padding(top = 2.dp), color = tint, fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -140,7 +131,7 @@ private fun TabBadge(count: Int, palette: Palette, ring: Color, modifier: Modifi
 
 @Composable
 private fun ChatGlyph(color: Color, filled: Boolean) {
-    Canvas(Modifier.size(25.dp)) {
+    Canvas(Modifier.size(23.dp)) {
         val bubble = Path().apply {
             addRoundRect(androidx.compose.ui.geometry.RoundRect(size.width * .1f, size.height * .14f, size.width * .9f, size.height * .74f,
                 androidx.compose.ui.geometry.CornerRadius(size.width * .3f)))
@@ -697,7 +688,7 @@ private fun callDate(context: Context, date: Long): String = when {
 private fun SearchField(palette: Palette, query: String, change: (String) -> Unit) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(palette.wash)
         .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(query, change, singleLine = true, textStyle = TextStyle(color = palette.ink, fontSize = 16.sp, fontFamily = Inter, letterSpacing = (-.31).sp),
+        BasicTextField(query, change, singleLine = true, textStyle = TextStyle(color = palette.ink, fontSize = 16.sp),
             cursorBrush = SolidColor(palette.inboxAction), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search contacts" },
             decorationBox = { field -> if (query.isEmpty()) Text("Search", color = palette.muted, fontSize = 16.sp); field() })
     }
@@ -776,7 +767,7 @@ private fun UsernameCall(palette: Palette, actions: PhoneActions) {
         Text("Call someone by their address on Matrix (@name:server.org), XMPP (name@server.org), or SIP (sip:name@provider.com).",
             color = palette.muted, fontSize = 14.sp)
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.wash).padding(horizontal = 14.dp, vertical = 14.dp)) {
-            BasicTextField(id, { id = it.trim().take(255) }, singleLine = true, textStyle = TextStyle(color = palette.ink, fontSize = 18.sp, fontFamily = Inter),
+            BasicTextField(id, { id = it.trim().take(255) }, singleLine = true, textStyle = TextStyle(color = palette.ink, fontSize = 18.sp),
                 cursorBrush = SolidColor(palette.inboxAction), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Matrix username" },
                 decorationBox = { field -> if (id.isEmpty()) Text("name@example.org", color = palette.muted, fontSize = 18.sp); field() })
         }

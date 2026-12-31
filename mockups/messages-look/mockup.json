@@ -14,5 +14,5 @@
     "server/messages-look.css",
     "server/messages-look.js"
   ],
-  "note": "Approved 2026-12-30; the user then asked to match iOS Messages as closely as possible with every FluidMessages feature, so the real app (0.81.0) goes further than this mockup: press-and-hold overlay, swipe to reply and to show times, collapsing title, chat slide, iOS tails."
+  "note": "Approved 2026-12-30; the user then asked to match iOS Messages as closely as possible with every FluidMessages feature, so the real app (0.81.0) goes further than this mockup: press-and-hold overlay, swipe to reply and to show times, collapsing title, chat slide, iOS tails. 0.82.0 went further still (smaller rows, moved switches, hidden status); the user rejected it, so 0.82.3 is back to the 0.81 layout with Inter."
 }
