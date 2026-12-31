@@ -498,6 +498,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         super.onDestroy();
     }
     @Override public void onBackPressed() {
+        // Something open on the screen asked for Back first (the press-and-hold menu over a chat): it closes, and the
+        // page stays.
+        if (getOnBackPressedDispatcher().hasEnabledCallbacks()) {
+            getOnBackPressedDispatcher().onBackPressed();
+            return;
+        }
         switch (page) {
             case "inbox" -> super.onBackPressed();
             case "setup" -> { if (setupStep > 0) onboarding(setupStep - 1); else finish(); }

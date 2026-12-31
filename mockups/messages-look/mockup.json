@@ -2,15 +2,17 @@
   "title": "FluidMessages, Messages-style",
   "artifact": "https://claude.ai/artifact/NifudPAVzUqpzEzLvSATPC",
   "approved": "2026-12-30",
-  "version": "0.80.0",
-  "commit": "833169c",
+  "version": "0.81.0",
+  "commit": "91bdd6b",
   "mirrors": [
-    "server/messages-look.css",
-    "server/messages-look.js",
-    "server/look.js",
-    "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt",
     "app/src/main/java/org/fluidmessages/MessageFeedback.java",
+    "app/src/main/kotlin/org/fluidmessages/MessagesLook.kt",
+    "app/src/main/kotlin/org/fluidmessages/MessagingScreens.kt",
+    "app/src/main/res/raw/message_receive.wav",
     "app/src/main/res/raw/message_send.wav",
-    "app/src/main/res/raw/message_receive.wav"
-  ]
+    "server/look.js",
+    "server/messages-look.css",
+    "server/messages-look.js"
+  ],
+  "note": "Approved 2026-12-30; the user then asked to match iOS Messages as closely as possible with every FluidMessages feature, so the real app (0.81.0) goes further than this mockup: press-and-hold overlay, swipe to reply and to show times, collapsing title, chat slide, iOS tails."
 }

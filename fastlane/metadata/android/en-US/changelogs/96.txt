@@ -1,0 +1,1 @@
+Even closer to iOS Messages, with every feature kept: press and hold a message to blur the chat and react or pick an action, swipe right to reply and left to see times, replies drawn as quoted bubbles, iOS-style bubble tails, a title that folds as you scroll, inbox swipes to pin, mute, archive, or mark read, chats that slide in and out, and a cleaner message box.
