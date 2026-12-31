@@ -1,96 +1,393 @@
-/* The Messages look (approved in mockups/messages-look): one calm surface, a big title over search and pinned chats,
-   a centered chat header, tailed bubbles, a composer with the send arrow inside, and springy motion that turns off
-   with Reduce motion or Motion off. Loaded last, so it restyles without changing what anything does. The bubble
-   colors (RCS, SMS, and the rest) stay the theme's own. */
+/* The Messages look (approved in mockups/messages-look): FluidMessages drawn like a familiar Messages app, with every
+   feature kept. Wide windows get a desktop split view (one translucent sidebar with Calls, Messages and Settings as
+   small toolbar buttons, search, pinned circles and rows; a chat pane with a centered header); narrow windows get the
+   phone layout (large title that shrinks as you scroll, tab bar, chats sliding in from the right). Bubbles have
+   curled tails at the end of a run, tapback badges on their corner, quoted replies above them, and a press-and-hold
+   menu over a blurred chat. Loaded last; messages-look.js adds the few page parts this needs. Bubble colors (SMS,
+   RCS, and every other service) stay the theme's own. Motion turns off with Motion off or Reduce motion.
+   Shape rules use :where() so they stay as easy to override as the layout rules in style.css. */
 :root {
   --ml-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", Inter, sans-serif;
-  --ml-gray: #e9e9eb;
-  --ml-gray-ink: #0b0b0c;
   --ml-hair: color-mix(in srgb, var(--ink) 14%, transparent);
+  --ml-fill: rgb(118 118 128 / .12);
+  --ml-fill-strong: rgb(118 118 128 / .2);
+  --ml-side: color-mix(in srgb, var(--surface) 72%, var(--canvas));
+  --ml-bar: color-mix(in srgb, var(--canvas) 80%, transparent);
+  --ml-menu: rgb(250 250 252 / .86);
+  --ml-veil: rgb(0 0 0 / .16);
+  --ml-seg: #fff;
+  --ml-card: color-mix(in srgb, var(--incoming) 82%, var(--ink) 8%);
   --ml-spring: cubic-bezier(.2, .9, .3, 1);
   --ml-pop: cubic-bezier(.3, 1.45, .5, 1);
+  --ml-ease: cubic-bezier(.2, .8, .2, 1);
+  --bubble-size: 17px;
 }
-:root[data-mode="dark"] { --ml-gray: #26252a; --ml-gray-ink: #f4f4f6; }
+:root[data-mode="dark"] {
+  --ml-fill: rgb(118 118 128 / .24);
+  --ml-fill-strong: rgb(118 118 128 / .34);
+  --ml-menu: rgb(40 40 44 / .88);
+  --ml-veil: rgb(0 0 0 / .42);
+  --ml-seg: #636366;
+  --ml-card: color-mix(in srgb, var(--incoming) 80%, var(--ink) 10%);
+}
 body, button, input, select, textarea { font-family: var(--ml-font); -webkit-font-smoothing: antialiased; }
 
-/* One surface: no floating cards, hairlines between the parts. */
-.topbar { min-height: 40px; padding-block: .3rem; background: color-mix(in srgb, var(--canvas) 80%, transparent); border-bottom: .5px solid var(--ml-hair); }
-.brand { font-size: .95rem; font-weight: 600; }
-.brand-mark { width: 22px; height: 22px; border-radius: 6px; }
-:where(:not([data-shape="narrow"])) .workspace { gap: 0; padding: 0; max-width: none; height: calc(100dvh - 40px); }
-:where(:not([data-shape="narrow"])) :is(.sidebar, .thread-pane, .calls-pane, .settings-list, .settings-page) { border-radius: 0; }
-:where(:not([data-shape="narrow"])) .rail { border-radius: 0; background: color-mix(in srgb, var(--surface) 70%, var(--canvas)); border-inline-end: .5px solid var(--ml-hair); }
-:where(:not([data-shape="narrow"])) .sidebar { background: color-mix(in srgb, var(--surface) 55%, var(--canvas)); border-inline-end: .5px solid var(--ml-hair);
-  backdrop-filter: saturate(1.4) blur(24px); }
-.thread-pane { background: var(--canvas); }
+/* ==== Wide windows: a desktop split view. No top bar; the toolbar (Calls, Messages, Settings, and the sync line)
+   sits at the top of the sidebar, and the sidebar, Calls, or Settings' list sits under it. ==== */
+:where(:root:not([data-shape="narrow"])) body:has(#workspace:not([hidden])) .topbar { display: none; }
+:where(:root:not([data-shape="narrow"])) .workspace { grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  gap: 0; padding: 0; margin: 0; max-width: none; height: 100dvh; }
+:where([data-shape="very-wide"]) .workspace { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
+:where([data-shape="medium"], [data-shape="very-short"]) .workspace { grid-template-columns: minmax(220px, 290px) minmax(0, 1fr); }
+:where(:root:not([data-shape="narrow"])) .workspace > .rail { grid-row: 1; grid-column: 1; }
+:where(:root:not([data-shape="narrow"])) .workspace > :is(.sidebar, .calls-pane) { grid-row: 2; grid-column: 1; }
+:where(:root:not([data-shape="narrow"])) .workspace > .thread-pane { grid-row: 1 / -1; grid-column: 2; }
+:where(:root:not([data-shape="narrow"])) body[data-section="settings"] .settings-pane { display: contents; }
+:where(:root:not([data-shape="narrow"])) .settings-list { grid-row: 2; grid-column: 1; }
+:where(:root:not([data-shape="narrow"])) .settings-page { grid-row: 1 / -1; grid-column: 2; }
+:where(:root:not([data-shape="narrow"])) :is(.rail, .sidebar, .calls-pane, .settings-list) { border-radius: 0; border: 0; background: var(--ml-side);
+  border-inline-end: .5px solid var(--ml-hair); }
+:where(:root:not([data-shape="narrow"])) :is(.thread-pane, .settings-page) { border-radius: 0; border: 0; background: var(--canvas); }
+/* The toolbar: three small icon buttons (their names show on hover and for screen readers), then the sync line. */
+:where(:root:not([data-shape="narrow"])) .rail { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px;
+  padding: 10px 10px 4px; }
+:where(:root:not([data-shape="narrow"])) .rail button { position: relative; display: grid; place-items: center; width: 46px; height: 30px; min-height: 0;
+  margin: 0; padding: 0; border: 2px solid transparent; border-radius: 0; color: var(--muted); font-size: 0;
+  background: linear-gradient(var(--ml-fill), var(--ml-fill)) border-box; }
+:where(:root:not([data-shape="narrow"])) .rail button:first-of-type { border-start-start-radius: 9px; border-end-start-radius: 9px; }
+:where(:root:not([data-shape="narrow"])) .rail button[data-section="settings"] { border-start-end-radius: 9px; border-end-end-radius: 9px; }
+:where(:root:not([data-shape="narrow"])) .rail button svg { width: 19px; height: 19px; }
+:where(:root:not([data-shape="narrow"])) .rail button > span:not(.tab-badge) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:where(:root:not([data-shape="narrow"])) .rail button:hover { color: var(--ink); }
+:where(:root:not([data-shape="narrow"])) .rail button[aria-current="true"] { border-radius: 9px; color: var(--action, var(--accent));
+  background: linear-gradient(var(--ml-seg), var(--ml-seg)) padding-box, linear-gradient(var(--ml-fill), var(--ml-fill)) border-box;
+  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .04); }
+:where(:root:not([data-shape="narrow"])) .rail button[aria-current="true"] svg { filter: drop-shadow(0 .5px .5px rgb(0 0 0 / .08)); }
+:where(:root:not([data-shape="narrow"])) .settings-list > h1, :where(:root:not([data-shape="narrow"])) .phone-title h2 { font-size: 22px; line-height: 30px; letter-spacing: 0; }
+:where(:root:not([data-shape="narrow"])) .rail button[data-section="settings"] { margin-top: 0; }
+:where(:root:not([data-shape="narrow"])) .rail .tab-badge { top: -3px; left: auto; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px;
+  line-height: 16px; box-shadow: 0 0 0 2px var(--ml-side); }
+:where(:root:not([data-shape="narrow"])) .rail .status { flex: 1; margin: 0 0 0 8px; min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.25;
+  text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(:root:not([data-shape="narrow"])) .sidebar { backdrop-filter: saturate(1.6) blur(30px); }
 
-/* The chat list: a big title, search right under it, pinned chats as circles, quiet rows. */
-.sidebar-head h1 { font-size: 30px; font-weight: 700; letter-spacing: .005em; }
-.search-dock input { border-radius: 10px; background: color-mix(in srgb, var(--ink) 7%, transparent); border: 0; }
-.ml-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 4px; padding: 6px 10px 10px; }
+/* ==== The chat list ==== */
+/* Head: the large title with Filters and New chat at the upper trailing edge (New chat moves here while search is at
+   the top; with search at the bottom it stays in the search bar). */
+.sidebar-head { position: relative; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "queue filter new" "title title title" "status status status";
+  gap: 0 2px; padding: 4px 8px 2px; }
+.sidebar-head #new { grid-area: new; width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+.folder-filter { width: 40px; height: 40px; }
+.sidebar-head h1 { padding-inline: 8px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: .005em;
+  transition: font-size .22s var(--ml-ease), opacity .18s, max-height .22s var(--ml-ease); max-height: 48px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:where(:root:not([data-shape="narrow"])) .sidebar-head { grid-template-areas: "title filter new" "queue queue queue" "status status status"; align-items: center; padding: 2px 8px 4px; }
+:where(:root:not([data-shape="narrow"])) .sidebar-head h1 { font-size: 22px; line-height: 30px; letter-spacing: 0; }
+:where(:root:not([data-shape="narrow"])) .sidebar-head #open-queue { margin: 2px 8px 0; }
+/* Search: one rounded gray field. */
+.search-dock, :root[data-search="top"] .search-dock { margin: 2px 14px 8px; padding: 0 4px 0 8px; gap: 4px; border: 0; border-radius: 10px; background: var(--ml-fill); }
+.search-dock::before { width: 16px; height: 16px; background: var(--muted); opacity: 1; }
+.search-dock input, .search-dock input:focus { min-height: 36px; padding: 0 2px; border: 0; background: none; font-size: 17px; }
+.search-dock:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--action, var(--accent)) 40%, transparent); }
+:where(:root:not([data-shape="narrow"])) .search-dock { margin: 2px 10px 8px; border-radius: 8px; }
+:where(:root:not([data-shape="narrow"])) .search-dock input { min-height: 30px; font-size: 14px; }
+.search-dock .new-chat { width: 34px; min-width: 34px; height: 34px; min-height: 34px; }
+.sidebar .sample-banner { margin: 0 16px 6px; }
+
+/* Pinned chats: circles above the list, with an unread dot. */
+.ml-pins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 6px; padding: 8px 8px 14px; }
+:where(:root:not([data-shape="narrow"])) .ml-pins { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px 4px; padding: 4px 6px 10px; }
 .ml-pins:empty { display: none; }
-.ml-pin { display: grid; justify-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font-size: .76rem; padding: 2px; border-radius: 14px; }
-.ml-pin .avatar { width: 62px; height: 62px; font-size: 1.4rem; }
-.ml-pin[aria-current="true"] { color: var(--action, var(--accent)); }
+.ml-pin { position: relative; display: grid; justify-items: center; gap: 6px; min-width: 0; border: 0; background: none; color: var(--muted); font-size: 12px;
+  padding: 4px 2px; border-radius: 14px; transition: transform .18s var(--ml-pop); }
+.ml-pin:active { transform: scale(.94); }
+.ml-pin .avatar { width: 76px; height: 76px; font-size: 28px !important; }
+:where(:root:not([data-shape="narrow"])) .ml-pin .avatar { width: 56px; height: 56px; font-size: 20px !important; }
+.ml-pin > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-pin.unread::before { content: ""; position: absolute; top: 8px; inset-inline-start: 8%; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--action, var(--accent)); box-shadow: 0 0 0 2px var(--canvas); z-index: 1; }
+:where(:root:not([data-shape="narrow"])) .ml-pin.unread::before { box-shadow: 0 0 0 2px var(--ml-side); }
+.ml-pin[aria-current="true"] { color: var(--ink); }
 .ml-pin[aria-current="true"] .avatar { box-shadow: 0 0 0 3px var(--canvas), 0 0 0 5px var(--action, var(--accent)); }
-.ml-pin span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ml-pin .ml-badge { position: absolute; }
-.thread { border-radius: 10px; }
-.thread + .thread::before { content: ""; position: absolute; inset: -1px 0 auto 74px; border-top: .5px solid var(--ml-hair); }
-.thread { position: relative; }
-:where(:not([data-shape="narrow"])) .thread[aria-current="true"] { background: var(--action, var(--accent)); }
-:where(:not([data-shape="narrow"])) .thread[aria-current="true"] :is(strong, small, span, time, .preview, .thread-copy *) { color: #fff !important; }
+:where(:root:not([data-shape="narrow"])) .ml-pin[aria-current="true"] { background: var(--action, var(--accent)); color: #fff; }
+:where(:root:not([data-shape="narrow"])) .ml-pin[aria-current="true"] .avatar { box-shadow: none; }
+
+/* Rows: avatar, the name with the time (and a chevron on phones) at its end, then the tags and two lines of preview. */
+#threads { padding: 0 0 12px; }
+.thread { display: grid; grid-template-columns: 16px 52px minmax(0, 1fr) auto; grid-template-rows: auto auto auto; align-items: start;
+  column-gap: 0; min-height: 76px; margin: 0; padding: 9px 14px 9px 2px; border-radius: 0; }
+.thread .indicator { grid-column: 1; grid-row: 1 / span 3; align-self: center; width: 10px; height: 10px; justify-self: center; }
+.thread .avatar { grid-column: 2; grid-row: 1 / span 3; align-self: center; width: 52px; height: 52px; font-size: 19px !important; }
+.thread-copy { display: contents; }
+.thread-copy > * { grid-column: 3 / -1; padding-inline-start: 12px; min-width: 0; }
+.thread-copy > strong { grid-column: 3; grid-row: 1; font-size: 17px; font-weight: 600; line-height: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thread[data-unread="true"] .thread-copy > strong { font-weight: 700; }
+.thread-copy > small { font-size: 15px; line-height: 20px; color: var(--muted); }
+.thread-copy > .tags { margin: 0; line-height: 16px; }
+.thread time { grid-column: 4; grid-row: 1; align-self: center; padding: 0 0 0 8px; font-size: 15px; line-height: 22px; color: var(--muted); }
+.thread + .thread::before, .thread:not(:first-child)::before { content: ""; position: absolute; top: 0; inset-inline: 82px 0; border-top: .5px solid var(--ml-hair); }
+.thread:active { background: var(--ml-fill); }
+:where([data-shape="narrow"]) .thread time::after { content: "›"; display: inline-block; margin-inline-start: 7px; font-size: 20px; line-height: 1; color: var(--ml-hair);
+  vertical-align: -1px; filter: saturate(0) brightness(.9); color: color-mix(in srgb, var(--muted) 70%, transparent); }
+:root[data-density="compact"] .thread { min-height: 56px; padding-block: 5px; }
+:root[data-density="compact"] .thread .avatar { width: 36px; height: 36px; font-size: 14px !important; }
+:root[data-density="roomy"] .thread { min-height: 88px; padding-block: 13px; }
+/* On wide windows: rounded rows, the open chat filled with the accent color and white words. */
+:where(:root:not([data-shape="narrow"])) #threads { padding: 0 8px 10px; }
+:where(:root:not([data-shape="narrow"])) .thread { grid-template-columns: 14px 44px minmax(0, 1fr) auto; min-height: 66px; padding: 8px 10px 8px 0; border-radius: 10px; }
+:where(:root:not([data-shape="narrow"])) .thread .avatar { width: 44px; height: 44px; font-size: 16px !important; }
+:where(:root:not([data-shape="narrow"])) .thread-copy > * { padding-inline-start: 10px; }
+:where(:root:not([data-shape="narrow"])) .thread-copy > strong { font-size: 15px; line-height: 20px; }
+:where(:root:not([data-shape="narrow"])) .thread-copy > small { font-size: 13.5px; line-height: 18px; }
+:where(:root:not([data-shape="narrow"])) .thread time { font-size: 12.5px; }
+:where(:root:not([data-shape="narrow"])) .thread::before { inset-inline: 68px 10px !important; }
+:where(:root:not([data-shape="narrow"])) .thread:hover { background: var(--ml-fill); }
+:where(:root:not([data-shape="narrow"])) .thread[aria-current="true"] { background: var(--action, var(--accent)); }
+:where(:root:not([data-shape="narrow"])) .thread[aria-current="true"] :is(strong, small, span, time, .tag) { color: #fff !important; }
+:where(:root:not([data-shape="narrow"])) .thread[aria-current="true"] .indicator { background: #fff; }
+:where(:root:not([data-shape="narrow"])) .thread[aria-current="true"]::before,
+:where(:root:not([data-shape="narrow"])) .thread[aria-current="true"] + .thread::before { opacity: 0; }
 
 /* Service tags stay, as quiet gray words. */
-.tags .tag { border: 0 !important; background: none !important; padding: 0; color: var(--muted) !important; font-size: .72rem; font-weight: 500; letter-spacing: .02em; }
+.tags .tag { border: 0 !important; background: none !important; padding: 0; color: var(--muted) !important; font-size: 12px; font-weight: 500; letter-spacing: .01em; line-height: 16px; }
 .tags .tag + .tag::before { content: "· "; }
 
-/* The chat header: the person's photo with their name under it, centered. */
-.thread-head { position: relative; justify-content: space-between; min-height: 64px; padding-block: .35rem;
-  background: color-mix(in srgb, var(--canvas) 82%, transparent); backdrop-filter: saturate(1.4) blur(20px); border-bottom: .5px solid var(--ml-hair); }
-.thread-head .head-info { position: absolute; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; text-align: center; max-width: 55%; }
-.thread-head .head-info .avatar { width: 34px; height: 34px; font-size: .95rem; display: grid !important; }
-.thread-head .thread-title { display: grid; justify-items: center; }
-.thread-head h2 { font-size: .8rem; font-weight: 500; }
-.thread-head h2::after { content: " ›"; color: var(--muted); }
-.thread-head #transport { font-size: .68rem; color: var(--muted); }
-
-/* Bubbles: 18px corners, the tail only where a run ends, gray for theirs, the theme's color for yours. */
-#conversation { padding-inline: 14px; }
-#conversation > .message .bubble { border-radius: 19px; font-size: 1.02rem; line-height: 1.3; box-shadow: none; }
-#conversation > .message:not(.out) .bubble { background: var(--ml-gray); color: var(--ml-gray-ink); }
-#conversation > .message.out.joins-next .bubble { border-bottom-right-radius: 19px; }
-#conversation > .message.joins-prev { margin-top: 2px; }
-#conversation > .day { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; background: none; }
-.ml-status { align-self: flex-end; margin: 3px 6px 2px; color: var(--muted); font-size: 11px; font-weight: 500; }
-
-/* The composer: a round + on the left, a rounded field with the send arrow inside it. */
-.composer { background: color-mix(in srgb, var(--canvas) 85%, transparent); backdrop-filter: saturate(1.4) blur(20px); border-top: 0; }
-.compose-row { position: relative; align-items: flex-end; }
-.compose-row textarea { border-radius: 19px; background: transparent; border: 1px solid var(--ml-hair); padding-inline-end: 44px; min-height: 38px; font-size: 1.02rem; }
-.compose-row .send-button { position: absolute; inset-inline-end: 4px; bottom: 4px; width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 50%;
-  display: grid; place-items: center; transition: transform .15s var(--ml-pop), opacity .15s; }
-.compose-row .send-button svg { width: 16px; height: 16px; }
-.compose-row textarea:placeholder-shown ~ .send-button { opacity: .35; }
-:is(.compose-more, .compose-plus, #compose-menu-button, .attach-button) { border-radius: 50%; }
-
-/* Reactions bar: pops in, larger emoji. */
-.quick-reactions { border-radius: 999px; box-shadow: 0 8px 28px rgb(0 0 0 / .18); }
-.quick-reactions button { transition: transform .14s var(--ml-pop); }
-.quick-reactions button:hover { transform: scale(1.22); }
-
-/* Motion: your message rises from the box, theirs pops in, reactions spring. */
-@keyframes ml-rise { 0% { transform: translateY(36px) scale(.75); opacity: 0; } 70% { transform: translateY(-3px) scale(1.02); opacity: 1; } 100% { transform: none; } }
-@keyframes ml-pop { 0% { transform: scale(.45); opacity: 0; } 70% { transform: scale(1.05); opacity: 1; } 100% { transform: none; } }
-:root:not([data-motion="off"]) #conversation > .message.ml-new.out .bubble { animation: ml-rise .42s var(--ml-spring); transform-origin: bottom right; }
-:root:not([data-motion="off"]) #conversation > .message.ml-new:not(.out) .bubble { animation: ml-pop .34s var(--ml-pop); transform-origin: bottom left; }
-:root:not([data-motion="off"]) .quick-reactions { animation: ml-pop .3s var(--ml-pop); }
-@media (prefers-reduced-motion: reduce) { #conversation > .message .bubble, .quick-reactions { animation: none !important; } }
-/* Header buttons stay on the right; Back stays left; room for the photo. */
-.thread-head { justify-content: flex-end; min-height: 74px; }
+/* ==== The chat header: a translucent bar with the photo and "Name ›" centered, the service under it, the call,
+   video, and details buttons at the end, and Back with the unread count on phones. ==== */
+.thread-head { position: relative; z-index: 3; justify-content: flex-end; gap: 0; min-height: 70px; padding: 6px 10px; border-bottom: .5px solid var(--ml-hair);
+  background: var(--ml-bar); backdrop-filter: saturate(1.8) blur(20px); }
 .thread-head #back { margin-inline-end: auto; }
-.thread-head .head-info { top: 5px; }
-/* Room on the left of each row for the unread dot. */
-.thread { padding-inline-start: 18px; }
+.thread-head .head-info { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); flex: none; display: grid; justify-items: center; gap: 3px;
+  max-width: 54%; margin: 0; padding: 2px 8px; text-align: center; border-radius: 12px; }
+.thread-head .head-info.opens:hover { background: var(--ml-fill); }
+.thread-head .head-info .avatar { display: grid !important; width: 38px; height: 38px; font-size: 15px !important; }
+.thread-head .thread-title { display: block; padding: 0; min-width: 0; max-width: 100%; overflow: hidden; text-align: center; white-space: nowrap; line-height: 13px; }
+.thread-head h2 { display: block; font-size: 12px; font-weight: 500; line-height: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.thread-head .thread-title > :not(h2) { display: inline-block; vertical-align: middle; margin-inline: 1px; }
+.thread-head .thread-title > #transport { max-width: min(calc(54vw - 90px), 340px); overflow: hidden; text-overflow: ellipsis; }
+.thread-head h2::after { content: " ›"; color: var(--muted); font-weight: 400; }
+.thread-head #transport { font-size: 11px; line-height: 13px; color: var(--muted); }
+.thread-head .head-button, .thread-head #call { width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 50%; background: none;
+  color: var(--action, var(--accent)); }
+.thread-head .head-button:hover { background: var(--ml-fill); }
+.thread-head .head-button svg { width: 22px; height: 22px; }
+#back { gap: 0; width: auto; min-width: 44px; padding: 0 6px 0 0; border-radius: 10px; font-size: 17px; }
+#back svg { width: 28px; height: 28px; margin-inline-end: -4px; }
+#back .ml-back-count { min-width: 0; font-weight: 400; color: var(--action, var(--accent)); }
+#back .ml-back-count:empty { display: none; }
+:where([data-shape="narrow"]) #back { display: inline-flex; align-items: center; }
+:where([data-shape="narrow"]) .thread-head { min-height: 76px; padding-top: calc(6px + env(safe-area-inset-top)); }
+:where([data-shape="narrow"]) .thread-head .head-info { top: calc(6px + env(safe-area-inset-top)); }
+:where([data-shape="narrow"]) .thread-head .head-info .avatar { width: 44px; height: 44px; font-size: 17px !important; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .thread-head { min-height: 50px; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .thread-head .head-info { top: 4px; grid-template-columns: auto auto; align-items: center; gap: 8px; }
+:where([data-shape="short-wide"], [data-shape="very-short"]) .thread-head .head-info .avatar { width: 30px; height: 30px; }
+
+/* Details, New chat, and Settings pages: the same translucent bar, Back on the left and the title centered. */
+:is(.details-head, .settings-page-head) { min-height: 52px; padding-block: 6px; border-bottom: .5px solid var(--ml-hair); background: var(--ml-bar);
+  backdrop-filter: saturate(1.8) blur(20px); }
+:is(.details-head, .settings-page-head) h2 { position: absolute; left: 50%; translate: -50% 0; max-width: 56%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; text-align: center; font-size: 17px; font-weight: 600; letter-spacing: 0; }
+:is(.details-head, .settings-page-head) .sheet-back { font-size: 17px; }
+:where([data-shape="narrow"]) .details-head { padding-top: calc(6px + env(safe-area-inset-top)); }
+
+/* ==== Bubbles ==== */
+#conversation { padding: 10px 14px 6px; overflow-x: hidden; touch-action: pan-y; }
+:where([data-shape="narrow"]) #conversation { padding-inline: 10px; }
+#conversation > .message { max-width: min(75%, 540px); margin-top: 8px; }
+#conversation > .message.joins-prev { margin-top: 2px; }
+#conversation > .day + .message, #conversation > .ml-status + .message { margin-top: 0; }
+#conversation > .message .bubble { font-size: var(--bubble-size); line-height: 1.3; padding: calc(var(--bubble-padding) * .52) var(--bubble-padding) calc(var(--bubble-padding) * .6);
+  border-radius: var(--bubble-radius); box-shadow: none; }
+#conversation > .message .bubble > p:first-child { margin-top: 0; }
+#conversation > .message .bubble > .media { display: block; width: fit-content; }
+/* Timestamps: centered, small, the day bold ("Today 3:30 PM"), also wherever an hour went by. */
+#conversation > .day { margin: 14px auto 8px; color: var(--muted); font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; background: none; }
+#conversation > .day b { font-weight: 600; }
+#conversation > .day:first-child { margin-top: 4px; }
+#conversation .message .author { margin: 4px 12px 2px; font-size: 11px; font-weight: 400; color: var(--muted); }
+#conversation .message-meta { margin: 2px 6px 0; }
+#conversation .message-meta .message-time { font-size: 11px; }
+/* Delivered under your newest message once it went out (messages-look.js). */
+.ml-status { align-self: flex-end; margin: 2px 6px 0; color: var(--muted); font-size: 11px; font-weight: 500; }
 /* Notes in the chat (disappearing messages, joins) are quiet centered words, not boxes. */
-#conversation > .event.notice { border: 0 !important; background: none !important; color: var(--muted) !important; font-size: 12px; }
+#conversation > .event.notice { border: 0 !important; background: none !important; color: var(--muted) !important; font-size: 11.5px; max-width: 80%; }
+
+/* Tails: a curl at the bottom corner of the last bubble in a run, like the phone's, in the bubble's own color. */
+:root[data-tails="true"] .message .bubble { position: relative; border-radius: var(--bubble-radius); }
+:root[data-tails="true"] .message .bubble:not(.sticker-bubble)::after { content: ""; position: absolute; bottom: 0; width: 17px; height: 21px;
+  inset-inline-end: -6px; inset-inline-start: auto; background: inherit; clip-path: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 21'%3E%3Cpath d='M0 0H11V10.5C11 15.2 13.2 18.6 17 20.6C13.3 21.3 9.2 20.4 6.6 18.6C5 20 2.6 21 0 21Z'/%3E%3C/svg%3E") no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 21'%3E%3Cpath d='M0 0H11V10.5C11 15.2 13.2 18.6 17 20.6C13.3 21.3 9.2 20.4 6.6 18.6C5 20 2.6 21 0 21Z'/%3E%3C/svg%3E") no-repeat; }
+:root[data-tails="true"] .message:not(.out) .bubble:not(.sticker-bubble)::after { inset-inline-start: -6px; inset-inline-end: auto; transform: scaleX(-1); }
+:root[dir="rtl"][data-tails="true"] .message.out .bubble::after { transform: scaleX(-1); }
+:root[dir="rtl"][data-tails="true"] .message:not(.out) .bubble::after { transform: none; }
+:root[data-tails="true"] .message.out .bubble { border-end-end-radius: var(--bubble-radius); }
+:root[data-tails="true"] .message:not(.out) .bubble { border-end-start-radius: var(--bubble-radius); }
+:root[data-tails="true"] .message.out:not(.joins-next):not(:has(+ .message.out)) .bubble:not(.sticker-bubble) { border-end-end-radius: 8px; }
+:root[data-tails="true"] .message:not(.out):not(.joins-next):not(:has(+ .message:not(.out))) .bubble:not(.sticker-bubble) { border-end-start-radius: 8px; }
+/* In a chat the run decides (a different person's message ends a run in a group, as on the phone). */
+:root[data-tails="true"] #conversation > .message:not(.joins-next) .bubble:not(.sticker-bubble)::after { display: block; }
+:root[data-tails="true"] #conversation > .message.joins-next .bubble::after { display: none; }
+:root[data-tails="true"] #conversation > .message.out:not(.joins-next) .bubble:not(.sticker-bubble) { border-end-end-radius: 8px; }
+:root[data-tails="true"] #conversation > .message:not(.out):not(.joins-next) .bubble:not(.sticker-bubble) { border-end-start-radius: 8px; }
+:root[data-tails="true"] #conversation > .message.joins-next .bubble { border-end-end-radius: var(--bubble-radius); border-end-start-radius: var(--bubble-radius); }
+:root[data-tails="true"] .bubble:has(> .media:only-child)::after, :root[data-tails="true"] .bubble.sealed:empty::after { display: none !important; }
+
+/* Tapback badges sit on the bubble's top corner, with the little thought-bubble dots. */
+#conversation > .message:has(.ml-tapback) { margin-top: 18px; }
+.ml-tapback { position: absolute; top: -18px; inset-inline-end: -12px; z-index: 2; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; height: 28px; margin: 0; padding: 0 7px; border-radius: 16px; border: 2px solid var(--canvas); background: var(--incoming);
+  color: var(--incoming-ink); font-size: 15px; line-height: 1; letter-spacing: 1px; box-shadow: 0 1px 2px rgb(0 0 0 / .12); white-space: nowrap; }
+.ml-tapback::after { content: ""; position: absolute; bottom: -5px; inset-inline-start: 4px; width: 7px; height: 7px; border-radius: 50%;
+  background: inherit; border: 2px solid var(--canvas); }
+.ml-tapback.ml-mine { background: var(--action, var(--accent)); color: #fff; }
+.message.out .ml-tapback { inset-inline-end: auto; inset-inline-start: -12px; }
+.message.out .ml-tapback::after { inset-inline-start: auto; inset-inline-end: 4px; }
+
+/* Replies: the message replied to as a small faded bubble above, joined to the reply by a thin curved line. */
+.ml-reply { position: relative; display: block; width: fit-content; max-width: 88%; margin: 2px 0 12px 10px; padding: 5px 12px; border: 1px solid var(--ml-hair);
+  border-radius: 16px; color: var(--muted); font-size: calc(var(--bubble-size) - 2px); line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.message.out .ml-reply { margin-inline: auto 10px; text-align: start; }
+.ml-reply.ml-reply-them { border-color: transparent; background: color-mix(in srgb, var(--incoming) 70%, transparent); color: color-mix(in srgb, var(--incoming-ink) 72%, transparent); }
+.ml-reply-line { position: absolute; width: 14px; height: 13px; top: -13px; inset-inline-start: 18px; border-inline-start: 1.5px solid var(--ml-hair);
+  border-bottom: 1.5px solid var(--ml-hair); border-end-start-radius: 10px; pointer-events: none; }
+.message.out .ml-reply-line { inset-inline-start: auto; inset-inline-end: 18px; border-inline-start: 0; border-inline-end: 1.5px solid var(--ml-hair);
+  border-end-start-radius: 0; border-end-end-radius: 10px; }
+.composer-reply { margin: 0 4px; padding: 4px 4px 4px 12px; border: 0; border-inline-start: 2px solid var(--action, var(--accent)); border-radius: 4px;
+  background: none; color: var(--muted); font-size: 13px; }
+
+/* Link previews: a card across the bottom of the bubble, picture on top, the title in bold and the site in gray. */
+#conversation .bubble:has(> .link-preview) { min-width: min(260px, 100%); padding-bottom: 0; }
+#conversation .bubble > .link-preview { display: flex; flex-direction: column; max-width: none; width: auto; margin: 8px calc(var(--bubble-padding) * -1) 0;
+  border: 0; border-radius: 0 0 var(--bubble-radius) var(--bubble-radius); background: var(--ml-card); color: var(--incoming-ink); overflow: hidden; }
+#conversation .bubble > .link-preview img { max-height: 190px; }
+#conversation .link-preview .link-words { display: flex; flex-direction: column; gap: 1px; padding: 8px 12px 10px; }
+#conversation .link-preview .link-words strong { order: -1; font-size: 15px; line-height: 1.25; font-weight: 600; }
+#conversation .link-preview .link-words small { font-size: 13px; color: color-mix(in srgb, var(--incoming-ink) 55%, transparent); }
+#conversation .link-preview .link-words .muted { display: none; }
+:root[data-tails="true"] #conversation .bubble:has(> .link-preview:last-child)::after { background: var(--ml-card); }
+:root[data-tails="true"] #conversation > .message.out:not(.joins-next) .bubble > .link-preview { border-end-end-radius: 8px; }
+:root[data-tails="true"] #conversation > .message:not(.out):not(.joins-next) .bubble > .link-preview { border-end-start-radius: 8px; }
+
+/* Swipe left (or scroll sideways on a trackpad) to see each message's time at the end of the chat. */
+#conversation > .message { transition: transform .34s var(--ml-ease); }
+#conversation > .message .ml-time { transition: transform .34s var(--ml-ease); }
+#conversation.ml-revealing > .message.out, #conversation.ml-revealing > .message:not(.out) .ml-time { transform: translateX(calc(var(--ml-reveal, 0px) * -1)); transition: none; }
+.ml-time { position: absolute; top: 50%; translate: 0 -50%; width: 60px; text-align: start; color: var(--muted); font-size: 11px; white-space: nowrap; pointer-events: none; }
+#conversation:not(.ml-revealing) .ml-time { visibility: hidden; transition: visibility 0s .34s; }
+
+/* Swipe right to reply: a round arrow that fills in once letting go replies. */
+.swipe-reply { width: 32px; height: 32px; margin-top: -16px; background: var(--ml-fill); color: var(--muted); transition: background .15s, color .15s; }
+.swipe-reply.ready { background: var(--action, var(--accent)); color: #fff; }
+
+/* ==== The composer: a round + on the left, a pill field naming the service, and a filled send arrow inside it
+   that appears once there's something to send. ==== */
+.composer { gap: 6px; padding: 6px 10px 8px; border-top: 0; background: var(--ml-bar); backdrop-filter: saturate(1.8) blur(20px); }
+.compose-row { position: relative; gap: 8px; align-items: flex-end; }
+.compose-row .compose-more { width: 34px; min-width: 34px; height: 34px; min-height: 34px; margin-bottom: 2px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--ml-fill); color: var(--muted); font-size: 21px; line-height: 1; transition: transform .2s var(--ml-pop), background .15s; }
+.compose-row .compose-more[aria-expanded="true"] { transform: rotate(45deg); background: var(--ml-fill-strong); color: var(--ink); }
+.compose-row textarea, .compose-row textarea:focus-visible { min-height: 38px; padding: 8px 44px 8px 14px; border: 1px solid var(--ml-hair); border-radius: 19px;
+  background: var(--canvas); font-size: 17px; line-height: 20px; outline: none; }
+.compose-row textarea:focus-visible { border-color: color-mix(in srgb, var(--ink) 26%, transparent); }
+#schedule { --ml-send: var(--sms); }
+.compose-row #send { position: absolute; inset-inline-end: 4px; bottom: 4px; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0;
+  border-radius: 50%; background: var(--ml-send); color: #fff; display: grid; place-items: center; transition: transform .22s var(--ml-pop), opacity .15s; }
+.compose-row #send svg { width: 17px; height: 17px; }
+#schedule:not(:has(> :is(.staged, .staged-batch))) .compose-row textarea:placeholder-shown ~ #send { transform: scale(0); opacity: 0; pointer-events: none; }
+.compose-row .voice-button { position: absolute; inset-inline-end: 4px; bottom: 4px; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;
+  border-radius: 50%; font-size: 16px; }
+.compose-row:has(.voice-button:not([hidden])) textarea:placeholder-shown ~ #send { display: none; }
+#later summary { color: var(--muted); font-size: 12px; padding-inline: 48px 0; }
+:where([data-shape="narrow"]) #later summary { padding-inline-start: 46px; }
+/* The + menu: a list over the blurred chat, springing from the +. */
+.compose-row .compose-menu { width: min(290px, calc(100vw - 1.5rem)); max-height: min(70vh, 560px); padding: 6px; gap: 0; border: 0; border-radius: 18px;
+  background: var(--ml-menu); backdrop-filter: saturate(1.8) blur(30px); box-shadow: 0 10px 40px rgb(0 0 0 / .22); transform-origin: bottom left; }
+.compose-menu .menu-group { padding: 8px 12px 2px; font-size: 11px; letter-spacing: .04em; }
+.compose-menu .menu-grid { grid-template-columns: 1fr; gap: 0; }
+.compose-menu .menu-grid button { gap: 12px; min-height: 46px; padding: 6px 10px; border-radius: 12px; font-size: 16px; background: none; }
+.compose-menu .menu-emoji { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ml-fill); font-size: 18px; }
+.thread-pane:has(#compose-menu:not([hidden])) #conversation { filter: blur(6px) saturate(.9); opacity: .55; transition: filter .25s, opacity .25s; }
+#conversation { transition: filter .25s, opacity .25s; }
+
+/* ==== Press and hold (or right-click) a message: the chat dims and blurs, the bubble lifts, the tapback bar
+   springs in above it and every message action is in a menu below it (messages-look.js places them). ==== */
+.ml-veil { position: fixed; inset: 0; z-index: 27; background: var(--ml-veil); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  opacity: 0; transition: opacity .22s ease; }
+.ml-veil.on { opacity: 1; }
+#conversation > .message.ml-lifted { position: relative; z-index: 29; }
+#conversation > .message .bubble-wrap { transition: transform .34s var(--ml-pop); }
+#conversation > .message.ml-lifted .bubble-wrap { transform: translateY(var(--ml-shift, 0px)) scale(1.03); }
+#conversation > .message.ml-lifted :is(.message-tools > summary, .author, .message-meta, .ml-reply) { visibility: hidden; }
+.message-tools.ml-ios .message-popover { left: var(--ml-x, 0px) !important; top: var(--ml-y, 0px) !important; max-width: calc(100vw - 20px) !important; display: flex;
+  flex-direction: column; align-items: flex-start; gap: 0; width: max-content; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.message.out .message-tools.ml-ios .message-popover { align-items: flex-end; }
+.ml-ios .ml-spacer { flex: none; pointer-events: none; }
+.ml-ios .quick-reactions { gap: 2px; margin: 0; padding: 5px 8px; border: 0; border-radius: 999px; background: var(--ml-menu);
+  backdrop-filter: saturate(1.8) blur(30px); box-shadow: 0 8px 30px rgb(0 0 0 / .2); max-width: calc(100vw - 20px); transform-origin: bottom left; }
+.message.out .ml-ios .quick-reactions { transform-origin: bottom right; }
+.ml-ios .quick-reactions > button { width: 42px; min-width: 42px; height: 42px; min-height: 42px; font-size: 25px; transition: transform .16s var(--ml-pop); }
+.ml-ios .quick-reactions > button:nth-child(2) { order: -1; }
+.ml-ios .quick-reactions > button:hover, .ml-ios .quick-reactions > button:focus-visible { background: var(--ml-fill); transform: scale(1.18); }
+.ml-ios .quick-reactions .more-emoji { font-size: 22px; color: var(--muted); background: var(--ml-fill); }
+.ml-ios .emoji-form { margin-top: 8px; padding: 6px; border-radius: 16px; background: var(--ml-menu); box-shadow: 0 8px 30px rgb(0 0 0 / .2); }
+.ml-ios .message-menu { flex-direction: column; flex-wrap: nowrap; gap: 0; min-width: 250px; max-width: min(300px, calc(100vw - 20px)); overflow-y: auto; border-radius: 14px;
+  background: var(--ml-menu); backdrop-filter: saturate(1.8) blur(30px); box-shadow: 0 10px 40px rgb(0 0 0 / .22); transform-origin: top left; }
+.message.out .ml-ios .message-menu { transform-origin: top right; }
+.ml-ios .message-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; margin: 0;
+  padding: 10px 16px; border: 0; border-top: .5px solid var(--ml-hair); border-radius: 0; background: none; color: var(--ink); font-size: 16px; text-align: start; }
+.ml-ios .message-menu > button:first-child { border-top: 0; }
+.ml-ios .message-menu > button:hover, .ml-ios .message-menu > button:focus-visible { background: var(--ml-fill); outline: none; }
+.ml-ios .message-menu .delete-for-me:not(.danger) { color: #ff3b30; }
+.ml-icon { display: grid; place-items: center; flex: none; width: 20px; height: 20px; color: inherit; }
+.ml-icon svg { width: 19px; height: 19px; }
+
+/* ==== Narrow windows: the phone layout ==== */
+/* Tab bar: Calls, Messages, and Settings, translucent with a hairline above. */
+:where([data-shape="narrow"]) .rail { border-top: .5px solid var(--ml-hair); background: var(--ml-bar); backdrop-filter: saturate(1.8) blur(20px); }
+:where([data-shape="narrow"]) .rail button { min-height: 52px; gap: 1px; padding: 6px 0 2px; color: var(--muted); font-size: 10px; font-weight: 500; }
+:where([data-shape="narrow"]) .rail button svg { width: 26px; height: 26px; }
+:where([data-shape="narrow"]) .rail button[aria-current="true"] { color: var(--action, var(--accent)); font-weight: 500; }
+:where([data-shape="narrow"]) .sidebar-head { padding-top: calc(2px + env(safe-area-inset-top)); }
+:where([data-shape="narrow"]) .sidebar-head h1 { padding-inline: 8px; }
+/* Scrolling the list shrinks the large title into the bar, centered. */
+.sidebar-head::before { content: attr(data-title); position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; translate: -50% 0; max-width: 48%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; line-height: 24px; opacity: 0; pointer-events: none;
+  transition: opacity .2s ease; }
+:where([data-shape="narrow"]) .sidebar.ml-scrolled .sidebar-head::before { opacity: 1; }
+:where([data-shape="narrow"]) .sidebar.ml-scrolled .sidebar-head h1 { max-height: 0; opacity: 0; font-size: 20px; }
+:where([data-shape="narrow"]) .sidebar.ml-scrolled .sidebar-head { border-bottom: .5px solid var(--ml-hair); }
+:where([data-shape="narrow"]) .sidebar-head { transition: border-color .2s; border-bottom: .5px solid transparent; }
+/* Opening a chat slides it in from the right over the list, which drifts left; Back slides it out again. */
+:where([data-shape="narrow"]) .workspace.ml-entering[data-thread="true"] .sidebar { display: flex; pointer-events: none; }
+:where([data-shape="narrow"]) .workspace.ml-leaving:not([data-thread="true"]) .thread-pane { display: flex; pointer-events: none; }
+:where([data-shape="narrow"]) .workspace:is(.ml-entering, .ml-leaving) .thread-pane { position: relative; z-index: 4; box-shadow: -8px 0 24px rgb(0 0 0 / .12); }
+
+/* ==== Motion: your message rises from the box, theirs pops in, tapbacks and menus spring, chats slide. ==== */
+@keyframes ml-rise { 0% { transform: translateY(34px) scale(.72); opacity: 0; } 60% { opacity: 1; } 78% { transform: translateY(-3px) scale(1.02); } 100% { transform: none; } }
+@keyframes ml-pop { 0% { transform: scale(.4); opacity: 0; } 65% { transform: scale(1.06); opacity: 1; } 100% { transform: none; } }
+@keyframes ml-badge { 0% { transform: scale(0); } 60% { transform: scale(1.3); } 100% { transform: none; } }
+@keyframes ml-bar-in { 0% { transform: scale(.4) translateY(14px); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+@keyframes ml-menu-in { 0% { transform: scale(.82); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes ml-chat-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes ml-chat-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes ml-list-under { from { transform: none; filter: none; } to { transform: translateX(-28%); filter: brightness(.92); } }
+@keyframes ml-list-back { from { transform: translateX(-28%); filter: brightness(.92); } to { transform: none; filter: none; } }
+@keyframes ml-fade-up { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) #conversation > .message.ml-new.out .bubble { animation: ml-rise .46s var(--ml-spring); transform-origin: bottom right; }
+  :root:not([data-motion="off"]) #conversation > .message.ml-new:not(.out) .bubble { animation: ml-pop .36s var(--ml-pop); transform-origin: bottom left; }
+  :root:not([data-motion="off"]) #conversation > .ml-status.ml-new { animation: ml-fade-up .3s .2s both; }
+  :root:not([data-motion="off"]) .ml-tapback.ml-pop { animation: ml-badge .42s var(--ml-pop); }
+  :root:not([data-motion="off"]) .ml-ios .quick-reactions { animation: ml-bar-in .38s var(--ml-pop); }
+  :root:not([data-motion="off"]) .ml-ios .message-menu { animation: ml-menu-in .26s var(--ml-spring); }
+  :root:not([data-motion="off"]) .compose-row .compose-menu:not([hidden]) { animation: ml-menu-in .28s var(--ml-pop); }
+  :where([data-shape="narrow"]) .workspace.ml-entering .thread-pane { animation: ml-chat-in .38s var(--ml-ease); }
+  :where([data-shape="narrow"]) .workspace.ml-entering .sidebar { animation: ml-list-under .38s var(--ml-ease) forwards; }
+  :where([data-shape="narrow"]) .workspace.ml-leaving .thread-pane { animation: ml-chat-out .32s var(--ml-ease) forwards; }
+  :where([data-shape="narrow"]) .workspace.ml-leaving .sidebar { animation: ml-list-back .32s var(--ml-ease); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #conversation > .message, #conversation > .message .bubble-wrap, .ml-veil, .sidebar-head h1, .sidebar-head::before, .compose-row #send, .ml-pin { transition: none; }
+}
