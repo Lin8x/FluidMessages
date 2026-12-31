@@ -53,27 +53,26 @@ internal fun AttachmentSheet(sources: List<AttachmentSource>, accent: Color, not
                 "Create" to listOf(AttachmentSource.EDIT, AttachmentSource.GIF, AttachmentSource.STICKER, AttachmentSource.POLL,
                     AttachmentSource.EVENT, AttachmentSource.MONEY),
                 "Play" to listOf(AttachmentSource.GAMES, AttachmentSource.RANDOM, AttachmentSource.EFFECT))
+            // The Messages look: one list of apps, each a round colored icon and its name, in short groups.
             for ((title, members) in groups) {
-            val shown = members.filter { it in sources }
-            if (shown.isEmpty()) continue
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            for (row in shown.chunked(4)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for (source in row) {
-                        Column(Modifier.width(82.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = source.label) {
-                            pick(source)
-                        }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.size(54.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
-                                DrawGlyph(source.glyph, ink, Modifier.size(26.dp))
+                val shown = members.filter { it in sources }
+                if (shown.isEmpty()) continue
+                Text(title.uppercase(), Modifier.padding(start = 4.dp), fontSize = 12.sp, letterSpacing = .4.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f))) {
+                    shown.forEachIndexed { index, source ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 62.dp), thickness = .5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClickLabel = source.label) { pick(source) }
+                            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(36.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+                                DrawGlyph(source.glyph, ink, Modifier.size(20.dp))
                             }
-                            Text(source.label, fontSize = 13.sp, maxLines = 2, color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(source.label, Modifier.padding(start = 14.dp), fontSize = 17.sp, maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.width(82.dp)) }
                 }
-            }
             }
             if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }

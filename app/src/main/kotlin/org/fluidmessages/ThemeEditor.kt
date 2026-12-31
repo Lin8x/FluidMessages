@@ -164,7 +164,7 @@ internal data class Appearance(
                 canvas = MessageStyle.canvas(prefs),
                 incoming = MessageStyle.incoming(prefs),
                 radius = prefs.getInt("radius", 18).coerceIn(2, 30),
-                size = prefs.getInt("size", 16).coerceIn(12, 28),
+                size = prefs.getInt("size", 17).coerceIn(12, 28),
                 padding = prefs.getInt("padding", 12).coerceIn(6, 24),
                 speed = prefs.getInt("speed", 220).coerceIn(0, 800),
                 protocolColors = internetColors.mapNotNull { protocol ->

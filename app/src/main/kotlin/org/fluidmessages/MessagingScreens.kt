@@ -10,6 +10,8 @@ import android.content.SharedPreferences
 import android.widget.LinearLayout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.launch
@@ -46,6 +48,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.ImageBitmap
@@ -189,6 +197,8 @@ internal data class Palette(val appearance: Appearance) {
     val muted = Color(ui.muted())
     val edge = Color(ui.divider())
     val wash = Color(ui.surface())
+    /** Menus and the tapback bar floating over the chat. */
+    val raised = Color(ui.raised())
     val incoming = Color(appearance.incoming)
     val sms = Color(appearance.accent)
     val rcs = Color(appearance.rcs)
@@ -253,92 +263,129 @@ internal class InboxScreen(
     var privateFilter by mutableStateOf<String?>(null)
     var privateFilters by mutableStateOf(emptyList<String>())
     var pickPrivateFilter: Consumer<String>? = null
+    /** Swipe actions on chat rows: ("read" | "pin" | "mute" | "archive", the row's id); set by the live inbox. */
+    var swipe by mutableStateOf<BiConsumer<String, String>?>(null)
+    /** Whether a row was marked unread by hand, so its swipe says Read (the same choice as its menu). */
+    var markedUnread: java.util.function.Predicate<String>? = null
 
     init {
         mount(root, prefs) { palette ->
             val dock = palette.appearance.searchPosition == "bottom"
             // Read-only when every chat service is off: no compose button, and a note saying why.
             val canSend = sample || MessageProtocol.anyEnabled(prefs)
+            val motion = rememberMotionOn(palette.appearance.speed)
             val editSearch: (String) -> Unit = {
                 search = it
                 searchChanged.accept(it)
             }
-            Column(Modifier.fillMaxSize().background(palette.bg)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ActionIcon("Settings", Glyph.Settings, palette.inboxAction) { settings.run() }
-                    Spacer(Modifier.weight(1f))
-                    if (sample) {
-                        TextButton(onClick = { compose.run() }) { Text("My inbox", color = palette.inboxAction) }
-                    } else if (connected && canSend && !dock) {
-                        ActionIcon("Compose", Glyph.Compose, palette.inboxAction) { compose.run() }
+            val title = if (folder == "Inbox") "Messages" else privateFilter?.takeIf { it != "Inbox" } ?: folder
+            val holdTitle = titleHold?.let { hold -> Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { hold.run() }) } } ?: Modifier
+            // The large title folds up into the bar as the list scrolls, and comes back when the list is pulled to the top.
+            val titleHeight = remember { floatArrayOf(0f) }
+            val fold = remember { mutableFloatStateOf(0f) }
+            val folding = remember {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (available.y >= 0f || titleHeight[0] <= 0f) return Offset.Zero
+                        val take = minOf(-available.y, titleHeight[0] - fold.floatValue)
+                        if (take <= 0f) return Offset.Zero
+                        fold.floatValue += take
+                        return Offset(0f, -take)
                     }
-                    if (connected || sample) {
-                        var expanded by remember { mutableStateOf(false) }
-                        Box {
-                            ActionIcon("Filters", Glyph.Filter, palette.inboxAction) { expanded = true }
-                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                // Inside the open private folder, its own filters come first; any other filter leaves it.
-                                privateFilter?.let { current ->
-                                    Text("In the private folder", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                        color = palette.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    for (option in privateFilters) {
+                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                        if (available.y <= 0f || fold.floatValue <= 0f) return Offset.Zero
+                        val give = minOf(available.y, fold.floatValue)
+                        fold.floatValue -= give
+                        return Offset(0f, give)
+                    }
+                }
+            }
+            fun folded() = if (titleHeight[0] > 0f) (fold.floatValue / titleHeight[0]).coerceIn(0f, 1f) else 0f
+            Column(Modifier.fillMaxSize().background(palette.bg).nestedScroll(folding)) {
+                // The bar: Settings where the familiar Edit sits, the small title once the big one folds away, and
+                // Compose and the filters at the upper trailing edge.
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp)) {
+                    Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+                        ActionIcon("Settings", Glyph.Settings, palette.inboxAction) { settings.run() }
+                    }
+                    Text(title, Modifier.align(Alignment.Center).padding(horizontal = 104.dp)
+                        .graphicsLayer { alpha = ((folded() - .6f) / .4f).coerceIn(0f, 1f) }.then(holdTitle),
+                        color = palette.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                        if (sample) {
+                            TextButton(onClick = { compose.run() }) { Text("My inbox", color = palette.inboxAction, fontSize = 17.sp) }
+                        } else if (connected && canSend && !dock) {
+                            ActionIcon("Compose", Glyph.Compose, palette.inboxAction) { compose.run() }
+                        }
+                        if (connected || sample) {
+                            var expanded by remember { mutableStateOf(false) }
+                            Box {
+                                ActionIcon("Filters", Glyph.Filter, palette.inboxAction) { expanded = true }
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, shape = RoundedCornerShape(14.dp)) {
+                                    // Inside the open private folder, its own filters come first; any other filter leaves it.
+                                    privateFilter?.let { current ->
+                                        Text("In the private folder", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                            color = palette.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        for (option in privateFilters) {
+                                            DropdownMenuItem(
+                                                text = { Text(if (option == "Inbox") "All private chats" else option) },
+                                                trailingIcon = if (option == current) ({ Text("✓", color = palette.inboxAction) }) else null,
+                                                onClick = { expanded = false; pickPrivateFilter?.accept(option) },
+                                            )
+                                        }
+                                        HorizontalDivider()
+                                    }
+                                    for (option in folders) {
                                         DropdownMenuItem(
-                                            text = { Text(if (option == "Inbox") "All private chats" else option) },
-                                            trailingIcon = if (option == current) ({ Text("✓", color = palette.inboxAction) }) else null,
-                                            onClick = { expanded = false; pickPrivateFilter?.accept(option) },
+                                            text = { Text(option) },
+                                            trailingIcon = if (option == folder && privateFilter == null) ({ Text("✓", color = palette.inboxAction) }) else null,
+                                            onClick = { expanded = false; filters.accept(option) },
                                         )
                                     }
-                                    HorizontalDivider()
-                                }
-                                for (option in folders) {
-                                    DropdownMenuItem(
-                                        text = { Text(option) },
-                                        trailingIcon = if (option == folder && privateFilter == null) ({ Text("✓", color = palette.inboxAction) }) else null,
-                                        onClick = { expanded = false; filters.accept(option) },
-                                    )
-                                }
-                                connections?.let { action ->
-                                    HorizontalDivider()
-                                    DropdownMenuItem(text = { Text("Connections") }, leadingIcon = {
-                                        DrawGlyph(Glyph.Plug, palette.inboxAction, Modifier.size(18.dp))
-                                    }, onClick = { expanded = false; action.run() })
-                                }
-                                resync?.let { action ->
-                                    HorizontalDivider()
-                                    DropdownMenuItem(text = { Text("Resync") }, onClick = { expanded = false; action.run() })
+                                    connections?.let { action ->
+                                        HorizontalDivider()
+                                        DropdownMenuItem(text = { Text("Connections") }, leadingIcon = {
+                                            DrawGlyph(Glyph.Plug, palette.inboxAction, Modifier.size(18.dp))
+                                        }, onClick = { expanded = false; action.run() })
+                                    }
+                                    resync?.let { action ->
+                                        HorizontalDivider()
+                                        DropdownMenuItem(text = { Text("Resync") }, onClick = { expanded = false; action.run() })
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                Column(Modifier.padding(horizontal = 22.dp)) {
-                    Text(
-                        if (folder == "Inbox") "Messages" else privateFilter?.takeIf { it != "Inbox" } ?: folder,
-                        Modifier.then(titleHold?.let { hold -> Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { hold.run() }) } } ?: Modifier),
-                        color = palette.ink,
-                        fontSize = 37.sp,
-                        lineHeight = 43.sp,
-                        letterSpacing = (-1.45).sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (sample) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Sample inbox", Modifier.padding(top = 3.dp), color = palette.muted, fontSize = 14.sp)
-                            if (resetSample != null) {
-                                Spacer(Modifier.width(4.dp))
-                                TextButton(onClick = { resetSample.run() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                    Text("Reset", color = palette.action, fontSize = 14.sp)
+                HorizontalDivider(Modifier.graphicsLayer { alpha = if (folded() > .97f) 1f else 0f }, thickness = .5.dp, color = palette.edge)
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    // The large title and its notes, folding with the list.
+                    Box(Modifier.clipToBounds().layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        titleHeight[0] = placeable.height.toFloat()
+                        val shown = (placeable.height - fold.floatValue).roundToInt().coerceIn(0, placeable.height)
+                        layout(placeable.width, shown) { placeable.placeRelative(0, shown - placeable.height) }
+                    }.graphicsLayer { alpha = (1f - folded() * 1.35f).coerceIn(0f, 1f) }) {
+                        Column {
+                            Text(title, holdTitle, color = palette.ink, fontSize = 34.sp, lineHeight = 41.sp,
+                                letterSpacing = .2.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (sample) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Sample inbox", color = palette.muted, fontSize = 15.sp)
+                                    if (resetSample != null) {
+                                        Spacer(Modifier.width(4.dp))
+                                        TextButton(onClick = { resetSample.run() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                            Text("Reset", color = palette.action, fontSize = 15.sp)
+                                        }
+                                    }
                                 }
                             }
+                            if (privateFilter.let { it != null && it != "Inbox" }) Text("Private folder", Modifier.padding(top = 2.dp),
+                                color = palette.muted, fontSize = 15.sp)
+                            if (connected && !canSend) Text("Read-only · sending is off in Settings → Chat services",
+                                Modifier.padding(top = 2.dp, bottom = 4.dp), color = palette.muted, fontSize = 15.sp)
                         }
                     }
-                    if (privateFilter.let { it != null && it != "Inbox" }) Text("Private folder", Modifier.padding(top = 3.dp),
-                        color = palette.muted, fontSize = 14.sp)
-                    if (connected && !canSend) Text("Read-only · sending is off in Settings → Chat services",
-                        Modifier.padding(top = 3.dp, bottom = 4.dp), color = palette.muted, fontSize = 14.sp)
                     if (!sample) NearbyOnlyBanner(prefs, palette.ink, palette.muted, palette.action)
                     // Chats | Communities: the phone has no room for a third tab, so Communities lives here.
                     if (communitiesOffered && (sample || connected)) InboxSwitch(palette, showingCommunities,
@@ -375,22 +422,39 @@ internal class InboxScreen(
                             val showTags = remember(threads) { DisplayRules.showTags(prefs, threads) }
                             val listState = rememberLazyListState()
                             val stretch = rememberInboxOverscroll(palette.appearance.speed)
+                            val act = swipe
+                            val unreadFill = accessibleBubbleFill(palette.inboxAction)
+                            val pinFill = accessibleBubbleFill(Color(MessageStyle.Swatch.ORANGE.color(palette.appearance.dark, false)))
+                            val muteFill = accessibleBubbleFill(Color(MessageStyle.Swatch.INDIGO.color(palette.appearance.dark, false)))
+                            val archiveFill = accessibleBubbleFill(Color(MessageStyle.Swatch.PURPLE.color(palette.appearance.dark, false)))
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize().elasticWhenShort(stretch, listState),
                                 state = listState,
-                                contentPadding = PaddingValues(start = 14.dp, end = 18.dp, top = 8.dp,
-                                    bottom = if (dock) 87.dp else 16.dp),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = if (dock) 87.dp else 16.dp),
                                 overscrollEffect = stretch,
                             ) {
-                                suggestion?.let { offer -> item(key = "merge-suggestion") { MergeSuggestionCard(offer, palette) } }
+                                suggestion?.let { offer -> item(key = "merge-suggestion") {
+                                    Box(Modifier.padding(horizontal = 14.dp)) { MergeSuggestionCard(offer, palette) }
+                                } }
                                 // The Messages look: pinned chats as circles above the list (not while searching).
                                 val pins = if (search.isEmpty()) threads.filter { it.pinned }.take(9) else emptyList()
-                                if (pins.isNotEmpty()) item(key = "pinned") { PinnedCircles(pins, palette) { open.accept(it) } }
+                                if (pins.isNotEmpty()) item(key = "pinned") {
+                                    PinnedCircles(pins, palette, { open.accept(it) }, if (sample) null else ({ id -> more.accept(id) }))
+                                }
                                 val listed = if (pins.isEmpty()) threads else threads.filterNot { pin -> pins.any { it.id == pin.id } }
                                 itemsIndexed(listed, key = { _, thread -> thread.id }) { index, thread ->
+                                    // Swipe right for Unread and Pin, left for Archive and Mute: the same choices as the row's menu.
+                                    val leading = if (act == null) emptyList() else listOf(
+                                        SwipeAction(if (markedUnread?.test(thread.id) == true) "Read" else "Unread", Glyph.Unread, unreadFill) { act.accept(thread.id, "read") },
+                                        SwipeAction(if (thread.pinned) "Unpin" else "Pin", Glyph.Pushpin, pinFill) { act.accept(thread.id, "pin") })
+                                    val trailing = if (act == null) emptyList() else listOf(
+                                        SwipeAction(if (folder == "Archived") "Unarchive" else "Archive", Glyph.Archive, archiveFill) { act.accept(thread.id, "archive") },
+                                        SwipeAction(if (thread.muted.isNotEmpty()) "Unmute" else "Mute", Glyph.Muted, muteFill) { act.accept(thread.id, "mute") })
                                     Box(Modifier.elasticRow(stretch, listState, index)) {
-                                        ConversationRow(thread, palette, showTags, { open.accept(thread.id) }, { details.accept(thread.id) },
-                                            if (sample) null else ({ more.accept(thread.id) }))
+                                        SwipeActionsBox(leading, trailing, motion) {
+                                            ConversationRow(thread, palette, showTags, { open.accept(thread.id) }, { details.accept(thread.id) },
+                                                if (sample) null else ({ more.accept(thread.id) }))
+                                        }
                                     }
                                 }
                             }
@@ -423,8 +487,8 @@ internal class InboxScreen(
 @Composable
 private fun WelcomeCard(palette: Palette, connect: Runnable, sample: Runnable) {
     Column(
-        Modifier.padding(horizontal = 22.dp, vertical = 26.dp).fillMaxWidth()
-            .background(palette.wash, RoundedCornerShape(22.dp)).padding(20.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 22.dp).fillMaxWidth()
+            .background(palette.wash, RoundedCornerShape(14.dp)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Avatar("F", "FluidMessages", 44)
@@ -436,86 +500,115 @@ private fun WelcomeCard(palette: Palette, connect: Runnable, sample: Runnable) {
     }
 }
 
+/** The rounded gray search field under the large title (or in the bottom dock). */
 @Composable
 internal fun SearchBox(search: String, palette: Palette, inDock: Boolean = false, placeholder: String = "Search", change: (String) -> Unit) {
     val ink = if (inDock) palette.toolbarInk else palette.ink
-    val muted = ink.copy(alpha = .70f)
+    val muted = if (inDock) ink.copy(alpha = .70f) else palette.muted
     BasicTextField(
         value = search,
         onValueChange = change,
         singleLine = true,
-        textStyle = TextStyle(color = ink, fontSize = 16.sp),
+        textStyle = TextStyle(color = ink, fontSize = 17.sp),
         cursorBrush = SolidColor(palette.action),
-        modifier = Modifier.fillMaxWidth().padding(top = if (inDock) 0.dp else 13.dp, bottom = if (inDock) 0.dp else 5.dp)
+        modifier = Modifier.fillMaxWidth().padding(top = if (inDock) 0.dp else 6.dp, bottom = if (inDock) 0.dp else 6.dp)
             .semantics { contentDescription = if (placeholder == "Search") "Search messages" else placeholder },
         decorationBox = { inner ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = if (inDock) 50.dp else 44.dp)
-                    .background(if (inDock) Color.Transparent else palette.wash, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().heightIn(min = if (inDock) 50.dp else 38.dp)
+                    .background(if (inDock) Color.Transparent else palette.wash, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DrawGlyph(Glyph.Search, muted, Modifier.size(18.dp))
                 Box(Modifier.weight(1f)) {
-                    if (search.isEmpty()) Text(placeholder, color = muted, fontSize = 16.sp)
+                    if (search.isEmpty()) Text(placeholder, color = muted, fontSize = 17.sp, maxLines = 1)
                     inner()
                 }
-                if (search.isNotEmpty()) ActionIcon("Clear search", Glyph.Close, palette.muted) { change("") }
+                if (search.isNotEmpty()) Box(Modifier.size(22.dp).clip(CircleShape).background(muted.copy(alpha = .55f))
+                    .clickable(onClickLabel = "Clear search") { change("") }
+                    .semantics { contentDescription = "Clear search" }, contentAlignment = Alignment.Center) {
+                    DrawGlyph(Glyph.Close, palette.bg, Modifier.size(14.dp))
+                }
             }
         },
     )
 }
 
+/** A row's services as quiet gray words, "RCS · Matrix", with automated texts called Automated. */
+internal fun protocolTagText(thread: ThreadRow): String =
+    thread.protocol.ifBlank { "SMS" }.split(" · ").joinToString(" · ") { label ->
+        val format = MessageProtocol.values().firstOrNull { it.label == label }
+        if (thread.automated && (format == null || format == MessageProtocol.SMS || format == MessageProtocol.MMS)) "Automated" else label
+    }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ConversationRow(thread: ThreadRow, palette: Palette, showProtocol: Boolean, open: () -> Unit, details: () -> Unit, menu: (() -> Unit)?) {
     val height = when (palette.appearance.density) {
-        "compact" -> 64.dp
-        "roomy" -> 91.dp
-        else -> 77.dp
+        "compact" -> 62.dp
+        "roomy" -> 90.dp
+        else -> 76.dp
     }
-    Column {
+    val photo = when (palette.appearance.density) {
+        "compact" -> 44
+        "roomy" -> 56
+        else -> 50
+    }
+    // Opaque, so the swipe buttons stay hidden behind the row until it moves.
+    Column(Modifier.background(palette.bg)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = height).clip(swipeShape)
+            Modifier.fillMaxWidth().heightIn(min = height)
                 .combinedClickable(onClick = open, onLongClick = menu)
-                .padding(horizontal = 5.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 2.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Box(Modifier.width(14.dp)) {
+            Box(Modifier.width(18.dp).height(photo.dp), contentAlignment = Alignment.Center) {
                 if (thread.unread) Box(Modifier.size(10.dp).background(palette.inboxAction, CircleShape))
             }
             Box(Modifier.clip(CircleShape).clickable(onClick = details).semantics {
                 contentDescription = "Contact info for ${thread.name}"
             }) {
                 if (thread.members.size > 1 && thread.photo == 0 && thread.photoUri == null)
-                    GroupAvatar(thread.members, 48, palette.bg)
-                else Avatar(thread.initials, thread.name, 48, thread.photo, thread.photoUri, thread.photoRevision)
+                    GroupAvatar(thread.members, photo, palette.bg)
+                else Avatar(thread.initials, thread.name, photo, thread.photo, thread.photoUri, thread.photoRevision)
             }
-            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        thread.name, Modifier.weight(1f), color = palette.ink, fontSize = 17.sp,
-                        fontWeight = if (thread.unread) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(if (thread.pinned) "Pinned · ${thread.time}" else thread.time, Modifier.padding(start = 8.dp), color = palette.muted, fontSize = 12.sp, maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
-                    DrawGlyph(Glyph.Forward, palette.muted, Modifier.size(12.dp))
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            thread.name, Modifier.weight(1f, fill = false), color = palette.ink, fontSize = 17.sp,
+                            fontWeight = if (thread.unread) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        // The chat's marks sit by its name: connection, Tor, muted, and which account.
+                        if (thread.connection.isNotEmpty()) ConnectionMark(thread.connection, palette.appearance, palette.muted)
+                        if (thread.tor) TorMark(palette.appearance.dark)
+                        if (thread.muted.isNotEmpty()) MutedMark(thread.muted, palette.muted)
+                        if (thread.account.isNotEmpty()) AccountHint(thread.account, palette.muted)
+                    }
+                    Text(if (thread.pinned) "Pinned · ${thread.time}" else thread.time, Modifier.padding(start = 8.dp),
+                        color = palette.muted, fontSize = 15.sp, maxLines = 1)
+                    Spacer(Modifier.width(5.dp))
+                    DrawGlyph(Glyph.Forward, palette.muted.copy(alpha = .7f), Modifier.size(11.dp))
                 }
-                if (showProtocol) ProtocolTags(thread, palette.appearance, palette.muted)
-                else if (thread.muted.isNotEmpty() || thread.account.isNotEmpty() || thread.connection.isNotEmpty() || thread.tor) Row(Modifier.padding(top = 3.dp, bottom = 1.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (thread.connection.isNotEmpty()) ConnectionMark(thread.connection, palette.appearance, palette.muted)
-                    if (thread.tor) TorMark(palette.appearance.dark)
-                    if (thread.muted.isNotEmpty()) MutedMark(thread.muted, palette.muted)
-                    if (thread.account.isNotEmpty()) AccountHint(thread.account, palette.muted)
+                val preview = remember(thread.preview, thread.protocol, thread.automated, showProtocol) {
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        if (showProtocol) {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                            append(protocolTagText(thread))
+                            pop()
+                            if (thread.preview.isNotEmpty()) append(" · ")
+                        }
+                        append(thread.preview)
+                    }
                 }
-                Text(thread.preview, Modifier.padding(top = 3.dp, end = 15.dp), color = palette.muted,
-                    fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(preview, Modifier.padding(top = 2.dp), color = palette.muted,
+                    fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        HorizontalDivider(Modifier.padding(start = 74.dp, end = 6.dp), color = palette.edge)
+        HorizontalDivider(Modifier.padding(start = (32 + photo).dp), thickness = .5.dp, color = palette.edge)
     }
 }
 
@@ -600,6 +693,12 @@ internal class ConversationScreen @JvmOverloads constructor(
     /** IRC: what a channel or the server chat is, in one line at the top (IrcIntro); null for none. Got it calls [ircIntroSeen]. */
     var ircIntro by mutableStateOf<String?>(null)
     var ircIntroSeen by mutableStateOf<Runnable?>(null)
+    /** The inbox's unread count, beside the back chevron (TabCounts); set by the chat. */
+    var counts by mutableStateOf<TabCounts?>(null)
+    /** A voice call to this chat, in the top bar; null where there's none. */
+    var call by mutableStateOf<Runnable?>(null)
+    /** A video call to this chat, in the top bar; null where there's none. */
+    var videoCall by mutableStateOf<Runnable?>(null)
 
     init {
         mount(root, prefs, profile) { palette ->
@@ -786,12 +885,24 @@ internal class ConversationScreen @JvmOverloads constructor(
             }
             var screenEffect by remember { mutableStateOf<Pair<MessageEffect, Long>?>(null) }
             var reactionEffect by remember { mutableStateOf<ReactionShow?>(null) }
+            // Press and hold: the held bubble lifts over the blurred chat (MessagesLook). Swipe left: every message's time.
+            val focusLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+            val focus = remember(focusLayer) { BubbleFocusState(focusLayer) }
+            val reveal = remember { TimeReveal() }
+            val motion = rememberMotionOn(palette.appearance.speed)
+            val blurMax = with(androidx.compose.ui.platform.LocalDensity.current) { 18.dp.toPx() }
+            LaunchedEffect(messages.size) { focus.request = null }
             Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalEditPicture provides (if (filesAllowed) { uri: Uri -> editing = uri } else null),
+            CompositionLocalProvider(LocalBubbleFocus provides focus, LocalTimeReveal provides reveal,
+                LocalEditPicture provides (if (filesAllowed) { uri: Uri -> editing = uri } else null),
                 LocalScreenEffect provides { effect: MessageEffect -> screenEffect = effect to System.nanoTime() },
                 LocalReactionEffect provides { animation: ReactionAnimation, anchor: androidx.compose.ui.geometry.Offset ->
                     reactionEffect = ReactionShow(animation, anchor, System.nanoTime()) }) {
-            WallpaperSurface(palette.appearance.wallpaper, palette.bg, Modifier.fillMaxSize()) {
+            WallpaperSurface(palette.appearance.wallpaper, palette.bg, Modifier.fillMaxSize().graphicsLayer {
+                val radius = focus.progress * blurMax
+                renderEffect = if (radius > .5f) androidx.compose.ui.graphics.BlurEffect(radius, radius,
+                    androidx.compose.ui.graphics.TileMode.Decal) else null
+            }) {
                 Column(Modifier.fillMaxSize()) {
                     // This chat's server connection, for the header's mark and the bar under it (ChatExtras).
                     val connection = rememberConnectionNow(connectionAccount)
@@ -802,18 +913,34 @@ internal class ConversationScreen @JvmOverloads constructor(
                         .padding(horizontal = if (floating) 12.dp else 0.dp)
                         .clip(RoundedCornerShape(if (floating) 22.dp else 0.dp))
                         .background(palette.toolbar)
-                        .padding(start = 7.dp, end = 10.dp, top = 2.dp, bottom = 9.dp),
+                        .padding(start = 2.dp, end = 4.dp, top = 2.dp, bottom = 7.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        ActionIcon("Back to messages", Glyph.Back, palette.toolbarAction) { back.run() }
-                        // The Messages look: the photo with the name under it, centered; tapping opens the details.
+                        // The Messages look: a back chevron with the unread count, the photo with the name under it
+                        // centered, and calls on the right. Both sides are the same width so the middle stays centered.
+                        Row(Modifier.width(92.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val waiting = counts?.takeIf { it.shown }?.messages ?: 0
+                            Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                                .clickable(onClickLabel = "Back to messages") { back.run() }
+                                .semantics(mergeDescendants = true) { contentDescription = "Back to messages" }
+                                .padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                DrawGlyph(Glyph.Back, palette.toolbarAction, Modifier.size(width = 16.dp, height = 24.dp), weight = 1.5f)
+                                if (waiting > 0) Text(TabBadges.label(waiting), Modifier.padding(start = 4.dp),
+                                    color = palette.toolbarAction, fontSize = 17.sp, maxLines = 1)
+                            }
+                        }
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .clickable(onClickLabel = "Conversation details") { details.run() },
+                            .clickable(onClickLabel = "Conversation details") { details.run() }
+                            .padding(top = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (headerMembers.size > 1) GroupAvatar(headerMembers, 34, palette.toolbar)
-                            else Avatar(initials, name, 34, photo, photoUri)
-                            Column(Modifier.padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("$name ›", fontSize = 13.sp, color = chromeInk, fontWeight = FontWeight.Medium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (headerMembers.size > 1) GroupAvatar(headerMembers, 40, palette.toolbar)
+                            else Avatar(initials, name, 40, photo, photoUri)
+                            Column(Modifier.padding(top = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(name, Modifier.weight(1f, fill = false).semantics { contentDescription = name }, fontSize = 12.sp,
+                                    color = chromeInk, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(" ›", fontSize = 12.sp, color = chromeInk.copy(alpha = .55f), fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.clearAndSetSemantics {})
+                            }
                             val mode = when {
                                 sample && group -> "Sample group · ${sampleMembers.size + 1} members"
                                 group -> "${groupMembers.size + 1} members · ${active.label}" + routing?.account.orEmpty().let { if (it.isEmpty()) "" else " · $it" }
@@ -834,7 +961,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                     Text(mode + category + if (switchable) "  ▾" else "",
                                         (if (switchable) Modifier.clip(RoundedCornerShape(6.dp))
                                             .clickable(onClickLabel = "Switch conversation protocol") { historyMenu = true } else Modifier),
-                                        color = chromeInk.copy(alpha = .72f), fontSize = 12.sp)
+                                        color = chromeInk.copy(alpha = .55f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (switchable) DropdownMenu(expanded = historyMenu, onDismissRequest = { historyMenu = false }) {
                                         for (format in routing!!.formats) DropdownMenuItem(
                                             text = { Text(if (format == active) "${format.label} ✓" else format.label) },
@@ -870,9 +997,24 @@ internal class ConversationScreen @JvmOverloads constructor(
                             }
                             }
                         }
-                        if (more != null) ActionIcon("Conversation options", Glyph.More, palette.toolbarAction) { more.run() }
+                        Row(Modifier.width(92.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            // A video call where the service has one (with voice too, from its menu), else a voice call.
+                            val voice = call
+                            val video = videoCall
+                            if (video != null) Box {
+                                var callMenu by remember { mutableStateOf(false) }
+                                ActionIcon("Video call", Glyph.Video, palette.toolbarAction) { if (voice != null) callMenu = true else video.run() }
+                                DropdownMenu(expanded = callMenu, onDismissRequest = { callMenu = false }, shape = RoundedCornerShape(14.dp)) {
+                                    DropdownMenuItem(text = { Text("Voice call") }, trailingIcon = { DrawGlyph(Glyph.Phone, palette.ink, Modifier.size(18.dp)) },
+                                        onClick = { callMenu = false; voice?.run() })
+                                    DropdownMenuItem(text = { Text("Video call") }, trailingIcon = { DrawGlyph(Glyph.Video, palette.ink, Modifier.size(18.dp)) },
+                                        onClick = { callMenu = false; video.run() })
+                                }
+                            } else if (voice != null) ActionIcon("Call", Glyph.Phone, palette.toolbarAction) { voice.run() }
+                            if (more != null) ActionIcon("Conversation options", Glyph.More, palette.toolbarAction) { more.run() }
+                        }
                     }
-                    if (!floating) HorizontalDivider(color = palette.edge)
+                    if (!floating) HorizontalDivider(thickness = .5.dp, color = palette.edge)
                     // While this chat's network is disconnected: "Disconnected from <network> · Reconnect" (ChatExtras).
                     ConnectionBar(connectionAccount, palette, now = connection)
                     helpFamily?.let { family -> CommandHelpPage(family, palette) { helpFamily = null } }
@@ -895,10 +1037,21 @@ internal class ConversationScreen @JvmOverloads constructor(
                         }
                     }
                     request?.let { RequestBanner(it, palette) }
+                    val revealMax = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
+                    val lastOutgoing = remember(messages) { messages.lastOrNull { it.line.outgoing && !it.line.event }?.line?.id }
                     LazyColumn(
-                        Modifier.weight(1f).fillMaxWidth(),
+                        Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+                            // Swipe left anywhere in the chat to see each message's time; it springs back on release.
+                            detectHorizontalDragGestures(onDragEnd = { scrollScope.launch { springBack(reveal, motion) } },
+                                onDragCancel = { scrollScope.launch { springBack(reveal, motion) } }) { change, amount ->
+                                if (amount < 0f || reveal.offset > 0f) {
+                                    change.consume()
+                                    reveal.offset = (reveal.offset - amount * .7f).coerceIn(0f, revealMax)
+                                }
+                            }
+                        },
                         state = list,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
                     ) {
                         if (error != null) item {
                             Text(error.orEmpty(), color = palette.muted, modifier = Modifier.padding(12.dp))
@@ -912,9 +1065,15 @@ internal class ConversationScreen @JvmOverloads constructor(
                             val next = messages.getOrNull((set?.last() ?: index) + 1)?.line
                             val beginsDay = line.day.isNotEmpty() && line.day != previous?.day
                             if (beginsDay) {
-                                Box(Modifier.fillMaxWidth().padding(top = if (index == 0) 4.dp else 16.dp, bottom = 12.dp),
+                                // The day in bold and the first message's time, small and centered.
+                                Box(Modifier.fillMaxWidth().padding(top = if (index == 0) 4.dp else 18.dp, bottom = 8.dp),
                                     contentAlignment = Alignment.Center) {
-                                    Text(line.day, color = palette.muted, fontSize = 12.sp)
+                                    Text(androidx.compose.ui.text.buildAnnotatedString {
+                                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
+                                        append(line.day)
+                                        pop()
+                                        if (line.time.isNotEmpty() && line.time != line.day) append(" " + line.time)
+                                    }, color = palette.muted, fontSize = 11.sp)
                                 }
                             }
                             nickServCards[index]?.let { card ->
@@ -980,6 +1139,8 @@ internal class ConversationScreen @JvmOverloads constructor(
                             val setLines = set?.map { messages[it].line }
                             MessageBubble(line, palette, if (line.outgoing) lineColor else receiveColor, grouped, continues, animatedId == line.id,
                                 exactTimes, set?.flatMap { messages[it].reactions } ?: display.reactions, quoted, forwarded, rich, display.earlier, index >= messages.size - 3,
+                                line.id == lastOutgoing,
+                                display.bySender[if (sample) sendAs else null],
                                 if (line.outgoing && line.attachment == null && blocked.isEmpty() && !line.status.startsWith("Sending") &&
                                     !line.status.startsWith("Couldn’t")) { updated: String -> submit(editText(line.text, updated)); Unit } else null,
                                 sourceIndex?.let { target ->
@@ -1177,8 +1338,9 @@ internal class ConversationScreen @JvmOverloads constructor(
                         if (voice == null) notice = "Hold on a little longer to record a voice message."
                         else if (submit("", replyTo?.let(MessageRelation::reply), voice)) { replyTo = null; sendVia = null; notice = null }
                     } else Composer(draft, { draft = it }, palette, sendColor,
-                        sendAs?.let { "Message from $it" } ?: if (sample) "Practice message"
-                            else if (via == MessageProtocol.SMS || via == MessageProtocol.MMS) "Text message" else "${via.label} message",
+                        // The field names the service it sends with: "Text Message · RCS", "Text Message · SMS", "Matrix"…
+                        sendAs?.let { "Message from $it" } ?: composerHint(via),
+                        sendAs?.let { "Message from $it" } ?: if (sample) "Practice message" else composerHint(via),
                         sim, chooseSim, composerFocus, draftAttachment != null || draftBatch.isNotEmpty(), { notice = null; sheet = true },
                         if (sendOptions.size > 1) { { viaMenu = true } } else null,
                         if (filesAllowed && draftAttachment == null && draftBatch.isEmpty()) { {
@@ -1224,6 +1386,7 @@ internal class ConversationScreen @JvmOverloads constructor(
             }
             screenEffect?.let { (effect, key) -> ScreenEffectOverlay(effect, key) { screenEffect = null } }
             ReactionEffectOverlay(reactionEffect) { reactionEffect = null }
+            BubbleFocusOverlay(focus, palette, motion)
             }
         }
     }
@@ -1250,6 +1413,10 @@ private fun MessageBubble(
     rich: RichContext?,
     earlier: List<String>,
     recent: Boolean,
+    /** Your newest message: only it shows Delivered or Read without a tap. */
+    lastOutgoing: Boolean,
+    /** Your current reaction, highlighted in the tapback bar. */
+    ownReaction: String?,
     editMessage: ((String) -> Unit)?,
     jumpToQuote: (() -> Unit)?,
     reply: () -> Unit,
@@ -1267,15 +1434,19 @@ private fun MessageBubble(
     regroup: (() -> Unit)? = null,
 ) {
     val motion = palette.appearance.speed
-    val entrance = remember { Animatable(if (animate && motion > 0) 0f else 1f) }
+    val motionOn = rememberMotionOn(motion)
+    val entrance = remember { Animatable(if (animate && motionOn) 0f else 1f) }
     LaunchedEffect(animate) {
         // The Messages look: a spring with a little overshoot, yours rising from the message box, theirs popping in.
-        if (animate && motion > 0 && entrance.value < 1f) entrance.animateTo(1f,
-            androidx.compose.animation.core.spring(dampingRatio = .62f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+        if (animate && motionOn && entrance.value < 1f) entrance.animateTo(1f,
+            androidx.compose.animation.core.spring(dampingRatio = if (line.outgoing) .68f else .58f,
+                stiffness = if (line.outgoing) 380f else androidx.compose.animation.core.Spring.StiffnessMediumLow))
     }
     val round = palette.appearance.radius.dp
     val inner = minOf(round, 7.dp)
-    val shape = RoundedCornerShape(
+    val tails = palette.appearance.tails
+    // With tails on, every bubble is fully round and the last of a run curls; with them off, a run's inner corners tuck in.
+    val shape = if (tails) RoundedCornerShape(round) else RoundedCornerShape(
         topStart = if (!line.outgoing && grouped) inner else round,
         topEnd = if (line.outgoing && grouped) inner else round,
         bottomEnd = if (line.outgoing && !continues) inner else round,
@@ -1290,14 +1461,20 @@ private fun MessageBubble(
     val sticker = picture?.sticker == true || line.attachment?.isSticker() == true
     val fill = if (sticker) Color.Transparent else accessibleBubbleFill(chosenFill)
     val padding = if (sticker) 0 else palette.appearance.padding
+    // Photos, videos, and sets have no tail, like a familiar messages app.
+    val tailed = tails && !continues && !sticker && set == null && line.media == null
     var showTime by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
     var customReaction by remember { mutableStateOf(false) }
     var selectedAction by remember { mutableStateOf("") }
-    var drag by remember { mutableStateOf(0f) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    var dragTotal by remember { mutableFloatStateOf(0f) }
+    var columnWidth by remember { mutableIntStateOf(0) }
     val currentReply by rememberUpdatedState(reply)
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val focus = LocalBubbleFocus.current
+    val reveal = LocalTimeReveal.current
     // Message effects: bubble effects move this bubble, screen effects play over the whole chat. Each plays once.
     val effect = remember(line.text) { if (line.attachment == null) parseEffect(line.text) else null }
     val inked = effect?.second == MessageEffect.INVISIBLE_INK
@@ -1326,7 +1503,7 @@ private fun MessageBubble(
     var reactionPop by remember(line.id) { mutableStateOf<Pair<String, Long>?>(null) }
     var reactionMotion by remember(line.id) { mutableStateOf<ReactionAnimation?>(null) }
     val reactionProgress = remember(line.id) { Animatable(1f) }
-    val bubbleBounds = remember(line.id) { floatArrayOf(0f, 0f, 0f) }
+    val bubbleBounds = remember(line.id) { floatArrayOf(0f, 0f, 0f, 0f) }
     val inset = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.toPx() }
     LaunchedEffect(line.id, reactions) {
         val added = addedReaction(reactionsSeen, reactions)
@@ -1342,58 +1519,159 @@ private fun MessageBubble(
         reactionProgress.animateTo(1f, tween(animation.millis, easing = androidx.compose.animation.core.LinearEasing))
     }
     var editingMessage by remember { mutableStateOf(false) }
-    var pressAt by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (grouped) 3.dp else 8.dp)) {
-        val bubbleWidth = minOf(maxWidth * .80f, 460.dp)
-        Column(Modifier.align(if (line.outgoing) Alignment.CenterEnd else Alignment.CenterStart)
+    // Everything a held bubble offers, in the menu under it (the tapback bar above it reacts).
+    fun menuItems(): List<BubbleMenuItem> = buildList {
+        add(BubbleMenuItem("Reply", Glyph.Reply) { reply() })
+        if (editMessage != null) add(BubbleMenuItem("Edit", Glyph.Compose) { editingMessage = true })
+        if (effect != null && palette.appearance.speed > 0) add(BubbleMenuItem("Replay ${effect.second.label.lowercase()}", Glyph.Sparkle) {
+            inkHidden = false; playEffect()
+        })
+        add(BubbleMenuItem(if (set != null) "Forward all ${set.size}" else "Forward", Glyph.ForwardArrow) { setActions?.forwardAll?.invoke() ?: forward() })
+        // A photo or video copies itself; its words (if any) have Copy text.
+        val words = if (line.media != null) line.text.takeUnless { it == line.media?.caption }.orEmpty() else line.text
+        val copyable = line.media?.takeIf { set == null && it.uri != null && (it.kind == AttachmentKind.PHOTO || it.kind == AttachmentKind.VIDEO) }
+        if (copyable != null) add(BubbleMenuItem("Copy ${copyable.kind.label.lowercase()}", Glyph.Copy) { copyMedia(context, copyable) })
+        if (words.isNotEmpty()) add(BubbleMenuItem(if (line.media != null) "Copy text" else "Copy", Glyph.Copy) {
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(words))
+        })
+        if (set != null) add(BubbleMenuItem("Save all to phone", Glyph.Download) {
+            effectScope.launch {
+                val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    set.count { item -> item.setMedia()?.let { saveToPhone(context, it.uri!!, it.mime, it.name) } != null }
+                }
+                android.widget.Toast.makeText(context, if (saved == set.size) "Saved all ${set.size}" else "Saved $saved of ${set.size}",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            }
+        })
+        else line.media?.takeIf { it.uri != null && it.kind != AttachmentKind.LOCATION }?.let { media ->
+            add(BubbleMenuItem("Save to phone", Glyph.Download) {
+                effectScope.launch {
+                    val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        saveToPhone(context, media.uri!!, media.mime, media.name)
+                    }
+                    android.widget.Toast.makeText(context, saved ?: "Couldn't save it", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+        if (words.isNotEmpty()) add(BubbleMenuItem("Select text", Glyph.TextCursor) { selectedAction = "Select text" })
+        add(BubbleMenuItem(if (set != null) "Share all ${set.size}" else "Share", Glyph.Share) {
+            val media = line.media?.takeIf { it.uri != null && it.kind != AttachmentKind.LOCATION }
+            when {
+                set != null -> shareAll(context, set.mapNotNull { it.setMedia() })
+                media != null -> shareMedia(context, media.uri!!, media.mime, null)
+                else -> context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, line.text), null))
+            }
+        })
+        add(BubbleMenuItem("Message details", Glyph.Info) { selectedAction = "Message details" })
+        if (setActions != null) add(BubbleMenuItem("Show one by one", Glyph.Photo) { setActions.expand() })
+        if (regroup != null) add(BubbleMenuItem("Show as a set", Glyph.Photo) { regroup() })
+        if (markUnread != null) add(BubbleMenuItem("Mark unread from here", Glyph.Unread) { markUnread() })
+        add(BubbleMenuItem(if (set != null) "Delete all ${set.size} for me" else "Delete for me", Glyph.Trash, destructive = true) {
+            setActions?.deleteAll?.invoke() ?: delete()
+        })
+    }
+    fun openMenu() {
+        val state = focus ?: return
+        state.request = BubbleFocusRequest(line.id, androidx.compose.ui.geometry.Rect(bubbleBounds[0], bubbleBounds[1],
+            bubbleBounds[0] + bubbleBounds[2], bubbleBounds[1] + bubbleBounds[3]), line.outgoing, ownReaction, react,
+            { customReaction = true }, menuItems())
+    }
+    // A bubble that leaves the screen while held closes the overlay.
+    DisposableEffect(line.id) { onDispose { if (focus?.request?.id == line.id) focus.request = null } }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val trigger = with(density) { 40.dp.toPx() }
+    val revealMax = with(density) { 64.dp.toPx() }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (grouped) 2.dp else 8.dp)) {
+        val bubbleWidth = minOf(maxWidth * .78f, 460.dp)
+        // Swiping right shows the reply arrow behind the bubble's leading edge.
+        if (drag > 0f) Box(Modifier.align(Alignment.CenterStart)
+            .offset {
+                val left = if (line.outgoing) (constraints.maxWidth - columnWidth).toFloat() else 0f
+                androidx.compose.ui.unit.IntOffset((left + drag - 38.dp.toPx()).roundToInt(), 0)
+            }
             .graphicsLayer {
-                alpha = entrance.value.coerceIn(0f, 1f)
-                translationY = (1 - entrance.value) * (if (line.outgoing) 36 else 8).dp.toPx()
-                translationX = drag
-                val arrive = .75f + .25f * entrance.value
+                val p = (drag / trigger).coerceIn(0f, 1f)
+                alpha = p; scaleX = .55f + .45f * p; scaleY = .55f + .45f * p
+            }
+            .size(30.dp).background(palette.wash, CircleShape), contentAlignment = Alignment.Center) {
+            DrawGlyph(Glyph.Reply, if (drag >= trigger) palette.inboxAction else palette.muted, Modifier.size(17.dp), weight = 1.3f)
+        }
+        // Swiping left slides each message's time in from the trailing edge.
+        if (line.time.isNotEmpty() && reveal != null) Text(line.time, Modifier.align(Alignment.CenterEnd).clearAndSetSemantics {}.graphicsLayer {
+            val p = (reveal.offset / revealMax).coerceIn(0f, 1f)
+            alpha = p
+            translationX = (1f - p) * revealMax
+        }, color = palette.muted, fontSize = 11.sp, maxLines = 1)
+        Column(Modifier.align(if (line.outgoing) Alignment.CenterEnd else Alignment.CenterStart)
+            .onSizeChanged { columnWidth = it.width }
+            .graphicsLayer {
+                val e = entrance.value
+                alpha = (e * 1.6f).coerceIn(0f, 1f)
+                translationX = drag - (if (line.outgoing && reveal != null) reveal.offset else 0f)
+                // Yours rises from the message box; theirs pops in from its corner.
+                translationY = (1 - e) * (if (line.outgoing) 64 else 6).dp.toPx()
+                val arrive = if (line.outgoing) .7f + .3f * e else .45f + .55f * e
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (line.outgoing) 1f else 0f, 1f)
                 val (effectScale, effectTurn) = bubbleEffectScale(effect?.second, effectProgress.value)
                 val moved = reactionBubbleMotion(reactionMotion, reactionProgress.value)
                 scaleX = arrive * effectScale * moved.scale; scaleY = arrive * effectScale * moved.scale; rotationZ = effectTurn + moved.rotation
                 translationX += moved.dx.dp.toPx(); translationY += moved.dy.dp.toPx()
             }, horizontalAlignment = if (line.outgoing) Alignment.End else Alignment.Start) {
+            // A reply shows the message it answers as a small bubble above, with a line curving into this one.
+            if (quoted != null) ReplyQuote(quoted.quote, line.outgoing, palette, bubbleWidth * .9f, jumpToQuote)
+            // Reactions sit as a small badge on the bubble's top corner, facing the middle of the screen.
+            Box(Modifier.padding(top = if (reactions.isNotEmpty()) 16.dp else 0.dp)) {
             Box(Modifier.onGloballyPositioned { coordinates ->
                 val at = coordinates.positionInRoot()
-                bubbleBounds[0] = at.x; bubbleBounds[1] = at.y; bubbleBounds[2] = coordinates.size.width.toFloat()
-            }.pointerInput(line.id) {
-                // Where the bubble was pressed: a tall photo, video, or set opens its menu there, not past its far edge.
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        event.changes.firstOrNull { it.pressed && !it.previousPressed }?.let { pressAt = it.position }
-                    }
-                }
+                bubbleBounds[0] = at.x; bubbleBounds[1] = at.y
+                bubbleBounds[2] = coordinates.size.width.toFloat(); bubbleBounds[3] = coordinates.size.height.toFloat()
+            }.drawWithContent {
+                // While held, the bubble draws into the overlay's layer instead of here, so it can lift out of the chat.
+                if (focus != null && focus.shownId == line.id) focus.layer.record { this@drawWithContent.drawContent() }
+                else drawContent()
             }) {
                 Column(Modifier.widthIn(max = bubbleWidth)
-                    .bubbleTail(fill, palette.appearance.tails && !continues && !sticker, line.outgoing).clip(shape).background(fill)
+                    .messagesTail(fill, tailed, line.outgoing, round.px(density)).clip(shape).background(fill)
                     .pointerInput(line.id) {
                         detectHorizontalDragGestures(
+                            onDragStart = { dragTotal = 0f },
                             onDragEnd = {
-                                val triggered = drag >= 32.dp.toPx()
-                                drag = 0f
+                                val triggered = drag >= trigger
+                                effectScope.launch {
+                                    if (motionOn) androidx.compose.animation.core.animate(drag, 0f,
+                                        animationSpec = androidx.compose.animation.core.spring(dampingRatio = .7f, stiffness = 500f)) { value, _ -> drag = value }
+                                    else drag = 0f
+                                }
+                                if (reveal != null) effectScope.launch { springBack(reveal, motionOn) }
                                 if (triggered) currentReply()
                             },
-                            onDragCancel = { drag = 0f },
+                            onDragCancel = { drag = 0f; reveal?.offset = 0f },
                         ) { change, amount ->
                             change.consume()
-                            drag = (drag + amount).coerceIn(0f, 64.dp.toPx())
+                            dragTotal += amount
+                            if (dragTotal < 0f && drag == 0f) {
+                                // Leftward: the whole chat shows its times.
+                                reveal?.let { it.offset = (-dragTotal * .7f).coerceIn(0f, revealMax) }
+                            } else {
+                                val before = drag
+                                // Rightward: a little resistance, then the reply arrow.
+                                drag = (dragTotal * .75f).coerceIn(0f, 84.dp.toPx())
+                                if (before < trigger && drag >= trigger) haptics.performHapticFeedback(
+                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            }
                         }
                     }
                     .combinedClickable(onClick = { if (inkHidden) inkHidden = false else showTime = !showTime }, onLongClickLabel = "Message actions",
-                        onLongClick = { menu = true })
+                        onLongClick = { openMenu() })
                     .semantics { customActions = listOf(
                         CustomAccessibilityAction("Reply") { reply(); true },
-                        CustomAccessibilityAction("Message actions") { menu = true; true },
+                        CustomAccessibilityAction("Message actions") { openMenu(); true },
                     ) }
-                    .padding(horizontal = padding.dp, vertical = (padding * .72f).dp)) {
+                    .padding(horizontal = padding.dp, vertical = (padding * .6f).dp)) {
                     val foreground = bubbleTextColor(chosenFill)
                     // Holding a picture, video, or set opens this same menu.
-                    CompositionLocalProvider(LocalBubbleHold provides { menu = true }) {
+                    CompositionLocalProvider(LocalBubbleHold provides { openMenu() }) {
                         if (set != null) MediaSetGrid(set, round)
                         else {
                             line.photo?.let { MessagePicture(it, null, "Message photo", "image/jpeg") }
@@ -1422,19 +1700,6 @@ private fun MessageBubble(
                     gameLink?.let { GameLinkCard(it, line.outgoing, foreground) }
                     val card = picture != null || poll != null || event != null || game != null || money != null || meeting != null ||
                         rps != null || random != null || gameLink != null
-                    if (quoted != null) {
-                        val quoteModifier = Modifier
-                            .padding(bottom = 7.dp).clip(RoundedCornerShape(9.dp))
-                            .background(foreground.copy(alpha = .13f))
-                            .then(if (jumpToQuote == null) Modifier else Modifier.clickable(
-                                onClickLabel = "Jump to quoted message", onClick = jumpToQuote))
-                            .padding(horizontal = 9.dp, vertical = 6.dp)
-                        Column(quoteModifier) {
-                            Text("Replying to", color = foreground, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            Text(quoted.quote, color = foreground, fontSize = 13.sp, lineHeight = 16.sp,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
                     if (forwarded != null) {
                         Column(Modifier.clip(RoundedCornerShape(10.dp))
                             .background(foreground.copy(alpha = .13f))
@@ -1443,7 +1708,7 @@ private fun MessageBubble(
                             Text("Forwarded from ${forwarded.author}", color = foreground, fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold)
                             Text(forwarded.text, color = foreground, fontSize = palette.appearance.size.sp,
-                                lineHeight = (palette.appearance.size + 4).sp)
+                                lineHeight = (palette.appearance.size + 5).sp)
                         }
                     } else {
                         if (line.mention && !line.outgoing) Text("@ Mentions you", Modifier.padding(bottom = 2.dp).semantics { contentDescription = "Mentions you" },
@@ -1473,9 +1738,9 @@ private fun MessageBubble(
                             .then(if (inkHidden) Modifier.clearAndSetSemantics { contentDescription = "Invisible ink message. Tap to reveal." } else Modifier)
                         // While inked, spoiler links stay out of the way so a tap reveals the ink first.
                         if (formatted != null && !inkHidden) Text(formatted, ink, fontSize = palette.appearance.size.sp,
-                            lineHeight = (palette.appearance.size + 4).sp, color = foreground, fontStyle = style)
+                            lineHeight = (palette.appearance.size + 5).sp, color = foreground, fontStyle = style)
                         else if (shown.isNotEmpty()) Text(shown, ink, fontSize = palette.appearance.size.sp,
-                            lineHeight = (palette.appearance.size + 4).sp, color = foreground, fontStyle = style)
+                            lineHeight = (palette.appearance.size + 5).sp, color = foreground, fontStyle = style)
                         // A preview of the first link, like a card for a video, song, or article.
                         val link = remember(shown) { if (rich?.previews == true && !card && line.attachment == null) previewableLink(shown) else null }
                         if (pictureLink != null && picture == null) TapToLoad(LinkLoading.TAP_PICTURE, foreground) { rich?.allowRemote?.invoke(line) }
@@ -1489,140 +1754,67 @@ private fun MessageBubble(
                         if (!card && !inkHidden && !line.outgoing && line.attachment == null) CopyCodeChip(shown, foreground)
                     }
                 }
-                // Text bubbles anchor the menu to the bubble; taller ones with pictures anchor it where they were held,
-                // so it opens beside your finger and the menu keeps to the screen (scrolling if it must) either way.
-                val tall = set != null || line.media != null
-                val anchor = pressAt?.takeIf { tall }
-                Box(if (anchor != null) Modifier.offset { androidx.compose.ui.unit.IntOffset(anchor.x.toInt(), anchor.y.toInt()) }.size(1.dp)
-                    else Modifier.matchParentSize()) {
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                    modifier = Modifier.widthIn(max = 310.dp).heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .72f).dp)) {
-                    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.widthIn(max = 256.dp).horizontalScroll(rememberScrollState())) {
-                            for (reaction in SmsReaction.entries) {
-                                IconButton(
-                                    modifier = Modifier.size(42.dp).semantics { contentDescription = reaction.title },
-                                    onClick = { menu = false; react(reaction.symbol) },
-                                ) { Text(reaction.symbol, fontSize = 22.sp) }
-                            }
-                        }
-                        IconButton(onClick = { menu = false; customReaction = true },
-                            modifier = Modifier.size(42.dp).semantics { contentDescription = "More emoji" }) {
-                            Text("+", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    HorizontalDivider(Modifier.padding(horizontal = 8.dp))
-                    DropdownMenuItem(text = { Text("Reply") }, onClick = { menu = false; reply() })
-                    if (editMessage != null) DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; editingMessage = true })
-                    if (effect != null && palette.appearance.speed > 0) DropdownMenuItem(text = { Text("Replay ${effect.second.label.lowercase()}") },
-                        onClick = { menu = false; inkHidden = false; playEffect() })
-                    DropdownMenuItem(text = { Text(if (set != null) "Forward all ${set.size}" else "Forward") },
-                        onClick = { menu = false; setActions?.forwardAll?.invoke() ?: forward() })
-                    // A photo or video copies itself; its words (if any) have Copy text.
-                    val words = if (line.media != null) line.text.takeUnless { it == line.media?.caption }.orEmpty() else line.text
-                    val copyable = line.media?.takeIf { set == null && it.uri != null && (it.kind == AttachmentKind.PHOTO || it.kind == AttachmentKind.VIDEO) }
-                    if (copyable != null) DropdownMenuItem(text = { Text("Copy ${copyable.kind.label.lowercase()}") }, onClick = {
-                        menu = false
-                        copyMedia(context, copyable)
-                    })
-                    if (words.isNotEmpty()) DropdownMenuItem(text = { Text(if (line.media != null) "Copy text" else "Copy") }, onClick = {
-                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(words))
-                        menu = false
-                    })
-                    if (set != null) DropdownMenuItem(text = { Text("Save all to phone") }, onClick = {
-                        menu = false
-                        effectScope.launch {
-                            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                set.count { item -> item.setMedia()?.let { saveToPhone(context, it.uri!!, it.mime, it.name) } != null }
-                            }
-                            android.widget.Toast.makeText(context, if (saved == set.size) "Saved all ${set.size}" else "Saved $saved of ${set.size}",
-                                android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    })
-                    else line.media?.takeIf { it.uri != null && it.kind != AttachmentKind.LOCATION }?.let { media ->
-                        DropdownMenuItem(text = { Text("Save to phone") }, onClick = {
-                            menu = false
-                            effectScope.launch {
-                                val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    saveToPhone(context, media.uri!!, media.mime, media.name)
-                                }
-                                android.widget.Toast.makeText(context, saved ?: "Couldn't save it", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        })
-                    }
-                    if (words.isNotEmpty()) DropdownMenuItem(text = { Text("Select text") }, onClick = { menu = false; selectedAction = "Select text" })
-                    DropdownMenuItem(text = { Text(if (set != null) "Share all ${set.size}" else "Share") }, onClick = {
-                        menu = false
-                        val media = line.media?.takeIf { it.uri != null && it.kind != AttachmentKind.LOCATION }
-                        when {
-                            set != null -> shareAll(context, set.mapNotNull { it.setMedia() })
-                            media != null -> shareMedia(context, media.uri!!, media.mime, null)
-                            else -> context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
-                                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, line.text), null))
-                        }
-                    })
-                    DropdownMenuItem(text = { Text("Message details") }, onClick = { menu = false; selectedAction = "Message details" })
-                    if (setActions != null) DropdownMenuItem(text = { Text("Show one by one") }, onClick = { menu = false; setActions.expand() })
-                    if (regroup != null) DropdownMenuItem(text = { Text("Show as a set") }, onClick = { menu = false; regroup() })
-                    if (markUnread != null) DropdownMenuItem(text = { Text("Mark unread from here") }, onClick = { menu = false; markUnread() })
-                    DropdownMenuItem(text = { Text(if (set != null) "Delete all ${set.size} for me" else "Delete for me", color = MaterialTheme.colorScheme.error) },
-                        onClick = { menu = false; setActions?.deleteAll?.invoke() ?: delete() })
-                }
-                }
-                if (editingMessage && editMessage != null) {
-                    var words by remember { mutableStateOf(effect?.first ?: line.text) }
-                    FormPage(onDismissRequest = { editingMessage = false }, title = { Text("Edit message") }, text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(words, { words = it.take(1500) }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 8)
-                            Text("FluidMessages updates the message. People on other apps get the new text as a correction.",
-                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }, confirmButton = {
-                        TextButton(enabled = words.isNotBlank() && words.trim() != (effect?.first ?: line.text).trim(),
-                            onClick = { editingMessage = false; editMessage(words) }) { Text("Save") }
-                    }, dismissButton = { TextButton(onClick = { editingMessage = false }) { Text("Cancel") } })
-                }
-                if (customReaction) EmojiReactionDialog({ customReaction = false }) {
-                    customReaction = false
-                    react(it)
-                }
-                if (selectedAction.isNotEmpty()) {
-                    FormPage(
-                        onDismissRequest = { selectedAction = "" },
-                        title = { Text(selectedAction) },
-                        text = {
-                            if (selectedAction == "Select text") {
-                                SelectionContainer {
-                                    Text(line.text, Modifier.heightIn(max = 290.dp).verticalScroll(rememberScrollState()))
-                                }
-                            } else if (set != null) {
-                                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) { SetDetails(set, palette) }
-                            } else {
-                                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    DetailRows(messageInfoRows(context, line, LocalChatInfo.current), palette.ink, palette.muted)
-                                    if (earlier.isNotEmpty()) {
-                                        Text("Earlier versions", fontWeight = FontWeight.SemiBold)
-                                        for (version in earlier) Text(stripEffect(version), fontSize = 14.sp)
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = { TextButton(onClick = { selectedAction = "" }) { Text("Done") } },
-                    )
-                }
             }
-            if (reactions.isNotEmpty()) ReactionPill(reactions, palette, line.outgoing, reactionPop)
+            if (reactions.isNotEmpty()) ReactionPill(reactions, palette, line.outgoing, reactionPop,
+                Modifier.align(if (line.outgoing) Alignment.TopStart else Alignment.TopEnd)
+                    .offset(x = if (line.outgoing) (-12).dp else 12.dp, y = (-2).dp))
+            }
+            if (editingMessage && editMessage != null) {
+                var words by remember { mutableStateOf(effect?.first ?: line.text) }
+                FormPage(onDismissRequest = { editingMessage = false }, title = { Text("Edit message") }, text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(words, { words = it.take(1500) }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 8)
+                        Text("FluidMessages updates the message. People on other apps get the new text as a correction.",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }, confirmButton = {
+                    TextButton(enabled = words.isNotBlank() && words.trim() != (effect?.first ?: line.text).trim(),
+                        onClick = { editingMessage = false; editMessage(words) }) { Text("Save") }
+                }, dismissButton = { TextButton(onClick = { editingMessage = false }) { Text("Cancel") } })
+            }
+            if (customReaction) EmojiReactionDialog({ customReaction = false }) {
+                customReaction = false
+                react(it)
+            }
+            if (selectedAction.isNotEmpty()) {
+                FormPage(
+                    onDismissRequest = { selectedAction = "" },
+                    title = { Text(selectedAction) },
+                    text = {
+                        if (selectedAction == "Select text") {
+                            SelectionContainer {
+                                Text(line.text, Modifier.heightIn(max = 290.dp).verticalScroll(rememberScrollState()))
+                            }
+                        } else if (set != null) {
+                            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) { SetDetails(set, palette) }
+                        } else {
+                            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DetailRows(messageInfoRows(context, line, LocalChatInfo.current), palette.ink, palette.muted)
+                                if (earlier.isNotEmpty()) {
+                                    Text("Earlier versions", fontWeight = FontWeight.SemiBold)
+                                    for (version in earlier) Text(stripEffect(version), fontSize = 14.sp)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { selectedAction = "" }) { Text("Done") } },
+                )
+            }
             val failed = line.outgoing && line.status.startsWith("Couldn’t send")
+            // Delivered and Read show under your newest message once it has gone out; tap any bubble for its time and status.
+            val statusShown = line.status.takeIf { it.isNotEmpty() && !failed &&
+                (showTime || exactTimes || (lastOutgoing && !it.startsWith("Sending"))) }
             val shown = if (set != null) listOf(line.time, if (line.outgoing) setStatus(set) else "", "${set.size} items")
                 .filter(String::isNotEmpty).joinToString(" · ")
             else listOfNotNull("Edited".takeIf { earlier.isNotEmpty() }, line.time.takeIf { (showTime || exactTimes) && it.isNotEmpty() },
-                line.status.takeIf { it.isNotEmpty() && !failed }).joinToString(" · ")
+                statusShown).joinToString(" · ")
             // A small outlined lock marks every message FluidMessages encrypted, so you can check a chat at a glance.
             val details = if (line.encrypted) "🔒\uFE0E" + (if (shown.isEmpty()) "" else " $shown") else shown
-            if (details.isNotEmpty() || line.expires > 0) Row(Modifier.padding(top = 3.dp, end = 4.dp),
+            if (details.isNotEmpty() || line.expires > 0) Row(Modifier.padding(top = 2.dp, end = 4.dp, start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (details.isNotEmpty()) Text(details, color = palette.muted, fontSize = 11.sp)
+                if (details.isNotEmpty()) Text(details, color = palette.muted, fontSize = 11.sp,
+                    fontWeight = if (statusShown != null && !showTime) FontWeight.Medium else FontWeight.Normal)
                 if (line.expires > 0) DisappearTimer(line.expires, palette.muted)
             }
             if (failed) {
@@ -1635,7 +1827,7 @@ private fun MessageBubble(
                         .clickable(onClickLabel = "Resend or edit this message") { failedMenu = true }
                         .padding(horizontal = 2.dp, vertical = 2.dp),
                         color = red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    DropdownMenu(expanded = failedMenu, onDismissRequest = { failedMenu = false }) {
+                    DropdownMenu(expanded = failedMenu, onDismissRequest = { failedMenu = false }, shape = RoundedCornerShape(14.dp)) {
                         if (retry != null) DropdownMenuItem(text = { Text("Try again") }, onClick = { failedMenu = false; retry() })
                         if (edit != null) DropdownMenuItem(text = { Text("Edit and resend") }, onClick = { failedMenu = false; edit() })
                         DropdownMenuItem(text = { Text("Delete", color = red) }, onClick = { failedMenu = false; delete() })
@@ -1647,6 +1839,8 @@ private fun MessageBubble(
         }
     }
 }
+
+private fun androidx.compose.ui.unit.Dp.px(density: androidx.compose.ui.unit.Density) = with(density) { this@px.toPx() }
 
 /** A small timer by a disappearing message's time. Tapping it says how long is left, counting down while the chat is open. */
 @Composable
@@ -1670,27 +1864,42 @@ private fun DisappearTimer(expires: Long, color: Color) {
 }
 
 /**
- * The reactions under a bubble. [pop] is the newest reaction, set only when reaction animations are on: the pill
- * pops, and a custom emoji also floats a copy of itself up. Built-in reactions play their own animation instead.
+ * The reactions on a bubble, as a small round badge on its top corner. [pop] is the newest reaction, set only when
+ * reaction animations are on: the badge pops, and a custom emoji also floats a copy of itself up. Built-in reactions
+ * play their own animation instead.
  */
 @Composable
-private fun ReactionPill(reactions: List<String>, palette: Palette, outgoing: Boolean, pop: Pair<String, Long>?) {
+private fun ReactionPill(reactions: List<String>, palette: Palette, outgoing: Boolean, pop: Pair<String, Long>?, modifier: Modifier = Modifier) {
     val scale = remember { Animatable(1f) }
     val float = remember { Animatable(1f) }
     var floating by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(pop?.second) {
         val (added, _) = pop ?: return@LaunchedEffect
-        launch { scale.snapTo(.4f); scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .45f, stiffness = 500f)) }
+        launch { scale.snapTo(.3f); scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .42f, stiffness = 520f)) }
         if (reactionAnimation(added) == null) {
             floating = added
             float.snapTo(0f); float.animateTo(1f, tween(900)); floating = null
         }
     }
-    Box(contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
-        Text(reactions.joinToString(" "), Modifier.padding(top = 2.dp)
-            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            .background(palette.wash, RoundedCornerShape(14.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-            fontSize = 14.sp)
+    // Each kind once, with how many when more than one person chose it.
+    val kinds = remember(reactions) { reactions.groupingBy { it }.eachCount().entries.toList() }
+    val badge = if (outgoing) palette.incoming else palette.raised
+    Box(modifier, contentAlignment = if (outgoing) Alignment.CenterStart else Alignment.CenterEnd) {
+        Row(Modifier.graphicsLayer {
+                scaleX = scale.value; scaleY = scale.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (outgoing) 0f else 1f, 1f)
+            }
+            .border(2.dp, palette.bg, RoundedCornerShape(50))
+            .padding(2.dp)
+            .background(badge, RoundedCornerShape(50))
+            .heightIn(min = 26.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            for ((emoji, count) in kinds) {
+                Text(emoji, fontSize = 14.sp)
+                if (count > 1) Text("$count", Modifier.padding(end = 2.dp), color = bubbleTextColor(badge).copy(alpha = .7f),
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
         floating?.let { emoji ->
             Text(emoji, Modifier.graphicsLayer {
                 translationY = -float.value * 70.dp.toPx()
@@ -1728,48 +1937,37 @@ private fun EmojiReactionDialog(close: () -> Unit, react: (String) -> Unit) {
     )
 }
 
-internal fun Modifier.bubbleTail(fill: Color, enabled: Boolean, outgoing: Boolean): Modifier {
-    if (!enabled) return this
-    return drawBehind {
-        val right = outgoing == (layoutDirection == LayoutDirection.Ltr)
-        val edge = if (right) size.width else 0f
-        val direction = if (right) 1f else -1f
-        fun x(distance: Float) = edge + direction * distance.dp.toPx()
-        val path = Path().apply {
-            moveTo(x(-13f), size.height - 12.dp.toPx())
-            quadraticTo(x(-3f), size.height - 13.dp.toPx(), x(-2f), size.height - 7.dp.toPx())
-            quadraticTo(x(-1f), size.height - 3.dp.toPx(), x(5f), size.height + 1.dp.toPx())
-            quadraticTo(x(-2f), size.height + 2.dp.toPx(), x(-10f), size.height - 1.dp.toPx())
-            close()
-        }
-        drawPath(path, fill)
-    }
-}
+internal fun Modifier.bubbleTail(fill: Color, enabled: Boolean, outgoing: Boolean): Modifier =
+    if (!enabled) this else drawBehind { drawMessagesTail(fill, outgoing, 18.dp.toPx()) }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Composer(
     draft: String, changed: (String) -> Unit, palette: Palette, sendColor: Color,
-    hint: String, sim: String?, chooseSim: Runnable?, focus: FocusRequester,
+    hint: String, label: String, sim: String?, chooseSim: Runnable?, focus: FocusRequester,
     hasAttachment: Boolean, attach: (() -> Unit)?, longSend: (() -> Unit)? = null, voice: (() -> Unit)? = null,
     receive: ((Uri, String) -> Unit)? = null,
     send: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    val motion = rememberMotionOn(palette.appearance.speed)
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (sim != null && chooseSim != null) {
-            TextButton(onClick = chooseSim::run, contentPadding = PaddingValues(horizontal = 7.dp)) {
+            TextButton(onClick = chooseSim::run, contentPadding = PaddingValues(horizontal = 7.dp), modifier = Modifier.heightIn(min = 38.dp)) {
                 Text(sim, color = palette.action, fontSize = 13.sp)
             }
         }
-        if (attach != null) IconButton(onClick = attach, modifier = Modifier.semantics { contentDescription = "Attach" }) {
-            DrawGlyph(Glyph.Plus, palette.toolbarAction, Modifier.size(24.dp))
+        // The round gray + opens photos, the camera, files, and the apps (effects, games, polls…).
+        if (attach != null) Box(Modifier.padding(bottom = 2.dp).size(34.dp).clip(CircleShape).background(palette.wash)
+            .clickable(onClickLabel = "Attach", onClick = attach).semantics { contentDescription = "Attach" },
+            contentAlignment = Alignment.Center) {
+            DrawGlyph(Glyph.Plus, palette.muted, Modifier.size(20.dp), weight = 1.25f)
         }
         Surface(
-            Modifier.weight(1f), color = palette.toolbar, shape = RoundedCornerShape(20.dp),
+            Modifier.weight(1f), color = palette.toolbar, shape = RoundedCornerShape(19.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, palette.edge),
         ) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(start = 13.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(start = 13.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
                 verticalAlignment = Alignment.Bottom) {
                 // The text lives in a TextFieldState so keyboards can insert GIFs and stickers straight into the chat.
                 val field = androidx.compose.foundation.text.input.rememberTextFieldState(draft)
@@ -1784,9 +1982,9 @@ private fun Composer(
                 val latestReceive by rememberUpdatedState(receive)
                 BasicTextField(
                     state = field,
-                    lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(1, 4),
-                    modifier = Modifier.weight(1f).focusRequester(focus).padding(top = 9.dp, bottom = 9.dp, end = 5.dp)
-                        .semantics { contentDescription = hint }
+                    lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(1, 5),
+                    modifier = Modifier.weight(1f).focusRequester(focus).padding(top = 6.dp, bottom = 6.dp, end = 5.dp)
+                        .semantics { contentDescription = label }
                         .then(if (receive == null) Modifier else Modifier.contentReceiver { content ->
                             val clip = content.clipEntry.clipData
                             var rest: androidx.compose.foundation.content.TransferableContent? = content
@@ -1798,31 +1996,39 @@ private fun Composer(
                             }
                             rest
                         }),
-                    textStyle = TextStyle(color = palette.toolbarInk, fontSize = 16.sp, lineHeight = 21.sp),
+                    textStyle = TextStyle(color = palette.toolbarInk, fontSize = 17.sp, lineHeight = 22.sp),
                     cursorBrush = SolidColor(palette.action),
                     decorator = { inner ->
                         Box {
-                            if (draft.isEmpty()) Text(hint, color = palette.toolbarInk.copy(alpha = .65f), fontSize = 16.sp)
+                            if (draft.isEmpty()) Text(hint, color = palette.toolbarInk.copy(alpha = .55f), fontSize = 17.sp, lineHeight = 22.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                             inner()
                         }
                     },
                 )
                 val ready = draft.isNotBlank() || hasAttachment
+                // The send arrow springs in once there's something to send.
+                val grow = remember { Animatable(if (ready) 1f else 0f) }
+                LaunchedEffect(ready) {
+                    val to = if (ready) 1f else 0f
+                    if (motion) grow.animateTo(to, androidx.compose.animation.core.spring(dampingRatio = .5f, stiffness = 700f)) else grow.snapTo(to)
+                }
                 // With nothing typed, the button records a voice message instead.
-                if (!ready && voice != null) Box(Modifier.size(40.dp).clip(CircleShape)
+                if (!ready && voice != null) Box(Modifier.size(32.dp).clip(CircleShape)
                     .clickable(onClickLabel = "Record voice message", onClick = voice)
                     .semantics { contentDescription = "Record voice message" }, contentAlignment = Alignment.Center) {
-                    DrawGlyph(Glyph.Mic, palette.toolbarAction, Modifier.size(22.dp))
+                    DrawGlyph(Glyph.Mic, palette.muted, Modifier.size(22.dp))
                 } else
                 // Touch and hold Send to pick another protocol, such as SMS instead of RCS.
-                Box(Modifier.size(40.dp).clip(CircleShape).combinedClickable(enabled = ready, role = Role.Button,
+                Box(Modifier.size(32.dp).clip(CircleShape).combinedClickable(enabled = ready, role = Role.Button,
                     onLongClickLabel = if (longSend != null) "Choose how to send" else null,
                     onLongClick = longSend, onClick = send)
                     .semantics { contentDescription = "Send message" }, contentAlignment = Alignment.Center) {
                     val color = if (ready) Color(MessageStyle.filledControl(sendColor.toArgb())) else palette.wash
-                    Box(Modifier.size(30.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(30.dp).graphicsLayer { val g = .55f + .45f * grow.value; scaleX = g; scaleY = g }
+                        .background(color, CircleShape), contentAlignment = Alignment.Center) {
                         DrawGlyph(Glyph.Send, if (ready) Color(MessageStyle.filledControlInk(sendColor.toArgb()))
-                            else palette.toolbarInk.copy(alpha = .65f), Modifier.size(18.dp))
+                            else palette.muted, Modifier.size(17.dp), weight = 1.6f)
                     }
                 }
             }
@@ -1885,7 +2091,9 @@ internal enum class Glyph { Settings, Filter, Compose, Search, Close, Back, Forw
     /** The plug with a slash, like Muted's: not connected, or turned off. */
     Unplugged,
     /** An onion bulb (an original drawing, not Tor's logo): this chat's connection goes through Tor right now. */
-    Onion }
+    Onion,
+    /** The Messages look's own drawings: calls, the bubble menu's actions, and the inbox swipe buttons. */
+    Phone, Reply, ForwardArrow, Copy, Trash, Share, Info, Download, Unread, Pushpin, Archive, TextCursor }
 
 @Composable
 internal fun ActionIcon(label: String, glyph: Glyph, color: Color, action: () -> Unit) {
@@ -1895,10 +2103,10 @@ internal fun ActionIcon(label: String, glyph: Glyph, color: Color, action: () ->
 }
 
 @Composable
-internal fun DrawGlyph(glyph: Glyph, color: Color, modifier: Modifier) {
+internal fun DrawGlyph(glyph: Glyph, color: Color, modifier: Modifier, weight: Float = 1f) {
     Canvas(modifier) {
         fun point(x: Float, y: Float) = Offset(x * size.width, y * size.height)
-        val stroke = 1.65.dp.toPx()
+        val stroke = 1.65.dp.toPx() * weight
         fun line(x: Float, y: Float, x2: Float, y2: Float) =
             drawLine(color, point(x, y), point(x2, y2), stroke, StrokeCap.Round)
         when (glyph) {
@@ -2039,6 +2247,102 @@ internal fun DrawGlyph(glyph: Glyph, color: Color, modifier: Modifier) {
                 drawCircle(color, size.minDimension * .12f, point(.5f, .28f), style = Stroke(stroke))
                 line(.38f, .46f, .62f, .46f); line(.43f, .46f, .37f, .74f); line(.57f, .46f, .63f, .74f); line(.28f, .8f, .72f, .8f)
             }
+            Glyph.Phone -> {
+                // A handset, tilted: earpiece, curved grip, and mouthpiece.
+                val handset = Path().apply {
+                    moveTo(size.width * .28f, size.height * .14f)
+                    lineTo(size.width * .40f, size.height * .16f)
+                    lineTo(size.width * .46f, size.height * .34f)
+                    lineTo(size.width * .37f, size.height * .42f)
+                    cubicTo(size.width * .43f, size.height * .54f, size.width * .50f, size.height * .61f, size.width * .60f, size.height * .66f)
+                    lineTo(size.width * .68f, size.height * .57f)
+                    lineTo(size.width * .86f, size.height * .63f)
+                    lineTo(size.width * .87f, size.height * .75f)
+                    cubicTo(size.width * .80f, size.height * .86f, size.width * .64f, size.height * .88f, size.width * .50f, size.height * .78f)
+                    cubicTo(size.width * .34f, size.height * .67f, size.width * .22f, size.height * .52f, size.width * .15f, size.height * .36f)
+                    cubicTo(size.width * .11f, size.height * .25f, size.width * .18f, size.height * .16f, size.width * .28f, size.height * .14f)
+                    close()
+                }
+                drawPath(handset, color, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            Glyph.Reply -> {
+                // A curved arrow turning back to the left.
+                val curve = Path().apply {
+                    moveTo(size.width * .80f, size.height * .78f)
+                    cubicTo(size.width * .80f, size.height * .52f, size.width * .62f, size.height * .42f, size.width * .26f, size.height * .42f)
+                }
+                drawPath(curve, color, style = Stroke(stroke, cap = StrokeCap.Round))
+                line(.26f, .42f, .44f, .24f); line(.26f, .42f, .44f, .60f)
+            }
+            Glyph.ForwardArrow -> {
+                val curve = Path().apply {
+                    moveTo(size.width * .20f, size.height * .78f)
+                    cubicTo(size.width * .20f, size.height * .52f, size.width * .38f, size.height * .42f, size.width * .74f, size.height * .42f)
+                }
+                drawPath(curve, color, style = Stroke(stroke, cap = StrokeCap.Round))
+                line(.74f, .42f, .56f, .24f); line(.74f, .42f, .56f, .60f)
+            }
+            Glyph.Copy -> {
+                drawRoundRect(color, point(.34f, .30f), Size(size.width * .46f, size.height * .54f),
+                    androidx.compose.ui.geometry.CornerRadius(stroke * 1.6f), style = Stroke(stroke))
+                val back = Path().apply {
+                    moveTo(size.width * .22f, size.height * .66f); lineTo(size.width * .22f, size.height * .22f)
+                    quadraticTo(size.width * .22f, size.height * .16f, size.width * .28f, size.height * .16f)
+                    lineTo(size.width * .62f, size.height * .16f)
+                }
+                drawPath(back, color, style = Stroke(stroke, cap = StrokeCap.Round))
+            }
+            Glyph.Trash -> {
+                line(.18f, .26f, .82f, .26f); line(.40f, .26f, .42f, .16f); line(.42f, .16f, .58f, .16f); line(.58f, .16f, .60f, .26f)
+                val can = Path().apply {
+                    moveTo(size.width * .26f, size.height * .26f); lineTo(size.width * .30f, size.height * .84f)
+                    lineTo(size.width * .70f, size.height * .84f); lineTo(size.width * .74f, size.height * .26f)
+                }
+                drawPath(can, color, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                line(.43f, .40f, .44f, .70f); line(.57f, .40f, .56f, .70f)
+            }
+            Glyph.Share -> {
+                val box = Path().apply {
+                    moveTo(size.width * .36f, size.height * .40f); lineTo(size.width * .24f, size.height * .40f)
+                    lineTo(size.width * .24f, size.height * .86f); lineTo(size.width * .76f, size.height * .86f)
+                    lineTo(size.width * .76f, size.height * .40f); lineTo(size.width * .64f, size.height * .40f)
+                }
+                drawPath(box, color, style = Stroke(stroke, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                line(.5f, .60f, .5f, .12f); line(.36f, .26f, .5f, .12f); line(.5f, .12f, .64f, .26f)
+            }
+            Glyph.Info -> {
+                drawCircle(color, size.minDimension * .38f, style = Stroke(stroke))
+                drawCircle(color, stroke * .8f, point(.5f, .32f))
+                line(.5f, .46f, .5f, .70f)
+            }
+            Glyph.Download -> {
+                line(.5f, .14f, .5f, .64f); line(.32f, .47f, .5f, .65f); line(.5f, .65f, .68f, .47f); line(.2f, .84f, .8f, .84f)
+            }
+            Glyph.Unread -> {
+                // A message bubble with a dot on its corner.
+                drawRoundRect(color, point(.14f, .26f), Size(size.width * .56f, size.height * .48f),
+                    androidx.compose.ui.geometry.CornerRadius(size.width * .2f), style = Stroke(stroke))
+                drawCircle(color, size.minDimension * .13f, point(.76f, .26f))
+            }
+            Glyph.Pushpin -> {
+                // A thumbtack: round head, a collar, and the point.
+                drawCircle(color, size.minDimension * .17f, point(.5f, .26f), style = Stroke(stroke))
+                line(.30f, .52f, .70f, .52f); line(.40f, .40f, .38f, .52f); line(.60f, .40f, .62f, .52f); line(.5f, .52f, .5f, .88f)
+            }
+            Glyph.Archive -> {
+                drawRoundRect(color, point(.14f, .20f), Size(size.width * .72f, size.height * .18f),
+                    androidx.compose.ui.geometry.CornerRadius(stroke), style = Stroke(stroke))
+                val body = Path().apply {
+                    moveTo(size.width * .20f, size.height * .38f); lineTo(size.width * .20f, size.height * .80f)
+                    lineTo(size.width * .80f, size.height * .80f); lineTo(size.width * .80f, size.height * .38f)
+                }
+                drawPath(body, color, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                line(.40f, .52f, .60f, .52f)
+            }
+            Glyph.TextCursor -> {
+                // An I-beam between two small letters' worth of space.
+                line(.5f, .2f, .5f, .8f); line(.38f, .2f, .62f, .2f); line(.38f, .8f, .62f, .8f)
+            }
             Glyph.Muted -> {
                 // The same outline as FluidMessages Web's (chats.js muteMark), on a 16-unit grid: a bell with a flared
                 // base, its clapper, and a slash across.
@@ -2164,11 +2468,11 @@ internal fun InboxPreview(appearance: Appearance) {
                     if (!dock) DrawGlyph(Glyph.Compose, palette.inboxAction, Modifier.padding(12.dp).size(22.dp))
                     DrawGlyph(Glyph.Filter, palette.inboxAction, Modifier.padding(12.dp).size(22.dp))
                 }
-                Column(Modifier.padding(horizontal = 18.dp)) {
-                    Text("Messages", color = palette.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text("Messages", color = palette.ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     if (!dock) SearchBox("", palette) {}
                 }
-                Column(Modifier.padding(start = 8.dp, end = 12.dp, top = 6.dp)) {
+                Column(Modifier.padding(top = 4.dp)) {
                     for (row in rows) ConversationRow(row, palette, true, {}, {}, null)
                 }
             }
@@ -2215,7 +2519,7 @@ internal data class MergeSuggestion(val title: String, val detail: String, val r
 @Composable
 private fun MergeSuggestionCard(offer: MergeSuggestion, palette: Palette) {
     Column(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 10.dp)
-        .border(1.5.dp, palette.inboxAction, RoundedCornerShape(18.dp)).padding(14.dp),
+        .clip(RoundedCornerShape(14.dp)).background(palette.wash).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(offer.title, color = palette.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         Text(offer.detail, color = palette.muted, fontSize = 14.sp)
@@ -2228,18 +2532,31 @@ private fun MergeSuggestionCard(offer: MergeSuggestion, palette: Palette) {
 }
 
 
-/** Pinned chats as large circles with first names, three to a row, above the chat list (the Messages look). */
+/**
+ * Pinned chats as large circles with first names, three to a row, above the chat list (the Messages look). An unread
+ * pin shows a blue dot and its newest message in a small bubble above the circle. Holding one opens its menu.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PinnedCircles(pins: List<ThreadRow>, palette: Palette, open: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        for (row in pins.chunked(3)) Row(Modifier.fillMaxWidth()) {
-            for (pin in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${pin.name}") { open(pin.id) }
+private fun PinnedCircles(pins: List<ThreadRow>, palette: Palette, open: (String) -> Unit, menu: ((String) -> Unit)?) {
+    Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (row in pins.chunked(3)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            for (pin in row) Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                .combinedClickable(onClickLabel = "Open ${pin.name}", onClick = { open(pin.id) },
+                    onLongClick = menu?.let { action -> { action(pin.id) } })
                 .padding(vertical = 4.dp).semantics { contentDescription = pin.name + if (pin.unread) ", unread" else "" },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (pin.unread && pin.preview.isNotBlank()) Text(pin.preview, Modifier.widthIn(max = 100.dp)
+                    .background(palette.incoming, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = bubbleTextColor(palette.incoming), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 Box {
-                    if (pin.members.size > 1 && pin.photo == 0 && pin.photoUri == null) GroupAvatar(pin.members, 70, palette.bg)
-                    else Avatar(pin.initials, pin.name, 70, pin.photo, pin.photoUri, pin.photoRevision)
-                    if (pin.unread) Box(Modifier.align(Alignment.TopStart).size(14.dp).background(palette.inboxAction, CircleShape))
+                    if (pin.members.size > 1 && pin.photo == 0 && pin.photoUri == null) GroupAvatar(pin.members, 74, palette.bg)
+                    else Avatar(pin.initials, pin.name, 74, pin.photo, pin.photoUri, pin.photoRevision)
+                    if (pin.unread) Box(Modifier.align(Alignment.TopStart).size(18.dp).background(palette.bg, CircleShape).padding(3.dp)
+                        .background(palette.inboxAction, CircleShape))
+                    if (pin.muted.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).background(palette.bg, CircleShape)
+                        .padding(3.dp)) { MutedMark(pin.muted, palette.muted, size = 16) }
                 }
                 Text(pin.name.substringBefore(' '), color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

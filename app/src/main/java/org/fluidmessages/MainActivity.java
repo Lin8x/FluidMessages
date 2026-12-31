@@ -695,10 +695,16 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         view.setGravity(Gravity.CENTER_VERTICAL);
         return view;
     }
+    /** Every page's frame sits in here, so the one leaving can stay on screen while a chat slides in or out over it. */
+    private FrameLayout pageHost;
+    /** A chat sliding in or out: touches wait until it settles. */
+    private android.animation.ValueAnimator pageSlide;
+
     private void render(String screen) {
         // Leaving the Phone tab: calls missed while it was open were seen there.
         if ("phone".equals(page) && !"phone".equals(screen)) markPhoneSeen();
         relockFor(screen, null);
+        String leaving = page;
         page = screen;
         // Two panes (WindowShape): an open chat keeps the same chat list beside it, scrolled where it was.
         boolean listPage = "inbox".equals(screen) || "sample".equals(screen), chatPage = "chat".equals(screen) || "sampleChat".equals(screen);
@@ -765,7 +771,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         frame.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) view.requestApplyInsets(); });
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         getWindow().setNavigationBarContrastEnforced(false);
-        if (!reuse) setContentView(frame);
+        if (!reuse) showPage(frame, leaving, screen, panes);
         screenFrame = frame;
         drawnShape = windowShape();
         if (buildList) {
@@ -777,6 +783,65 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         }
         recolorWindow(canvas());
         if (prefs.getBoolean("lock", false) && !unlocked) screenFrame.setVisibility(View.INVISIBLE);
+    }
+
+    /**
+     * Puts a page's frame on screen. Opening a chat from the list slides it in from the trailing edge over the list,
+     * which drifts back a little and dims; going back slides the chat out the same way. Other pages simply replace
+     * the last one, and motion off (or Android's Remove animations) skips the slide.
+     */
+    private void showPage(View frame, String from, String to, boolean panes) {
+        if (pageSlide != null) pageSlide.end();
+        if (pageHost == null) {
+            pageHost = new FrameLayout(this) {
+                @Override public boolean onInterceptTouchEvent(MotionEvent event) { return pageSlide != null || super.onInterceptTouchEvent(event); }
+                @Override public boolean onTouchEvent(MotionEvent event) { return pageSlide != null || super.onTouchEvent(event); }
+            };
+            setContentView(pageHost);
+        }
+        View previous = screenFrame != null && screenFrame.getParent() == pageHost ? screenFrame : null;
+        boolean fromList = "inbox".equals(from) || "sample".equals(from), fromChat = "chat".equals(from) || "sampleChat".equals(from);
+        boolean toList = "inbox".equals(to) || "sample".equals(to), toChat = "chat".equals(to) || "sampleChat".equals(to);
+        boolean push = fromList && toChat, pop = fromChat && toList;
+        int width = pageHost.getWidth();
+        boolean slide = previous != null && (push || pop) && !panes && width > 0 && bounded("speed", 220, 0, 800) > 0
+            && android.animation.ValueAnimator.areAnimatorsEnabled();
+        // Going back, the list goes under the chat that's leaving; opening a chat, the chat goes on top.
+        if (slide && pop) pageHost.addView(frame, 0, new FrameLayout.LayoutParams(-1, -1));
+        else pageHost.addView(frame, new FrameLayout.LayoutParams(-1, -1));
+        frame.requestApplyInsets();
+        if (previous == null) return;
+        if (!slide) { pageHost.removeView(previous); return; }
+        View top = push ? frame : previous, under = push ? previous : frame;
+        var dim = new android.graphics.drawable.ColorDrawable(Color.BLACK);
+        dim.setAlpha(0);
+        under.setForeground(dim);
+        top.setElevation(dp(10));
+        top.setTranslationX(push ? width : 0);
+        var animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(Math.max(300, Math.min(480, bounded("speed", 220, 0, 800) + 160)));
+        animator.setInterpolator(new android.view.animation.PathInterpolator(.22f, .9f, .24f, 1f));
+        animator.addUpdateListener(update -> {
+            float progress = (float) update.getAnimatedValue();
+            // shown: how far the chat is in, 0 (off to the side) to 1 (covering the list).
+            float shown = push ? progress : 1f - progress;
+            boolean rtl = pageHost.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            top.setTranslationX((rtl ? -1 : 1) * width * (1f - shown));
+            under.setTranslationX((rtl ? 1 : -1) * width * .28f * shown);
+            dim.setAlpha(Math.round(46 * shown));
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                top.setTranslationX(0);
+                top.setElevation(0);
+                under.setTranslationX(0);
+                under.setForeground(null);
+                pageHost.removeView(previous);
+                if (pageSlide == animation) pageSlide = null;
+            }
+        });
+        pageSlide = animator;
+        animator.start();
     }
 
     private void recolorWindow(int background) {
@@ -1264,6 +1329,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             },
             samplePhoto(contact[0]), null, routing, sampleGroupMembers(contact[0]));
         conversationScreen.setMuted(Mutes.label(sampleChatMuteEnds(key)));
+        // The same top bar as a live chat: the unread count, and a call that only says it's a sample.
+        conversationScreen.setCounts(tabCounts);
+        conversationScreen.setCall(() -> toast("Sample chat: nothing is dialed"));
         // A set of photos and videos forwards and deletes as a whole (MediaSets.kt).
         conversationScreen.setForwardSet((words, media) -> {
             String[] names = Arrays.stream(SAMPLES).map(each -> each[0]).toArray(String[]::new);
@@ -1583,6 +1651,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     private void animateIn(View view, int offset) {
         int speed = bounded("speed", 220, 0, 800);
+        // A chat sliding in from the side doesn't also rise.
+        if (pageSlide != null) return;
         if (speed == 0 || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
         view.setTranslationY(dp(offset));
         view.setAlpha(.35f);
@@ -1644,6 +1714,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             connected ? this::phone : null, inboxFolders(), tabCounts);
         // The counts themselves update once the inbox has loaded.
         tabCounts.setShown(prefs.getBoolean(TabBadges.PREF, true));
+        // Swipe a row for Unread or Pin, or the other way for Archive or Mute: the same as its menu's choices.
+        if (connected) {
+            inboxScreen.setMarkedUnread(key -> MarkedUnread.has(prefs, threadAddress(key)));
+            inboxScreen.setSwipe((key, action) -> threadSwipe(threadAddress(key), action));
+        }
         if (Privacy.decoyMode(prefs)) inboxScreen.setTitleHold(this::endDecoyMode);
         if (folder.equals(HIDDEN_FOLDER) && Privacy.vaultOpen()) {
             // Filters inside the open private folder apply to its chats only.
@@ -2240,6 +2315,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
      * The ⋯ menu on an inbox row: the everyday actions first, then privacy, then the full details. [texts] is an SMS
      * or MMS chat, whose disappearing timer notes that carriers keep a copy.
      */
+    /** A swipe button on an inbox row: "read", "pin", "mute", or "archive", each as the row's menu does it. */
+    private void threadSwipe(String number, String action) {
+        switch (action) {
+            case "pin" -> toggle("pinned", number);
+            case "archive" -> toggle("archived", number);
+            case "mute" -> openChatMute(number, this::inbox);
+            case "read" -> {
+                if (MarkedUnread.has(prefs, number)) MarkedUnread.clear(prefs, number); else MarkedUnread.mark(prefs, number);
+                refreshTabBadges();
+                inbox();
+            }
+            default -> { }
+        }
+    }
+
     private void conversationMenu(String number, boolean texts) {
         List<String> labels = new ArrayList<>();
         List<Runnable> runs = new ArrayList<>();
@@ -3265,6 +3355,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             });
         conversationScreen.setOpenGifSettings(this::gifSettings);
         conversationScreen.setOpenQuickSetup(this::quickSetup);
+        // The top bar: the inbox's unread count by the back chevron, and calls where this chat has them.
+        conversationScreen.setCounts(tabCounts);
+        if (phone && !number.startsWith("mms:") && SmsStore.validRecipient(number)) conversationScreen.setCall(() -> placeCall(number));
+        else if (format == MessageProtocol.MATRIX || format == MessageProtocol.XMPP) {
+            conversationScreen.setCall(() -> startCall(number, name, false, format.label));
+            conversationScreen.setVideoCall(() -> startCall(number, name, true, format.label));
+        }
         Drafts.attach(conversationScreen, this, prefs, number, Privacy.hidden(prefs, number, format));
         conversationScreen.setSavedSender(LinkLoading.savedSenders(this, prefs, number, phone, groupMembers(number)));
         // The bell with a slash beside the lock while this chat or its server is muted; tapping it opens the mute page.
