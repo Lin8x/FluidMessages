@@ -1,0 +1,1 @@
+The service, members, lock, connection, and Tor marks are back under the chat's name, the "via RCS" chip is back over the message box, and inbox rows list every service a chat uses again.

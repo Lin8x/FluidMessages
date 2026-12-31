@@ -568,12 +568,6 @@ internal fun protocolTagText(thread: ThreadRow): String =
         if (thread.automated && (format == null || format == MessageProtocol.SMS || format == MessageProtocol.MMS)) "Automated" else label
     }
 
-/**
- * The one service a row's preview names: the newest message's (the first listed), so the preview stays one quiet line
- * like a familiar inbox. Every service still shows in the row's spoken label and the chat's details.
- */
-internal fun previewTagText(thread: ThreadRow): String = protocolTagText(thread).substringBefore(" · ")
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ConversationRow(thread: ThreadRow, palette: Palette, showProtocol: Boolean, open: () -> Unit, details: () -> Unit, menu: (() -> Unit)?) {
@@ -629,9 +623,11 @@ internal fun ConversationRow(thread: ThreadRow, palette: Palette, showProtocol: 
                 }
                 val preview = remember(thread.preview, thread.protocol, thread.automated, showProtocol) {
                     androidx.compose.ui.text.buildAnnotatedString {
-                        // At most one service, in the same gray as the preview.
+                        // Every service the chat uses, then the preview.
                         if (showProtocol) {
-                            append(previewTagText(thread))
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Medium))
+                            append(protocolTagText(thread))
+                            pop()
                             if (thread.preview.isNotEmpty()) append(" · ")
                         }
                         append(thread.preview)
@@ -961,15 +957,18 @@ internal class ConversationScreen @JvmOverloads constructor(
                     val switchable = routing != null && !routing.combined && routing.formats.size > 1 && routing.switch != null
                     val protection = routing?.encryption?.takeIf { via == active } ?: via.transport().capabilities.encryption
                     val linkState = connection.value.state
+                    // Under the name: the service, members, lock, connection, and Tor, as before the Messages look.
                     val serviceLine: @Composable () -> Unit = {
                         var historyMenu by remember { mutableStateOf(false) }
-                        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.Center,
+                        val lineInk = chromeInk.copy(alpha = .6f)
+                        val dark = palette.toolbarBackground.luminance() < .4f
+                        Row(Modifier.padding(top = 1.dp), horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 Text(mode + category + if (switchable) "  ▾" else "",
                                     (if (switchable) Modifier.clip(RoundedCornerShape(6.dp))
                                         .clickable(onClickLabel = "Switch conversation protocol") { historyMenu = true } else Modifier),
-                                    style = AppleText.caption2, color = palette.muted, maxLines = 2, textAlign = TextAlign.Center)
+                                    style = AppleText.caption2, color = lineInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (switchable) DropdownMenu(expanded = historyMenu, onDismissRequest = { historyMenu = false }) {
                                     for (format in routing!!.formats) DropdownMenuItem(
                                         text = { Text(if (format == active) "${format.label} ✓" else format.label) },
@@ -979,7 +978,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                             }
                             // A small colored padlock; the details' Security section explains it.
                             if (DisplayRules.encryptionLine(prefs, protection) != null) {
-                                SecurityLock(protection, palette.bg, Modifier.padding(start = 5.dp)
+                                SecurityLock(protection, palette.toolbarBackground, Modifier.padding(start = 5.dp)
                                     .clickable(onClickLabel = "Encryption details") { details.run() })
                             }
                             // Not connected (or turned off): the crossed-out plug; the bar under the header has Reconnect.
@@ -988,13 +987,13 @@ internal class ConversationScreen @JvmOverloads constructor(
                                 Box(Modifier.padding(start = 2.dp).clip(RoundedCornerShape(6.dp))
                                     .clickable(onClickLabel = "Connection details") { details.run() }
                                     .semantics { contentDescription = label }.padding(3.dp)) {
-                                    DrawGlyph(Glyph.Unplugged, connectionInk(linkState, palette.appearance.dark, palette.muted), Modifier.size(13.dp))
+                                    DrawGlyph(Glyph.Unplugged, connectionInk(linkState, dark, lineInk), Modifier.size(13.dp))
                                 }
                             }
                             // Through Tor right now: the onion; tapping it opens the details' Connection section.
                             if (torNow.value?.marked == true) Box(Modifier.padding(start = 2.dp).clip(RoundedCornerShape(6.dp))
                                 .clickable(onClickLabel = "Tor details") { details.run() }.padding(3.dp)) {
-                                TorMark(palette.appearance.dark, size = 13)
+                                TorMark(dark, size = 13)
                             }
                         }
                     }
@@ -1027,8 +1026,6 @@ internal class ConversationScreen @JvmOverloads constructor(
                             .clickable(onClickLabel = "Conversation details") { details.run() },
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             val face = (40 * appleScale).roundToInt()
-                            // The service line lives at the top of the conversation; TalkBack still hears it here.
-                            Box(Modifier.size(1.dp).semantics { contentDescription = mode + category })
                             if (headerMembers.size > 1) GroupAvatar(headerMembers, face, palette.toolbarBackground)
                             else Avatar(initials, name, face, photo, photoUri)
                             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1040,6 +1037,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                 DrawGlyph(Glyph.Forward, chromeInk.copy(alpha = .45f), Modifier.padding(start = 2.dp)
                                     .size(width = 7.dp, height = 10.dp).clearAndSetSemantics {}, weight = 1.1f)
                             }
+                            serviceLine()
                         }
                         Row(Modifier.width(92.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                             // A video call where the service has one (with voice too, from its menu), else a voice call.
@@ -1067,8 +1065,8 @@ internal class ConversationScreen @JvmOverloads constructor(
                     helpFamily?.let { family -> CommandHelpPage(family, palette) { helpFamily = null } }
                     val scrollScope = rememberCoroutineScope()
                     LaunchedEffect(messages.size) {
-                        // Items before the messages: the service line, an error, and IRC's intro.
-                        if (messages.isNotEmpty()) list.scrollToItem(messages.lastIndex + 1 + (if (error != null) 1 else 0) + (if (ircIntro != null) 1 else 0))
+                        // Items before the messages: an error, and IRC's intro.
+                        if (messages.isNotEmpty()) list.scrollToItem(messages.lastIndex + (if (error != null) 1 else 0) + (if (ircIntro != null) 1 else 0))
                     }
                     // A link preview loads after its bubble is drawn, so the newest message (often the link you just sent)
                     // grows below the composer. While it's on screen, follow it by the height it gained.
@@ -1101,7 +1099,6 @@ internal class ConversationScreen @JvmOverloads constructor(
                         state = list,
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = headerRoom + 8.dp, bottom = 10.dp),
                     ) {
-                        item(key = "service-line") { serviceLine() }
                         if (error != null) item {
                             Text(error.orEmpty(), color = palette.muted, modifier = Modifier.padding(12.dp))
                         }
@@ -1200,7 +1197,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                     !line.status.startsWith("Couldn’t")) { updated: String -> submit(editText(line.text, updated)); Unit } else null,
                                 sourceIndex?.let { target ->
                                     { scrollScope.launch {
-                                        val listIndex = target + 1 + (if (error != null) 1 else 0) + (if (ircIntro != null) 1 else 0)
+                                        val listIndex = target + (if (error != null) 1 else 0) + (if (ircIntro != null) 1 else 0)
                                         if (palette.appearance.speed == 0) list.scrollToItem(listIndex)
                                         else list.animateScrollToItem(listIndex)
                                     }; Unit }
@@ -1361,6 +1358,17 @@ internal class ConversationScreen @JvmOverloads constructor(
                             }
                         }
                     })
+                    // Over the box, which service the next message goes by: "via RCS ▾" opens the Send with menu (as holding
+                    // Send or the mic does, and + → Send with).
+                    val viaChip = sendOptions.size > 1
+                    if (viaChip) Box(Modifier.padding(start = 16.dp, top = 2.dp)) {
+                        Text("via ${via.label}  ▾", Modifier.clip(RoundedCornerShape(10.dp)).background(accessibleBubbleFill(sendColor))
+                            .clickable(onClickLabel = "Choose how to send") { viaMenu = true }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .semantics { contentDescription = "Send via ${via.label}. Choose how to send" },
+                            style = AppleText.caption1, color = bubbleTextColor(sendColor), fontWeight = FontWeight.SemiBold)
+                        serviceMenu()
+                    }
                     routing?.notice?.takeIf { it.isNotEmpty() && !sample }?.let { line ->
                         Text(line, Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp), color = palette.muted, fontSize = 12.sp)
                     }
@@ -1427,7 +1435,7 @@ internal class ConversationScreen @JvmOverloads constructor(
                                 val item = if (keyboardSticker) picked.copy(name = "sticker." + type.substringAfter('/')) else picked
                                 if (keyboardSticker && GifSettings.stickersOn(prefs)) submit("", null, item) else draftAttachment = item
                             }
-                        } else null, if (sendOptions.size > 1 && sendAs == null) { { viaMenu = true } } else null, serviceMenu, senderButton) {
+                        } else null, if (sendOptions.size > 1 && sendAs == null) { { viaMenu = true } } else null, if (viaChip) ({}) else serviceMenu, senderButton) {
                         val words = pendingEffect?.takeIf { draft.isNotBlank() }?.let { effectText(draft, it) } ?: draft
                         val batch = draftBatch
                         if (batch.isNotEmpty()) {

@@ -138,8 +138,7 @@ function showPinnedCircles() {
 }
 
 /** Rows read like Messages: the name with the time (and any muted or connection mark beside it) on the first line,
- * then two lines of gray preview that start with the service of the newest message ("RCS · I'll bring…"). The tags
- * line stays in the page, hidden, so nothing that adds to it breaks (app.js showThreads calls this). */
+ * then the services line and the gray preview (app.js showThreads calls this). */
 function mlTidyRows() {
   for (const row of get('threads')?.querySelectorAll('.thread[data-key]') || []) {
     const copy = row.querySelector('.thread-copy'), tags = copy?.querySelector(':scope > .tags'), preview = copy?.querySelector(':scope > small');
@@ -152,13 +151,6 @@ function mlTidyRows() {
       holder.append(...marks);
       time.prepend(holder);
     }
-    if (!tags || !preview) continue;
-    const newest = (threads.get(row.dataset.key) || []).at(-1);
-    const all = [...tags.querySelectorAll('.tag')];
-    const tag = all.find((one) => newest && one.classList.contains('p-' + (newest.protocol || 'sms'))) || all[0];
-    const words = [tag?.textContent, tags.querySelector('.account-hint')?.textContent].filter(Boolean).join(' · ');
-    if (words) preview.prepend(element('span', words, 'ml-service' + (tag?.classList.contains('automated') ? ' automated' : '')), ' · ');
-    tags.classList.add('ml-folded');
   }
 }
 
@@ -555,22 +547,3 @@ new MutationObserver(() => {
   }
 })();
 
-// The chat's service, connection, and lock leave the header (it shows the photo and "Name ›"); its details page says
-// them under the name instead.
-new MutationObserver(() => {
-  const page = document.getElementById('details-page');
-  const hero = page && !page.hidden ? page.querySelector('.details-body > .details-hero') : null;
-  if (!hero || hero.dataset.ml || !active || hero.querySelector('h3')?.textContent !== threadTitle(active)) return;
-  hero.dataset.ml = 'done';
-  const service = typeof protocolName === 'function' ? protocolName(threadProtocol(active)) : '';
-  const line = hero.querySelector('p.muted');
-  const facts = element('p', '', 'muted ml-hero-facts');
-  if (service && !(line?.textContent || '').includes(service)) facts.append(service);
-  for (const mark of document.querySelectorAll('#head-connection > *, #security-badge:not([hidden]), #mute-mark')) {
-    const copy = element('span', (mark.title || mark.getAttribute('aria-label') || '').replace(/\. Change or unmute$/, ''), 'ml-hero-fact');
-    const icon = mark.querySelector('svg')?.cloneNode(true);
-    if (icon) copy.prepend(icon);
-    if (copy.textContent.trim()) facts.append(facts.childNodes.length ? ' · ' : '', copy);
-  }
-  if (facts.childNodes.length) (line || hero.querySelector('h3')).after(facts);
-}).observe(document.querySelector('.thread-pane') || document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
