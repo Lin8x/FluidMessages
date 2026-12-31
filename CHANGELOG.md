@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.79.0 (2026-12-30)
+
+Merge chats that are the same person: several numbers, a number and a Matrix, Telegram, or email address, or a chat split by mistake. FluidMessages suggests chats with the same saved name and asks before merging; any chat's details have Merge with another chat and Unmerge. A merged chat replies the way they last wrote, and you can switch it. Merges sync with FluidMessages Web.
+
 ## 0.78.0 (2026-12-29)
 
 One number, one chat: 954 555 0100 and +1 954 555 0100 are now the same conversation, on the phone and FluidMessages Web, so messages and pictures no longer seem to go missing in a second copy. Every picture in a picture message now arrives, senders without a number (businesses, email) come through, and a picture message that can't be opened says so.
