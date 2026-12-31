@@ -136,7 +136,8 @@ const THEMES = {
     dark: ['#1e1119', '#f59abf', '#d99d73', '#ffafd0', '#3a222d', '#7cbf93']},
 };
 const BUBBLES = ['incoming', 'sms', 'automated', 'rcs', 'matrix', 'xmpp', 'email', 'irc', 'nearby', 'telegram'];
-const LAYOUT = {radius: 18, size: 16, padding: 12};
+// 17px text, as in the Messages look (messages-look.css).
+const LAYOUT = {radius: 18, size: 17, padding: 12};
 
 const rgb = (hex) => [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
 const hexOf = (values) => '#' + values.map((value) => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, '0')).join('');
@@ -193,7 +194,8 @@ function themeAppearance(look) {
   let chrome = own.chrome || palette[4];
   for (let step = 0; step < 12 && (contrast(chrome, ink) < 4.5 || contrast(mixColor(canvas, chrome, .72), ink) < 4.5); step++) chrome = mixColor(chrome, canvas, .25);
   const surface = mixColor(canvas, chrome, .72);
-  const gray = palette[7] || (dark ? '#2c2c2e' : '#e5e5ea');
+  // The Messages look's incoming gray, unless the palette has its own (or you picked one in Customize colors).
+  const gray = palette[7] || (dark ? '#26252a' : '#e9e9eb');
   const base = {incoming: own.incoming || gray, sms: own.sms || sms, automated: own.automated || automated,
     rcs: own.rcs || rcs, matrix: own.matrix || protocolColors[0], xmpp: own.xmpp || protocolColors[1], email: own.email || protocolColors[2],
     irc: own.irc || protocolColors[3], nearby: own.nearby || protocolColors[4], telegram: own.telegram || protocolColors[5]};
