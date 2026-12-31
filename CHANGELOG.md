@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.82.5 (2026-12-31)
+
+FluidMessages Web on a computer has the phone app's tab bar under the chat list: Calls, Messages, and Settings with their names under the icons, instead of three tiny buttons at the top.
+
 ## 0.82.4 (2026-12-31)
 
 Service tags are colored again: small outlined labels in each service's color (RCS, SMS, Matrix, XMPP, Email, IRC, Automated), the same on the phone and the web.
