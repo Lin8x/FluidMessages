@@ -6,6 +6,10 @@ Every release of FluidMessages (the Android app) and FluidMessages Web, newest f
 
 ## Unreleased
 
+## 0.81.0 (2026-12-30)
+
+Even closer to iOS Messages, with every feature kept: press and hold a message to blur the chat and react or pick an action, swipe right to reply and left to see times, replies drawn as quoted bubbles, iOS-style bubble tails, a title that folds as you scroll, inbox swipes to pin, mute, archive, or mark read, chats that slide in and out, and a cleaner message box.
+
 ## 0.80.0 (2026-12-30)
 
 A fresh look with the feel of Messages: pinned chats as big circles above your chats, a centered chat header, bubble tails at the end of each run, a slimmer message box, and new messages that spring in. New soft sounds: a gentle swoosh when you send and a two-note chime when a message arrives (the earlier ones stay as Classic). Every feature is still here.
