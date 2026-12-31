@@ -7566,11 +7566,13 @@ def multi_photo_test():
           and "action('Copy photo'" in chats, "The web's menu on photos and sets should forward, copy, delete, and regroup them")
     app = (ROOT / "server/app.js").read_text()
     # Replies and forwards name a photo or video by kind, when it was sent, and file name (a set by its count), and the
-    # phone's hold menu on a picture opens where it was pressed, kept on screen.
+    # phone's hold menu lifts a picture in place, shrunk to fit with the menu.
     check("target.quoteText()" in (kotlin / "Transports.kt").read_text() and "forwardAsSms(line.quoteText()" in screens
           and "setLines?.let(::setReplyTarget)" in screens and "fun ChatLine.mediaLabel()" in sets,
           "Phone replies and forwards should name photos and videos by kind, time, and file name")
-    check("pressAt?.takeIf { tall }" in screens and "screenHeightDp * .72f" in screens, "The phone's hold menu on pictures should open where pressed")
+    look = (kotlin / "MessagesLook.kt").read_text()
+    check("val scale = if (bounds.height > room && room > 0)" in look and "bounds.top.coerceIn(minTop, maxTop)" in look,
+          "The phone's hold menu should lift the held picture where it was, shrunk so the reactions, the bubble, and the menu fit on screen")
     check("function quoteOf(" in media and "setReply(quoteOf(message), message.id)" in app and "const quoted = quoteOf(message);" in app,
           "Web replies and forwards should name photos and videos by kind, time, and file name")
     check("fetch(src)" not in media, "Blob addresses can't be fetched under the web app's Content Security Policy; read blobFiles instead")
